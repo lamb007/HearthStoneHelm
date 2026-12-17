@@ -59,6 +59,7 @@
         "to": "backend/hearthpilot",
         "filter": [
           "**/*",
+          "!.git",
           "!**/bin",
           "!**/bin/**/*",
           "!**/obj",

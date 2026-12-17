@@ -53,6 +53,10 @@ In HearthPilot mode, **HearthStoneHelm** parses Hearthstone's official `Power.lo
 
 ---
 
+## Source checkout
+
+Clone with `git clone --recurse-submodules <repository-url>`. After pulling changes, run `git submodule update --init --recursive`. See [upstream maintenance](docs/upstreams.md).
+
 ## Platform Compatibility & Roadmap
 
 | OS & Architecture | Current Status | Details |
@@ -183,7 +187,7 @@ uv run python scripts/update_pilot.py status
 uv run python scripts/update_pilot.py use /path/to/new-checkpoint.pt
 
 # Sync latest upstream HearthPilot source and rebuild .NET 10 Experiment.dll
-uv run python scripts/update_pilot.py sync-upstream https://github.com/AmazingAmbudance/HearthPilot.git
+uv run python scripts/update_pilot.py sync-upstream
 ```
 
 ---
@@ -203,7 +207,7 @@ The system is organized into four strictly decoupled layers from top to bottom:
 
 ## Directory Structure & Upstream Alignment
 
-To eliminate loose root-level Python files and make tracking upstream updates from both **HearthPilot** and **HSLegendArriver** effortless, each upstream codebase is preserved in its own `1:1` top-level directory (`hearthpilot/` and `arriver/`), while our custom OS adapters, decoupled strategy bridge, and desktop client live in dedicated isolated modules:
+HearthPilot runs directly from its submodule. Arriver keeps the upstream baseline separate from the integrated runtime and platform adapters.
 
 ```text
 HearthStoneHelm/
@@ -227,14 +231,15 @@ HearthStoneHelm/
 │   ├── update_pilot.py            #   Upstream HearthPilot checkpoint hot-switcher & source sync tool
 │   └── replay_pilot.py            #   Offline Power.log -> HearthPilot -> OperationLayer end-to-end replay verifier
 │
-├── hearthpilot/                   # ◆ [Upstream 1:1 · Pure Unmodified Vendor Tree] AmazingAmbudance/HearthPilot
+├── hearthpilot/                   # Git submodule · AmazingAmbudance/HearthPilot
 │   ├── client/                    #   [Upstream] Incremental Power.log / Decks.log state parser & Hearthstone log config
 │   ├── exp/                       #   [Upstream] AutoStoneNet PyTorch inference bridge & 52 Standard deck catalog
 │   ├── fasterstone/               #   [Upstream] .NET 10 offline Hearthstone rule simulator & search worker (SabberStoneCore + HsSim)
 │   ├── checkpoints/               #   [Upstream Weights] Neural checkpoints (.pt) & SHA256SUMS.txt
 │   └── requirements.txt           #   [Upstream] HearthPilot Python dependency manifest
 │
-├── arriver/                       # ◆ [Upstream 1:1 Operation Chassis + Platform Hooks] tomoe1-1/HSArriver-Moyu (HSLegendArriver)
+├── upstream/arriver/              # Git submodule · donaldyip/hslegend-arriver
+├── arriver/                       # Integrated runtime with platform and decision adapters
 │   ├── FSM_action.py              #   [Upstream Chassis + Platform Hooks] Main battle FSM loop (1:1 relative path for easy git diff)
 │   ├── web_ui.py / hsctl.py       #   [Upstream Chassis + API Extensions] Local :8765 HTTP API server, Resident watchdog & CLI
 │   ├── click.py / manual_controller.py / battle_entry.py / log_op.py / log_state.py ...
@@ -257,7 +262,7 @@ HearthStoneHelm/
 
 > **Upstream Sync Workflow**:
 > - **Updating Strategy & Simulation (`HearthPilot`)**: `hearthpilot/` contains zero operation-layer modifications—run `uv run python scripts/update_pilot.py sync-upstream` or drop new `.pt` weights directly into `hearthpilot/checkpoints/`.
-> - **Merging Execution Hotfixes (`HSArriver-Moyu / HSLegendArriver`)**: `arriver/` mirrors the exact root layout of upstream [tomoe1-1/HSArriver-Moyu](https://github.com/tomoe1-1/HSArriver-Moyu), allowing direct `git diff --no-index <upstream-dir> ./arriver` to cherry-pick upstream card-mechanics fixes cleanly without touching `arriver/src/hslegend/adapters/hearthpilot/` or `platform/`.
+> - **Arriver updates**: Update `upstream/arriver`, then preview and apply the delta to `arriver/` using the [sync guide](docs/upstreams.md).
 
 ---
 

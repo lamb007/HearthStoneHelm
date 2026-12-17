@@ -26,7 +26,6 @@ import json
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -136,46 +135,29 @@ def _run_smoke_replay(checkpoint: Path) -> int:
 
 
 def cmd_sync_upstream(args) -> int:
-    pilot_root = resolve_hearthpilot_paths()["pilot_root"]
-    source = str(args.source).strip()
-    temp_dir = None
-    try:
-        src_path = Path(source).expanduser()
-        if src_path.is_dir():
-            upstream_root = src_path.resolve()
-        else:
-            temp_dir = tempfile.mkdtemp(prefix="hearthpilot-upstream-")
-            print(f"[GIT] 克隆上游仓库 {source} ...")
-            subprocess.run(["git", "clone", "--depth", "1", source, temp_dir], check=True)
-            upstream_root = Path(temp_dir)
-            if (upstream_root / "HearthPilot").is_dir():
-                upstream_root = upstream_root / "HearthPilot"
+    pilot_root = REPO_ROOT / "hearthpilot"
+    if not (pilot_root / ".git").exists():
+        subprocess.run(["git", "submodule", "update", "--init", "--", "hearthpilot"],
+                       cwd=REPO_ROOT, check=True)
+    git = ["git", "-C", str(pilot_root)]
+    if subprocess.check_output([*git, "status", "--porcelain"]):
+        raise RuntimeError("hearthpilot 子模块有本地改动，请先保存再同步")
+    if args.source:
+        source = Path(args.source).expanduser()
+        remote = str(source.resolve()) if source.is_dir() else args.source
+        subprocess.run([*git, "fetch", "--", remote, "HEAD"], check=True)
+        subprocess.run([*git, "switch", "--detach", "FETCH_HEAD"], check=True)
+    else:
+        subprocess.run(["git", "submodule", "update", "--remote", "--", "hearthpilot"],
+                       cwd=REPO_ROOT, check=True)
 
-        for sub in ("client", "exp", "fasterstone"):
-            src_sub = upstream_root / sub
-            if not src_sub.is_dir():
-                print(f"[WARN] 上游目录中未找到 {sub}/，跳过")
-                continue
-            dst_sub = pilot_root / sub
-            shutil.copytree(
-                src_sub,
-                dst_sub,
-                dirs_exist_ok=True,
-                ignore=shutil.ignore_patterns("bin", "obj", "__pycache__", "*.pyc", ".git"),
-            )
-            print(f"[SYNC] 已同步 {sub}/")
-
-        _ensure_sabberstone_xmls(pilot_root)
-        _rebuild_worker(pilot_root)
-
-        ckpts = list_checkpoints(pilot_root)
-        if not args.skip_verify and ckpts:
-            return _run_smoke_replay(ckpts[0])
-        print("[OK] 上游 HearthPilot 同步并重建完成！")
-        return 0
-    finally:
-        if temp_dir:
-            shutil.rmtree(temp_dir, ignore_errors=True)
+    _ensure_sabberstone_xmls(pilot_root)
+    _rebuild_worker(pilot_root)
+    ckpts = list_checkpoints(pilot_root)
+    if not args.skip_verify and ckpts:
+        return _run_smoke_replay(ckpts[0])
+    print("[OK] HearthPilot 已重建，验证后请在主仓库执行 git add hearthpilot")
+    return 0
 
 
 def main() -> int:
@@ -191,7 +173,7 @@ def main() -> int:
     p_use.set_defaults(func=cmd_use)
 
     p_sync = sub.add_parser("sync-upstream", help="同步上游 HearthPilot 代码并重新编译 Experiment.dll")
-    p_sync.add_argument("source", help="上游 git URL 或本地 HearthPilot 目录路径")
+    p_sync.add_argument("source", nargs="?", help="上游 git URL 或本地 HearthPilot 目录路径")
     p_sync.add_argument("--skip-verify", action="store_true", help="跳过离线回放验证")
     p_sync.set_defaults(func=cmd_sync_upstream)
 

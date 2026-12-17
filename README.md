@@ -53,6 +53,10 @@
 
 ---
 
+## 从源码开始
+
+首次克隆请使用 `git clone --recurse-submodules <仓库地址>`。已有工作区在拉取更新后执行 `git submodule update --init --recursive`。详见[上游版本与同步流程](docs/upstreams.md)。
+
 ## 平台兼容性与路线图
 
 | 操作系统与硬件架构 | 当前支持状态 | 详细说明 |
@@ -183,12 +187,14 @@ uv run python scripts/update_pilot.py status
 uv run python scripts/update_pilot.py use /path/to/new-checkpoint.pt
 
 # 同步上游 HearthPilot 最新源码并自动重编译 .NET 10 Experiment.dll
-uv run python scripts/update_pilot.py sync-upstream https://github.com/AmazingAmbudance/HearthPilot.git
+uv run python scripts/update_pilot.py sync-upstream
 ```
 
 ---
 
 ## 项目架构
+
+阅读[项目模块与协作流程](docs/architecture.zh-CN.md)，了解各模块的职责，以及一场对局中游戏状态、决策和操作结果如何流转。
 
 ![HearthStoneHelm 系统架构](assets/architecture.zh-CN.png)
 
@@ -203,7 +209,7 @@ uv run python scripts/update_pilot.py sync-upstream https://github.com/AmazingAm
 
 ## 目录结构与上游对齐说明
 
-为确保后续能以最小冲突成本快速跟进 **HearthPilot**（推理层）与 **HSLegendArriver**（操作层）两大上游项目的迭代，仓库根目录保持零散落 `.py` 脚本，将两个上游仓库分别按 `1:1` 原始相对路径收敛在独立顶层目录中，并将自研跨平台适配与解耦桥接层严格隔离在 `adapters/` 插件包内：
+HearthPilot 直接使用上游子模块。Arriver 的上游基线与本地运行目录分开维护，跨平台适配和决策桥接保留在主仓库。
 
 ```text
 HearthStoneHelm/
@@ -227,14 +233,15 @@ HearthStoneHelm/
 │   ├── update_pilot.py            #   上游 HearthPilot 模型权重热切换与源码同步编译脚本
 │   └── replay_pilot.py            #   离线 Power.log -> HearthPilot -> 操作层端到端回放验证工具
 │
-├── hearthpilot/                   # ◆ [上游仓库 1:1 对齐 · 纯净零修改] AmazingAmbudance/HearthPilot
+├── hearthpilot/                   # Git submodule · AmazingAmbudance/HearthPilot
 │   ├── client/                    #   [上游] Power.log / Decks.log 增量状态解析器与炉石日志配置器
 │   ├── exp/                       #   [上游] AutoStoneNet PyTorch 策略估值推理桥与 52 套标准卡组库
 │   ├── fasterstone/               #   [上游] .NET 10 高速离线炉石规则模拟与搜索引擎 (SabberStoneCore + HsSim)
 │   ├── checkpoints/               #   [上游权重] 神经网络模型检查点 (.pt) 与 SHA256SUMS.txt
 │   └── requirements.txt           #   [上游] HearthPilot 推理层 Python 依赖清单
 │
-├── arriver/                       # ◆ [上游操作层基座 1:1 映射 + 平台兼容改造] tomoe1-1/HSArriver-Moyu (HSLegendArriver)
+├── upstream/arriver/              # Git submodule · donaldyip/hslegend-arriver
+├── arriver/                       # 本地集成版，包含平台适配与决策桥接
 │   ├── FSM_action.py              #   [上游基座 + 平台钩子] 对局有限状态机主循环（保持原始相对路径，便于 git diff 合并上游热修）
 │   ├── web_ui.py / hsctl.py       #   [上游基座 + 接口扩展] 本地 :8765 HTTP API 服务、常驻看门狗与 CLI 控制端
 │   ├── click.py / manual_controller.py / battle_entry.py / log_op.py / log_state.py ...
@@ -257,7 +264,7 @@ HearthStoneHelm/
 
 > **上游同步指南**：
 > - **升级推理层（`HearthPilot`）**：`hearthpilot/` 未掺入任何操作层代码，可直接执行 `uv run python scripts/update_pilot.py sync-upstream` 或替换 `hearthpilot/checkpoints/*.pt`。
-> - **合并操作层热修（`HSArriver-Moyu / HSLegendArriver`）**：`arriver/` 内部目录层级与上游 [tomoe1-1/HSArriver-Moyu](https://github.com/tomoe1-1/HSArriver-Moyu) 根目录完全一致，可直接通过 `git diff --no-index <上游目录> ./arriver` 对比并拣选上游卡牌机制补丁，不会影响 `arriver/src/hslegend/adapters/hearthpilot/` 与 `platform/` 兼容层。
+> - **更新操作层**：先更新 `upstream/arriver`，再按[同步说明](docs/upstreams.md)预览并合并到 `arriver/`。
 
 ---
 

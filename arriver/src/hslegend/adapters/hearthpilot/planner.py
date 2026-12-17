@@ -753,6 +753,12 @@ class HearthPilotPlanner:
                     str(self._paths["ev_prior_lambda"]),
                 ],
             }
+            # Upstream enables BF16 on every CUDA device, including older GPUs.
+            if device in ("auto", "cuda"):
+                import torch
+
+                if torch.cuda.is_available() and not getattr(torch.cuda, "is_bf16_supported", lambda: False)():
+                    cfg["backend_command"].append("--no-bf16")
             client = DecisionClient(cfg, self._paths["client_dir"])
             client.start()
             self._client = client
