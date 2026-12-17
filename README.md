@@ -209,7 +209,7 @@ uv run python scripts/update_pilot.py sync-upstream
 
 ## 目录结构与上游对齐说明
 
-HearthPilot 直接使用上游子模块。Arriver 的上游基线与本地运行目录分开维护，跨平台适配和决策桥接保留在主仓库。
+HearthPilot 直接使用上游子模块。主仓库直接维护 `arriver/`，包括跨平台适配和决策桥接。
 
 ```text
 HearthStoneHelm/
@@ -240,7 +240,6 @@ HearthStoneHelm/
 │   ├── checkpoints/               #   [上游权重] 神经网络模型检查点 (.pt) 与 SHA256SUMS.txt
 │   └── requirements.txt           #   [上游] HearthPilot 推理层 Python 依赖清单
 │
-├── upstream/arriver/              # Git submodule · donaldyip/hslegend-arriver
 ├── arriver/                       # 本地集成版，包含平台适配与决策桥接
 │   ├── FSM_action.py              #   [上游基座 + 平台钩子] 对局有限状态机主循环（保持原始相对路径，便于 git diff 合并上游热修）
 │   ├── web_ui.py / hsctl.py       #   [上游基座 + 接口扩展] 本地 :8765 HTTP API 服务、常驻看门狗与 CLI 控制端
@@ -264,7 +263,6 @@ HearthStoneHelm/
 
 > **上游同步指南**：
 > - **升级推理层（`HearthPilot`）**：`hearthpilot/` 未掺入任何操作层代码，可直接执行 `uv run python scripts/update_pilot.py sync-upstream` 或替换 `hearthpilot/checkpoints/*.pt`。
-> - **更新操作层**：先更新 `upstream/arriver`，再按[同步说明](docs/upstreams.md)预览并合并到 `arriver/`。
 
 ---
 

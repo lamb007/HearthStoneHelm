@@ -2,7 +2,3 @@
 	path = hearthpilot
 	url = https://github.com/AmazingAmbudance/HearthPilot.git
 	branch = main
-[submodule "upstream/arriver"]
-	path = upstream/arriver
-	url = https://gitee.com/donaldyip/hslegend-arriver.git
-	branch = develop

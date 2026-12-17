@@ -207,7 +207,7 @@ The system is organized into four strictly decoupled layers from top to bottom:
 
 ## Directory Structure & Upstream Alignment
 
-HearthPilot runs directly from its submodule. Arriver keeps the upstream baseline separate from the integrated runtime and platform adapters.
+HearthPilot runs directly from its submodule. The main repository maintains the Arriver runtime and platform adapters in `arriver/`.
 
 ```text
 HearthStoneHelm/
@@ -238,7 +238,6 @@ HearthStoneHelm/
 │   ├── checkpoints/               #   [Upstream Weights] Neural checkpoints (.pt) & SHA256SUMS.txt
 │   └── requirements.txt           #   [Upstream] HearthPilot Python dependency manifest
 │
-├── upstream/arriver/              # Git submodule · donaldyip/hslegend-arriver
 ├── arriver/                       # Integrated runtime with platform and decision adapters
 │   ├── FSM_action.py              #   [Upstream Chassis + Platform Hooks] Main battle FSM loop (1:1 relative path for easy git diff)
 │   ├── web_ui.py / hsctl.py       #   [Upstream Chassis + API Extensions] Local :8765 HTTP API server, Resident watchdog & CLI
@@ -262,7 +261,6 @@ HearthStoneHelm/
 
 > **Upstream Sync Workflow**:
 > - **Updating Strategy & Simulation (`HearthPilot`)**: `hearthpilot/` contains zero operation-layer modifications—run `uv run python scripts/update_pilot.py sync-upstream` or drop new `.pt` weights directly into `hearthpilot/checkpoints/`.
-> - **Arriver updates**: Update `upstream/arriver`, then preview and apply the delta to `arriver/` using the [sync guide](docs/upstreams.md).
 
 ---
 
