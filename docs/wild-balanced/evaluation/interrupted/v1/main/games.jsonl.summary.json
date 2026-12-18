@@ -1,0 +1,60 @@
+{
+  "games": 2208,
+  "wins": 1122,
+  "winrate": 0.508843537414966,
+  "wilson_ci95": [
+    0.4879799843299971,
+    0.5296763304060331
+  ],
+  "valid": 2205,
+  "errors": 3,
+  "draws": 0,
+  "S1": {
+    "games": 1103,
+    "wins": 577,
+    "winrate": 0.5231187669990934,
+    "wilson_ci95": [
+      0.4936138147783928,
+      0.5524632449403014
+    ],
+    "draws": 0,
+    "losses": 526
+  },
+  "S2": {
+    "games": 1102,
+    "wins": 545,
+    "winrate": 0.4945553539019964,
+    "wilson_ci95": [
+      0.46510658343985667,
+      0.5240419514575966
+    ],
+    "draws": 0,
+    "losses": 557
+  },
+  "paired_seeds": 549,
+  "mean_seed_wr": 0.5091074681238615,
+  "seed_wr_ci95": [
+    0.4931953821776422,
+    0.5250195540700808
+  ],
+  "avgDecisionMs": 2222.7823486752777,
+  "avgTurnMs": 10734.11262792296,
+  "maxDecisionMs": 30233.27869,
+  "maxTurnMs": 426545.377957,
+  "avgSteps": 43.97687074829932,
+  "planReuseHits": 51613,
+  "planReuseMisses": 22696,
+  "planReuseRate": 0.69457266279993,
+  "lethalHits": 1302,
+  "lethalBoostHits": 6332,
+  "seconds": 5674.000861629844,
+  "games_per_seed": 4,
+  "seed_win_counts": [
+    17,
+    83,
+    327,
+    107,
+    15
+  ],
+  "opponentAvgDecisionMs": 2289.3780515163276
+}

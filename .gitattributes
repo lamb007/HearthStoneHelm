@@ -27,3 +27,8 @@ docs/wild-balanced/pilot/**/*.json text eol=lf
 docs/wild-balanced/pilot/**/*.jsonl text eol=lf
 docs/wild-balanced/plan.json text eol=lf
 docs/wild-exit/training.json text eol=lf
+
+# Preserve the original schedules, games and report checksums.
+docs/wild-balanced/evaluation/**/*.json text eol=lf
+docs/wild-balanced/evaluation/**/*.jsonl text eol=lf
+docs/wild-balanced/amendment.json text eol=lf

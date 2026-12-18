@@ -1,0 +1,21 @@
+{
+  "plan_sha256": "983ed55638793b52aefe9a55b572a6ecd97104a63711f913c9d1408579c89d02",
+  "original_patch_sha256": "fef8bf1d167ea91de0dec5417c5e176d3d3dbd102ac27b55aad0dd6968504c4b",
+  "scoring_patch_sha256": "63df2ea4a4a06619e16299bb9326d7aef757b02da8a2d08b519ce7feb1784bc0",
+  "interrupted": {
+    "revision": "a355dd8a4626d34f406ea32d747ae172c538c09e",
+    "version": "v1",
+    "phase": "main",
+    "eligible": false,
+    "worker_exit": -15,
+    "files": {
+      "archetypes.json": "4f24e37c620f7a611c0acf15a5745c4059d81f9fde5d4216640fd5346b0e16c9",
+      "decks.json": "ef1ec37735a12072bf1124824ff55a172a676b6e253f645f298b62d5108d044b",
+      "games.jsonl": "b80c7a28aac7d2675ad779599047cb42c80c3e1f2b6d1cbc00c0cf4e0e089c8d",
+      "games.jsonl.summary.json": "0e60e23ebd9c8d178d86a84a14c6c448c94753471796cb8327b840ee5b633694",
+      "pairs.json": "2648d1e1a3970cbb2a56641e10e7451ba1868c18db0a9927f62c2d483f2c7f71",
+      "report.json": "7d1e4dfb96f600cb09c05c377394680a1b4cb1240caab93ac9f59ae3a8071780",
+      "schedule.jsonl": "3e3373935c547a1829e3dd8b1054133bc7cd84287f548edeeddf4050a450a676"
+    }
+  }
+}

@@ -14,6 +14,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 PLAN_SHA = "983ed55638793b52aefe9a55b572a6ecd97104a63711f913c9d1408579c89d02"
+AMENDMENT_SHA = "9f58ee83cd24b140865b07c4f898b19a915c35443cbfcbfa02acc1a052c99513"
 ROOT = Path(__file__).resolve().parents[1]
 BALANCED = ROOT / "docs/wild-balanced"
 FIRST = ROOT / "docs/wild-exit/training.json"
@@ -75,6 +76,41 @@ def prepare(out, inputs, phases):
         (folder / "archetypes.json").write_bytes(encode({k: k for k in decks}))
 
 
+def check_amendment(path):
+    if sha256(path.read_bytes()).hexdigest() != AMENDMENT_SHA:
+        raise ValueError("Amendment differs from the sealed scoring engine correction")
+    amendment = read(path)
+    if (amendment["plan_sha256"] != PLAN_SHA or
+            amendment["scoring_patch_sha256"] != sha256((ROOT / "patches/wild.patch").read_bytes()).hexdigest()):
+        raise ValueError("Scoring engine or plan differs from amendment")
+    interrupted = amendment["interrupted"]
+    archive = path.parent / "evaluation/interrupted" / interrupted["version"] / interrupted["phase"]
+    for name, digest in interrupted["files"].items():
+        if sha256((archive / name).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Interrupted evidence differs from amendment: {name}")
+    report = read(archive / "report.json")
+    if (report["complete"] or report["worker_exit"] != interrupted["worker_exit"] or
+            report["patch_sha256"] != amendment["original_patch_sha256"]):
+        raise ValueError("Expected the incomplete original duel")
+    return amendment["original_patch_sha256"], archive
+
+
+def reject_reuse(folder, archive):
+    # The old rows lack a patch ID. Catch accidental reuse even after JSON reformatting.
+    if not read(folder / "report.json")["complete"]:
+        return  # compare() will reject an incomplete run.
+
+    def key(row):
+        return row["Seed"], row["Seat"], row["Ownership"]
+
+    with (archive / "games.jsonl").open("rb") as prior:
+        original = {key(row): row for row in map(json.loads, prior)}
+    with (folder / "games.jsonl").open("rb") as current:
+        for row in map(json.loads, current):
+            if original.get(key(row)) == row:
+                raise ValueError(f"{folder}: reused interrupted game {key(row)}")
+
+
 def check_engine(pilot):
     # Compare the working files with HEAD + exactly our patch, including the patch's new files.
     git = ["git", "-C", str(pilot)]
@@ -116,10 +152,12 @@ def check_breakdown(folder, decks):
             raise ValueError(f"{folder}: incorrect deck or archetype report for {name}")
 
 
-def check_duel(folder, model, decks, pairs, first, rounds, profile="advisor", baseline=None):
+def check_duel(folder, model, decks, pairs, first, rounds, profile="advisor", baseline=None, *, pilot_patch=None):
     from wild_regression import compare, duel_identity
 
     identity = dict(duel_identity(model), device="cuda", precision="bf16", fast_sampling=True, profile=profile)
+    if pilot_patch:
+        identity["patch_sha256"] = pilot_patch
     if baseline:
         identity.update(baseline=baseline["version"], baseline_sha256=baseline["candidate_sha256"],
                         baseline_training_seeds=baseline["training"]["seeds"])
@@ -135,13 +173,13 @@ def statistics(scores):
     return dict(mean=mean(scores), variance=variance(scores), stdev=stdev(scores))
 
 
-def development(args, models, decks):
+def development(args, models, decks, pilot_patch):
     first, pairs = 9100000, draw(decks)
     dev = dict(first=first, seeds=len(pairs), profile="advisor", planned=4 * len(pairs))
     scores = {}
     for name, model in models.items():
         folder = getattr(args, name)
-        rows = check_duel(folder, model, decks, pairs, first, 1)
+        rows = check_duel(folder, model, decks, pairs, first, 1, pilot_patch=pilot_patch)
         wins = Counter()
         for groups in rows.values():
             for result, _, seed in groups:
@@ -154,13 +192,13 @@ def development(args, models, decks):
     return dev
 
 
-def build_plan(args, inputs, models):
+def build_plan(args, inputs, models, pilot_patch):
     from wild_decks import encode
     from wild_profiles import PROFILES
     from wild_regression import reserve, duel_identity
 
     decks, pairs = inputs["main"]
-    dev = development(args, models, decks)
+    dev = development(args, models, decks, pilot_patch)
     sigma = max(dev[k]["stdev"] for k in models)
     required = ceil(((1.96 + .84) * sigma / .03) ** 2)
     rounds = max(1, ceil(required / len(pairs)))
@@ -190,7 +228,7 @@ def build_plan(args, inputs, models):
         reserve(first, capacity, used)
         rechecks[name] = dict(first=first, rounds=4, reserved_seeds=capacity,
                               profile="advisor", baseline="init")
-    identity = duel_identity(models["v1"])
+    identity = dict(duel_identity(models["v1"]), patch_sha256=pilot_patch)
     engine = {k: identity[k] for k in ("hearthpilot", "patch_sha256", "engine", "match_mode", "card_build")}
     files = [FIRST, SECOND, BALANCED / "training-games.csv", BALANCED / "holdout/manifest.json",
              BALANCED / "holdout/sources.json", BALANCED / "holdout/decks.json", DECKS]
@@ -206,18 +244,22 @@ def build_plan(args, inputs, models):
                 development=dev, power=power, phases=phases, rechecks=rechecks)
 
 
-def check_result(args, plan, inputs, models):
+def check_result(args, plan, inputs, models, archive):
     from wild_regression import analyze
 
     version, phase, path = args.check
     folder = Path(path)
     if version not in models:
         raise ValueError("Expected v1 or v2")
+    # Only v1/main shares both models and seed range with the interrupted attempt.
+    if version == "v1" and phase in ("main", "recheck"):
+        reject_reuse(folder if phase == "main" else folder.parent / "main", archive)
     if phase == "development":
         if sha256((folder / "report.json").read_bytes()).hexdigest() != plan["development"][version]["report_sha256"]:
             raise ValueError("Development result differs from the plan")
         decks = inputs["main"][0]
-        check_duel(folder, models[version], decks, draw(decks), plan["development"]["first"], 1)
+        check_duel(folder, models[version], decks, draw(decks), plan["development"]["first"], 1,
+                   pilot_patch=plan["engine"]["patch_sha256"])
     elif phase == "recheck":
         spec = plan["rechecks"][version]
         # Recompute the #89 triggers from the sealed main and holdout games.
@@ -252,6 +294,7 @@ def main():
     mode.add_argument("--create", type=Path)
     mode.add_argument("--verify", action="store_true")
     mode.add_argument("--check", nargs=3, metavar=("VERSION", "PHASE", "DIR"))
+    parser.add_argument("--amendment", type=Path, default=BALANCED / "amendment.json")
     parser.add_argument("--plan", type=Path, default=BALANCED / "plan.json")
     for version in ("v1", "v2"):
         parser.add_argument("--" + version, type=Path, default=BALANCED / "pilot" / version)
@@ -265,10 +308,11 @@ def main():
             return
         from wild_decks import encode
 
+        pilot_patch, archive = check_amendment(args.amendment)
         check_engine(args.pilot)
         inputs = pools(args.verified)
         models = {"v1": read(FIRST), "v2": read(SECOND)}
-        plan = build_plan(args, inputs, models)
+        plan = build_plan(args, inputs, models, pilot_patch)
         data = encode(plan)
         if sha256(data).hexdigest() != PLAN_SHA:
             raise ValueError("Development records or inputs differ from the sealed experiment")
@@ -278,7 +322,7 @@ def main():
         elif args.plan.read_bytes() != data:
             raise ValueError("Plan differs from development, frozen inputs or independent seed ranges")
         if args.check:
-            check_result(args, plan, inputs, models)
+            check_result(args, plan, inputs, models, archive)
         if args.prepare:
             prepare(args.prepare, inputs, plan["phases"])
         print(PLAN_SHA)

@@ -2,6 +2,8 @@
 
 [机器可读计划](plan.json)用于复核终测前固定的模型、配置、排程和样本量。开发局只估计组间波动，不参与终测、推荐或换版。训练期间没有使用留出套牌，也没有拿它们做开发对战。
 
+> [首次终测中断](evaluation/interrupted/README.md)后，[修订清单](amendment.json)只更新正式计分的引擎补丁摘要。原计划仍按开发时的补丁核验。下列离线核对命令会同时验证原计划、修订清单和中断记录。
+
 ## 输入
 
 - 沿用 [24 套原码](../wild-exit/evaluation/decks.json)和顺序，卡牌构建 260747、black-empire 狂野规则，HearthPilot f417243 加 [wild.patch](../../patches/wild.patch)。[首批](../wild-exit/training.json)和[本批](training.json)分别对冻结的 wild-init-v1，模型版本、权重和词表 SHA-256 见计划。
