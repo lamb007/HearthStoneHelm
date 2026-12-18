@@ -31,6 +31,9 @@ class WildCollectTests(unittest.TestCase):
         decks, report = self.collect("--deck", "海盗战", PIRATE, "--batch", batch)
         self.assertEqual(decks, {"海盗战": PIRATE})
         self.assertEqual(report["accepted"], ["海盗战"])
+        mirror = report["decks"]["海盗战"]["mirror"]
+        self.assertCountEqual([(game["seed"], game["seat"]) for game in mirror], [(42, 1), (42, 2)])
+        self.assertTrue(all(game["turns"] > 0 for game in mirror))
         self.assertEqual(report["decks"]["海盗战"]["sources"], [
             {"name": "海盗战", "source": "manual"}, {"name": "同套", "source": str(batch)}])
         self.assertEqual(report["rejected"]["损坏"], "invalid_code")
