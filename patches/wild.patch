@@ -1154,7 +1154,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..2b58a44 100644
+index e6a49a1..621b781 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1165,7 +1165,7 @@ index e6a49a1..2b58a44 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,19 @@ internal static class Experiment
+@@ -28,6 +29,20 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1175,6 +1175,7 @@ index e6a49a1..2b58a44 100644
 +        if (args.FirstOrDefault() == "wild-order-verify") return WildOrderProof.Run(args[1]);
 +        if (args.FirstOrDefault() == "warrior-depths-verify") return WarriorDepthsProof.Run();
 +        if (args.FirstOrDefault() == "wild-tourist-verify") return TouristProof.Run();
++        if (args.FirstOrDefault() == "wild-zephrys-verify") return ZephrysProof.Run();
 +        if (args.FirstOrDefault() == "warrior-draw-verify") return WarriorDrawProof.Run();
 +        if (args.FirstOrDefault() == "wild-hammer-verify") return HammerProof.Run();
 +        if (args.FirstOrDefault() == "warrior-odyn-verify") return TurnValueExperiment.VerifyOdyn();
@@ -1185,7 +1186,7 @@ index e6a49a1..2b58a44 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +50,7 @@ internal static class Experiment
+@@ -36,6 +51,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1193,7 +1194,7 @@ index e6a49a1..2b58a44 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +65,7 @@ internal static class Experiment
+@@ -50,6 +66,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1201,7 +1202,7 @@ index e6a49a1..2b58a44 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +172,7 @@ internal static class Experiment
+@@ -156,7 +173,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1210,7 +1211,7 @@ index e6a49a1..2b58a44 100644
              return 2;
          }
          try
-@@ -214,7 +230,7 @@ internal static class Experiment
+@@ -214,7 +231,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1219,7 +1220,7 @@ index e6a49a1..2b58a44 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +279,13 @@ internal static class Experiment
+@@ -263,9 +280,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1236,7 +1237,7 @@ index e6a49a1..2b58a44 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +299,7 @@ internal static class Experiment
+@@ -279,7 +300,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1245,7 +1246,7 @@ index e6a49a1..2b58a44 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +313,7 @@ internal static class Experiment
+@@ -293,7 +314,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -2995,10 +2996,10 @@ index 0000000..f55fd7e
 +}
 diff --git a/exp/tests/WildPoolProof.cs b/exp/tests/WildPoolProof.cs
 new file mode 100644
-index 0000000..d8e2599
+index 0000000..7130d16
 --- /dev/null
 +++ b/exp/tests/WildPoolProof.cs
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,71 @@
 +using SabberStoneCore.Config;
 +using SabberStoneCore.Enums;
 +using SabberStoneCore.Model;
@@ -3020,12 +3021,13 @@ index 0000000..d8e2599
 +            Check(game.FormatType == (isWild ? FormatType.FT_WILD : FormatType.FT_STANDARD), "match rules");
 +            var pool = MatchRandomPool.For(game, PoolDestination.Hand);
 +            Check(pool.ClassAndNeutral(CardClass.WARRIOR).Any(c => c.Id == "LOE_011") == isWild, "Reno in class pool");
-+            Check(pool.All.All(c => c.Implemented && c.Id != "ULD_003" && c.Id != "BE_017" && (!isWild || c.Id != "JAIL_509")), "admission");
++            Check(pool.All.Any(c => c.Id == "ULD_003") == isWild, "Zephrys only in Wild");
++            Check(pool.All.All(c => c.Implemented && c.Id != "BE_017" && (!isWild || c.Id != "JAIL_509")), "admission");
 +            var discover = new OfflinePoolFilter(classMode: PoolClassMode.ControllerAndNeutral,
 +                type: CardType.MINION, cardIds: ["LOE_011", "EX1_277", "ULD_003", "JAIL_509"]);
 +            var offers = OfflineCardPools.SampleDistinct(game, discover, CardClass.WARRIOR, 0);
-+            Check(offers.SingleOrDefault()?.Id == (isWild ? "LOE_011" : null), "Discover");
-+            Check(OfflineCardPools.Pick(game, discover, CardClass.WARRIOR, 2883) == null, "source exclusion");
++            Check(offers.Select(c => c.Id).Order().SequenceEqual(isWild ? new[] { "LOE_011", "ULD_003" } : []), "Discover");
++            Check(OfflineCardPools.Pick(game, discover, CardClass.WARRIOR, 2883)?.Id == (isWild ? "ULD_003" : null), "source exclusion");
 +            var colossal = new OfflinePoolFilter(cardIds: ["TSC_639"]);
 +            Check((OfflineCardPools.Pick(game, colossal, CardClass.SHAMAN, 0) != null) == isWild, "Colossal to hand");
 +            Check(OfflineCardPools.Pick(game, colossal, CardClass.SHAMAN, 0, PoolDestination.Summon) == null, "direct summon");
@@ -3067,6 +3069,115 @@ index 0000000..d8e2599
 +            if (MatchRandomPool.For(game).All.Any(c => c.Id == "LOE_011") != (mode == "wild"))
 +                throw new InvalidDataException("Wrong live snapshot pool for " + mode);
 +        }
++    }
++}
+diff --git a/exp/tests/ZephrysProof.cs b/exp/tests/ZephrysProof.cs
+new file mode 100644
+index 0000000..b44f83d
+--- /dev/null
++++ b/exp/tests/ZephrysProof.cs
+@@ -0,0 +1,103 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class ZephrysProof
++{
++    public static int Run()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        const string code = "AAEBAQcC+skG/KMDDvmMBIy3BO/OBJ+eBvMM9QzaCtkKWvkKoQKeCUPuBAAA";
++        var deck = ImportedDeck.Parse("Zephrys", code, meta);
++        Check(deck.Main.Single(c => c.Id == "ULD_003") is { Cost: 2 } zephrys && !meta.IsStandard(zephrys),
++            "Wild-only Zephrys");
++        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++        Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
++            Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligans");
++        var p = game.Player1;
++        p.BaseMana = 10;
++        foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
++        Generic.AddHandPhase(p, Entity.FromCard(p, Cards.FromId("ULD_003")));
++        var duplicates = game.CloneExact(history: true).Player1;
++        Play(duplicates, null);
++        Check(duplicates.Choice == null && duplicates.HandZone.Count == 0 && duplicates.RemainingMana == 8,
++            "Duplicates in remaining deck prevent wish");
++        foreach (var card in p.DeckZone.GroupBy(c => c.Card.Id).SelectMany(group => group.Skip(1)).ToArray())
++            p.SetasideZone.Add(p.DeckZone.Remove(card));
++
++        var clear = game.CloneExact(history: true).Player1;
++        for (int i = 0; i < 3; i++)
++            Generic.SummonBlock(clear.Game, (Minion)Entity.FromCard(clear.Opponent, Cards.FromId("CS2_182")), -1, null);
++        Play(clear, null);
++        Check(Offers(clear).Contains("CORE_CS2_032") && !Offers(clear).Contains("CORE_CS2_029"),
++            "Flamestrike against a wide board");
++        var frozen = clear.Game.CloneExact(history: true).Player1;
++        Pick(clear, "CORE_CS2_032");
++        Play(clear, null);
++        Check(clear.Opponent.BoardZone.Count == 0 && clear.BoardZone.Single().Health == 2 &&
++            frozen.HandZone.Count == 0 && frozen.Opponent.BoardZone.Count == 3, "Clear only enemies on original");
++        Pick(frozen, "CORE_CS2_028");
++        Play(frozen, null);
++        Check(frozen.Opponent.BoardZone.Count == 3 && frozen.Opponent.BoardZone.All(m => m.IsFrozen && m.Health == 3),
++            "Blizzard freezes and damages only on clone");
++
++        var armored = game.CloneExact(history: true).Player1;
++        armored.Opponent.Hero.Damage = 26;
++        armored.Opponent.Hero.Armor = 3;
++        Play(armored, null);
++        Check(!Offers(armored).Contains("CORE_CS2_029"), "Seven effective health is outside Fireball range");
++
++        var cheap = game.CloneExact(history: true).Player1;
++        foreach (var card in cheap.DeckZone.ToArray()) cheap.SetasideZone.Add(cheap.DeckZone.Remove(card));
++        cheap.BaseMana = 3;
++        cheap.Opponent.Hero.Damage = 28;
++        Play(cheap, null);
++        Check(Offers(cheap).First() == "CORE_DS1_185" && !Offers(cheap).Contains("CORE_CS2_023"),
++            "One mana left and empty deck favor Arcane Shot over draw");
++        Pick(cheap, "CORE_DS1_185");
++        Play(cheap, cheap.Opponent.Hero);
++        Check(cheap.PlayState == PlayState.WON, "One-mana lethal");
++
++        p.Opponent.Hero.Damage = 26;
++        p.Opponent.Hero.Armor = 2;
++        Play(p, null);
++        Check(Offers(p).Contains("CORE_CS2_029"), "Offer lethal Fireball");
++        Pick(p, "CORE_CS2_029");
++        Play(p, p.Opponent.Hero);
++        Check(game.State == State.COMPLETE && p.PlayState == PlayState.WON, "Fireball lethal");
++        Console.WriteLine("PASS Zephrys");
++        return 0;
++    }
++
++    private static string[] Offers(Controller p)
++    {
++        var ids = Simulation.Legal(p.Game).OfType<ChooseTask>()
++            .Select(t => p.Game.IdEntityDic[t.Choices.Single()].Card.Id).ToArray();
++        Check(ids.Distinct().Count() == 3, "Three different wishes");
++        return ids;
++    }
++
++    private static void Pick(Controller p, string id)
++    {
++        var task = Simulation.Legal(p.Game).OfType<ChooseTask>()
++            .Single(t => p.Game.IdEntityDic[t.Choices.Single()].Card.Id == id);
++        Check(Simulation.Process(p.Game, task) && p.Choice == null && p.HandZone.Single().Card.Id == id, "Receive " + id);
++    }
++
++    private static void Play(Controller p, ICharacter target)
++    {
++        var card = p.HandZone.Single();
++        var task = Simulation.Legal(p.Game).OfType<PlayCardTask>().First(t => t.Source == card && t.ActionTarget == target);
++        Check(Simulation.Process(p.Game, task), "Play " + card.Card.Id);
++    }
++
++    private static void Check(bool condition, string message)
++    {
++        if (!condition) throw new InvalidDataException(message);
 +    }
 +}
 diff --git a/exp/tests/ZilliaxProof.cs b/exp/tests/ZilliaxProof.cs
@@ -6351,10 +6462,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..b49539e 100644
+index 9f5e67a..7453564 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,26 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,27 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -6372,6 +6483,7 @@ index 9f5e67a..b49539e 100644
 +            Sets.WildDeckOrder.Apply(Register);
 +            Sets.WarriorDepths.Apply(Register);
 +            Sets.WildTourist.Apply(Register);
++            Register(53756, "ULD_003", Sets.WildZephrys.Configure);
 +            Sets.WarriorDraw.Apply(Register);
 +            Sets.BlacksmithingWarrior.Apply(Register);
 +            Sets.WarriorOdyn.Apply(Register);
@@ -7101,6 +7213,68 @@ index 0000000..35dacd1
 +            var tied = owner.HandZone.Where(p => p.Cost == cost).ToArray();
 +            Generic.DiscardBlock(owner, tied[owner.Game.Random.Next(tied.Length)]);
 +            return cost;
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildZephrys.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildZephrys.cs
+new file mode 100644
+index 0000000..c95da9d
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildZephrys.cs
+@@ -0,0 +1,56 @@
++using System.Collections.Generic;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Conditions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.SimpleTasks;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class WildZephrys
++    {
++        internal static void Configure(Card card)
++        {
++            card.Implemented = true;
++            card.ExcludeFromLegacyRandomPools = true;
++            card.Power = new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                if (!SelfCondition.IsNoDupeInDeck.Eval((IPlayable)s)) return;
++                var offers = Wishes(c).Distinct().Select(Cards.FromId)
++                    .OrderByDescending(w => w.Cost <= c.RemainingMana).Take(3).ToArray();
++                Generic.CreateChoiceCards(c, s, null, ChoiceType.GENERAL, ChoiceAction.HAND, offers, null);
++            }) };
++        }
++
++        // Approximate the wish from visible state. Prefer affordable answers and keep
++        // next-turn options when Zephrys used up the available mana.
++        private static IEnumerable<string> Wishes(Controller c)
++        {
++            const string fireball = "CORE_CS2_029", frostbolt = "CORE_CS2_024", shot = "CORE_DS1_185";
++            var hero = c.Opponent.Hero;
++            int health = hero.Health + hero.Armor - c.CurrentSpellPower;
++            if (health <= 6 && Cards.FromId(fireball).GetValidPlayTargets(c).Contains(hero))
++            {
++                if (health <= 2) yield return shot;
++                if (health <= 3) yield return frostbolt;
++                yield return fireball;
++            }
++
++            var enemies = c.Opponent.BoardZone.Interactable.Where(m => !m.IsDead && !m.IsImmune).ToArray();
++            if (enemies.Length >= 2)
++            {
++                if (enemies.Any(m => m.Health > 2 + c.CurrentSpellPower)) yield return "CORE_CS2_032"; // Flamestrike
++                yield return "CORE_CS2_028"; // Blizzard
++                yield return "CORE_CS2_093"; // Consecration
++            }
++            if (enemies.Length > 0 && Cards.FromId("CORE_EX1_309").GetValidPlayTargets(c).Any(m => m.Controller != c))
++                yield return "CORE_EX1_309"; // Siphon Soul
++            if (c.DeckZone.Count >= 2) yield return "CORE_CS2_023"; // Arcane Intellect
++            yield return frostbolt;
++            yield return shot;
++            yield return "CORE_EX1_169"; // Innervate
 +        }
 +    }
 +}
