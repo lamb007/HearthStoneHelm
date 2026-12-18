@@ -1,5 +1,13 @@
 # 狂野只读提示设计
 
+## Windows 使用入口
+
+按[引擎准备步骤](upstreams.md)应用补丁并重新编译。主控台选择狂野只读模式，导入并选定套牌，再[导入和启用狂野模型](wild-models.md)。首次使用默认标准模式。游戏中的天梯切换、排队和操作由玩家完成。选择标准模式可以回到原有流程。
+
+[当前扫描](wild-scan/current.md)中，6,506 个可构筑版本有 3,319 个标记已实现。25 套样本中只有海盗战能通过导入，另有 [249 种缺口](wild-scan/sample-gaps.csv)。[最初的扫描](wild-scan/report.md)保留用于对比。
+
+训练者可依次查看[训练套牌采集](wild-collection.md)、[自博弈](wild-selfplay.md)、[通用与专项训练](wild-training.md)、[配对评测](wild-evaluation.md)和[模型交付](wild-models.md)。
+
 ## 玩家流程
 
 Windows 玩家在 HearthPilot 中选择狂野模式，手动导入套牌代码。狂野套牌库支持命名、查看、修改、删除、复制代码和选定当前套牌。切换模式应保留标准模式原有功能。
@@ -48,7 +56,7 @@ python -m unittest discover -s tests -p test_wild_scan.py -v
 
 扫描按可收藏记录估算构筑覆盖率。排除英雄外观、隐藏核心和经典模式专用版本，并按 [260747 CardDefs.xml](https://api.hearthstonejson.com/v1/260747/CardDefs.xml) 中的 `BANNED_IN_WILD` 排除禁牌。升级时需同时核对版本、校验和、集合范围和禁牌标记。套牌检查独立于这个分母，包含代码中引用的模块等附加记录。导入器可能在首个错误处终止，扫描器仍逐项检查可解码的主牌与备牌。修复缺卡后还要重跑导入校验，才能确认其他构筑规则是否通过。
 
-M1 使用与 AutoStoneAdvisor 相同的 `black-empire` 环境及原有导入器。卡牌标记和导入结果均不能证明实战效果完整。尤其是 FasterStone 的 `MatchRandomPool.WildExtra` 当前返回空集合，M3 需要补齐狂野随机生成卡池并验证发现等效果。
+M1 使用与 AutoStoneAdvisor 相同的 `black-empire` 环境及原有导入器。卡牌标记和导入结果均不能证明实战效果完整。M1 时的空卡池现已由[狂野随机卡池](wild-pools.md)替代。
 
 ## 引擎验证
 
