@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 
@@ -29,6 +30,32 @@ def test_wild_rollout_applies_wild_bans_before_contacting_model(worker, tmp_path
     assert result.returncode != 0
     assert "JAIL_509" in result.stderr and "banned" in result.stderr
     assert not out.exists()
+
+
+@pytest.mark.parametrize("mode", ["wild", "standard"])
+def test_only_wild_rollout_adds_stack_traces_to_game_errors(worker, tmp_path, mode):
+    from wild_scan import SAMPLES, read_decks
+
+    decks = EXP / "standard-decks-v3722.json"
+    if mode == "wild":
+        decks = tmp_path / "decks.json"
+        decks.write_text(json.dumps({"暗牧": read_decks(SAMPLES)["暗牧"]}))
+    # Reserve a local port without listening, so each match fails at the model connection.
+    with socket.socket() as endpoint:
+        endpoint.bind(("127.0.0.1", 0))
+        model = f"gpu:127.0.0.1:{endpoint.getsockname()[1]}/0"
+        result = subprocess.run(["dotnet", worker, "autostone-rollout", f"match_mode={mode}",
+                                 f"decks={decks}", f"model={model}", "first=42", "workers=2",
+                                 f"out={tmp_path / 'games.jsonl'}"], capture_output=True, encoding="utf-8",
+                                timeout=60)
+    assert result.returncode == 1, result.stderr
+    stats = json.loads(result.stdout)
+    assert stats["games"] == 0 and stats["errors"] == 2
+    errors = result.stderr.split("seed 42 seat ")[1:]
+    assert sorted(error[0] for error in errors) == ["1", "2"]
+    for error in errors:
+        assert error[1:].startswith(" group 0: SocketException: ")
+        assert ("System.Net.Sockets." in error) == (mode == "wild")
 
 
 @pytest.fixture
