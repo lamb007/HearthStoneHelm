@@ -110,6 +110,11 @@ export function matchView(status: StatusSnapshot | null, logs: LogEntry[]) {
     );
   }
   if (opponent || (match.turn && plan.turn && plan.turn !== match.turn)) plan = parseLatestStrategy([]);
+  const warning = automatic ? null : match.warning ?? null;
+  if (warning) {
+    plan.winProb = null;
+    plan.lethal = false;
+  }
   const events: { time: string; text: string }[] = [];
   for (const entry of current) {
     const line = textOf(entry);
@@ -136,6 +141,7 @@ export function matchView(status: StatusSnapshot | null, logs: LogEntry[]) {
     turn: match.turn || plan.turn,
     phase: match.mulligan ? '起手换牌' : opponent ? '对手回合' : '我方回合',
     plan,
+    warning,
     operations: automatic ? operationRows(current, { isBoxMode }) : [],
     events: events.slice(automatic ? -2 : -3),
     window: match.window,

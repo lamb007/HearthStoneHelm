@@ -79,6 +79,7 @@ function MatchPanel({ data }: { data: OverlayData }) {
           )}
         </header>
         {error && <div role="alert">{error}</div>}
+        {data.warning && <div role="alert">{data.warning}</div>}
         <div className="hud-meta">
           <span>{deck}</span>{turn ? <span>·T{turn}</span> : null}
           <span>{phase}</span>

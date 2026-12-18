@@ -51,7 +51,7 @@ html[data-overlay], html[data-overlay] body, html[data-overlay] #root {
 }
 .hud-live { margin-left: auto; color: var(--success); font-size: 11px; font-weight: 600; gap: 3px; white-space: nowrap; flex-shrink: 0; }
 .hud-live::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
-.match-hud [role="alert"] { padding-bottom: 6px; color: var(--warn); font-size: 11px; }
+.match-hud [role="alert"] { overflow-wrap: anywhere; padding-bottom: 6px; color: var(--warn); font-size: 11px; }
 .hud-meta, .match-hud section { padding: 7px 0; border-top: 1px solid var(--rule); }
 .hud-meta { font-weight: 550; font-size: 11.5px; gap: 4px; }
 .hud-meta span { white-space: nowrap; }

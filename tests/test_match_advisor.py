@@ -91,7 +91,8 @@ def test_wild_drops_an_illegal_lethal_line_without_inventing_end_turn(tmp_path, 
     session.mkdir()
     lines = (Path(__file__).parent / "fixtures/wild_warrior.power.log").read_bytes().splitlines(True)
     (session / "Power.log").write_bytes(b"".join(lines[:118]))
-    client = Mock(ready_info={"ownDeckCards": ["FIR_929", "FIR_929"]})
+    client = Mock(ready_info={"ownDeckCards": ["FIR_929", "FIR_929"],
+                              "implementedCards": ["CS2_102", "FIR_929", "CS2_182"]})
     client.advise.return_value = {
         "ok": True, "lethal": True, "winProb": 1,
         "line": [{"type": "MINION_ATTACK", "sourceEntityId": 35, "targetEntityId": 999,
@@ -105,5 +106,95 @@ def test_wild_drops_an_illegal_lethal_line_without_inventing_end_turn(tmp_path, 
         advisor.poll()
         assert advisor.match["turn"] == 7
         assert advisor.match["recommendation"] is None
+    finally:
+        advisor.close()
+
+
+def test_wild_generated_card_never_offers_a_placeholder_or_its_continuation(tmp_path, monkeypatch):
+    from hslegend.adapters.hearthpilot.planner import WildSession
+
+    session = tmp_path / "Hearthstone_2026_12_16_14_00_00"
+    session.mkdir()
+    lines = (Path(__file__).parent / "fixtures/wild_warrior.power.log").read_bytes().splitlines(True)
+    log = session / "Power.log"
+    log.write_bytes(b"".join(lines[:90]))
+    client = Mock(ready_info={
+        "ownDeckCards": ["FIR_929", "FIR_929"],
+        "implementedCards": ["TLC_602", "CORE_EX1_606", "FIR_929", "CS2_102", "CS2_182", "BE_009"],
+    })
+    play = {"type": "PLAY_CARD", "sourceEntityId": 34, "source": "FIR_929"}
+    client.advise.return_value = {"ok": True, "winProb": .7, "line": [play]}
+    monkeypatch.setattr(HearthPilotPlanner, "_ensure_client", lambda self: client)
+    advisor = ReadOnlyAdvisor(tmp_path, "wild", lambda _: None, wild=WildSession("自组", "deck", "model.pt", "v1", ()))
+    try:
+        advisor.poll()
+        assert "活体烈焰" in advisor.match["recommendation"] and not advisor.match["warning"]
+        # Player enchantments need not appear in the model payload or
+        # change the options ID. Their effects still invalidate old odds.
+        with log.open("ab") as stream:
+            stream.write(b"D 23:00:11.0000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=51 CardID=AURA_51\n")
+            for tag, value in (("CONTROLLER", "2"), ("CARDTYPE", "ENCHANTMENT"), ("ATTACHED", "3"), ("ZONE", "PLAY")):
+                stream.write(f"D 23:00:11.0000000 GameState.DebugPrintPower() -     tag={tag} value={value}\n".encode())
+        advisor.poll()
+        assert "AURA_51" in advisor.match["warning"] and "%" not in advisor.match["recommendation"]
+        with log.open("ab") as stream:
+            stream.write(b"D 23:00:12.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=51 tag=ZONE value=REMOVEDFROMGAME\n")
+        advisor.poll()
+        assert not advisor.match["warning"] and "%" in advisor.match["recommendation"]
+        generated = b"".join(lines[63:71]).replace(b"ID=34", b"ID=42").replace(b"FIR_929", b"GENERATED_42")
+        generated = generated.replace(b"ZONE_POSITION value=3", b"ZONE_POSITION value=4")
+        options = b"".join(lines[84:90]).replace(b"id=2\n", b"id=3\n")
+        option = lines[88].replace(b"id=34", b"id=42").replace(b"FIR_929", b"GENERATED_42")
+        with log.open("ab") as stream:
+            stream.write(generated + options + option)
+        fake = {"type": "PLAY_CARD", "sourceEntityId": 42, "source": "CS2_182"}
+        client.advise.return_value = {
+            "ok": True, "winProb": 1, "lethal": True,
+            "line": [fake, play], "candidates": [{"step": dict(fake, source="GENERATED_42")}],
+        }
+        advisor.poll()
+        assert "GENERATED_42" in advisor.match["warning"]
+        assert advisor.match["recommendation"] is None
+        client.advise.return_value["candidates"].append({"step": play, "winProb": .8})
+        with log.open("ab") as stream:
+            stream.write(options.replace(b"id=3\n", b"id=4\n") + option)
+        advisor.poll()
+        text = advisor.match["recommendation"]
+        assert "活体烈焰" in text
+        assert not any(x in text for x in ("冰风雪人", "GENERATED_42", "%", "斩杀"))
+        with log.open("ab") as stream:
+            stream.writelines(lines[:53])
+        advisor.poll()
+        assert not advisor.match["warning"] and advisor.match["recommendation"] is None
+    finally:
+        advisor.close()
+
+
+def test_wild_unknown_discover_choice_does_not_displace_a_supported_slot(tmp_path, monkeypatch):
+    from hslegend.adapters.hearthpilot.planner import WildSession
+
+    session = tmp_path / "Hearthstone_2026_12_16_14_00_00"
+    session.mkdir()
+    replay = (Path(__file__).parent / "fixtures/wild_warrior.power.log").read_bytes().splitlines(True)
+    (session / "Power.log").write_bytes(b"".join(replay[:-6]).replace(b"CS2_179", b"UNKNOWN_802"))
+    client = Mock(ready_info={
+        "ownDeckCards": ["FIR_929", "FIR_929"],
+        "implementedCards": ["FIR_929", "CS2_102", "CS2_182", "CORE_EX1_169"],
+    })
+    client.choose.return_value = {
+        "ok": True, "winProb": .98,
+        "options": [
+            {"entityId": 802, "cardId": "UNKNOWN_802", "recommended": True},
+            {"entityId": 803, "cardId": "CORE_EX1_169", "winProb": .8},
+            {"entityId": 801, "cardId": "CS2_182", "winProb": .5},
+        ],
+    }
+    monkeypatch.setattr(HearthPilotPlanner, "_ensure_client", lambda self: client)
+    advisor = ReadOnlyAdvisor(tmp_path, "wild", lambda _: None, wild=WildSession("自组", "deck", "model.pt", "v1", ()))
+    try:
+        advisor.poll()
+        assert "UNKNOWN_802" in advisor.match["warning"]
+        text = advisor.match["recommendation"]
+        assert "选 3号位「激活」" in text and "UNKNOWN_802" not in text and "%" not in text
     finally:
         advisor.close()

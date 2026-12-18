@@ -95,7 +95,8 @@ class ReadOnlyAdvisor:
             # The same options id can survive a board update. Freeze mutable
             # request lists and include changes to legal targets as well.
             return (payload["type"], tracker.advisor_choice_id(payload), self._state.game_generation,
-                    json.dumps(payload, sort_keys=True), repr(tracker.option_entries), repr(tracker.sub_options))
+                    json.dumps(payload, sort_keys=True), repr(tracker.option_entries), repr(tracker.sub_options),
+                    self._planner.unsupported_cards())
         if self._state.general_choice_pending:
             return "choice", self._state.general_choice_id, self._state.game_generation
         return None
@@ -125,7 +126,8 @@ class ReadOnlyAdvisor:
             "recommendation": None if changed else previous.get("recommendation"),
         }
         if self.wild:
-            self.match.update(deck=planner.tracker.deck_name, model=self.wild.version)
+            self.match.update(deck=planner.tracker.deck_name, model=self.wild.version,
+                              warning=planner.approximation_warning())
         if turn != previous.get("turn") or ours != previous.get("our_turn"):
             self.emit("起手换牌" if mulligan else ("我方回合开始" if ours else "对手回合开始"))
         if not key:

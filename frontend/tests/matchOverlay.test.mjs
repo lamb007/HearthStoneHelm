@@ -79,3 +79,19 @@ test('wild advice keeps the manual deck and clears stale suggestions even withou
   wild.match.recommendation = null;
   assert.deepEqual(matchView(wild, [{ ...log(route), t: '' }]).plan.steps, []);
 });
+
+test('approximation stays visible without an action and expires with the affected card', () => {
+  const warning = '近似推演 · UNKNOWN_41 的效果未实现，仅参考已知属性。胜率和斩杀判断已隐藏。';
+  const wild = {
+    ...status, advising: true, running: false, match_mode: 'wild',
+    match: { ...status.match, recommendation: route, warning },
+  };
+  assert.equal(matchView(wild, []).plan.winProb, null);
+  wild.match.recommendation = null;
+  wild.match.our_turn = false;
+  const waiting = matchView(wild, [log(route)]);
+  assert.equal(waiting.warning, warning);
+  assert.deepEqual(waiting.plan.steps, []);
+  wild.match.warning = null;
+  assert.equal(matchView(wild, []).warning, null);
+});

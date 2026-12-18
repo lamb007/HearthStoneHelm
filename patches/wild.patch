@@ -230,7 +230,7 @@ index c110545..fbf75a7 100644
              OwnSeteshTurns = req.OwnSeteshTurns,
              OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
 diff --git a/exp/AutoStoneAdvisor.cs b/exp/AutoStoneAdvisor.cs
-index 988619f..ad13eb8 100644
+index 988619f..e65503a 100644
 --- a/exp/AutoStoneAdvisor.cs
 +++ b/exp/AutoStoneAdvisor.cs
 @@ -46,8 +46,11 @@ internal static partial class TurnValueExperiment
@@ -247,17 +247,20 @@ index 988619f..ad13eb8 100644
          if (decks.Length == 0) throw new InvalidDataException("AutoStone advisor requires a deck.");
          InstallPool(decks);
          var deckByName = decks.ToDictionary(d => d.Label, StringComparer.Ordinal);
-@@ -56,7 +59,8 @@ internal static partial class TurnValueExperiment
+@@ -56,7 +59,11 @@ internal static partial class TurnValueExperiment
          LiveTurnPlan plan = null;
  
          Write(new { status = "ready", model = label, backend = "autostone", eotEval = search.EotEval,
 -            rolloutK = search.RolloutK, supportsWinrate = true, decks = decks.Select(d => d.Label).ToArray() });
 +            rolloutK = search.RolloutK, supportsWinrate = true,
++            // Expose engine support independently of the training vocabulary.
++            // The overlay also needs this on turns with no decision request.
++            implementedCards = manualDeck == null ? null : Cards.All.Where(c => c.Implemented).Select(c => c.Id).ToArray(),
 +            ownDeckCards = manualDeck?.Main.Select(c => c.Id).ToArray(), decks = decks.Select(d => d.Label).ToArray() });
          string line;
          while ((line = Console.ReadLine()) != null)
          {
-@@ -83,9 +87,12 @@ internal static partial class TurnValueExperiment
+@@ -83,9 +90,12 @@ internal static partial class TurnValueExperiment
              bool choiceRequest = req.PendingChoice || type == "choose";
              if (plan != null && !KeepLivePlan(plan, req, type, choiceRequest))
                  plan = null;
@@ -272,7 +275,7 @@ index 988619f..ad13eb8 100644
              if (type == "mulligan")
              {
                  var offered = req.Offered.Select(c => new MulliganCard(c.EntityId, c.CardId, c.Cost)).ToArray();
-@@ -145,7 +152,9 @@ internal static partial class TurnValueExperiment
+@@ -145,7 +155,9 @@ internal static partial class TurnValueExperiment
              var tasks = AutoFilterActions(Legal(game, 0), facts, own.Choice != null);
              if (tasks.Length == 0) throw new InvalidOperationException("No legal AutoStone actions.");
              bool plausible = LethalBound.Plausible(facts);
@@ -283,7 +286,7 @@ index 988619f..ad13eb8 100644
              bool lethal = chosen >= 0;
              if (lethal) plan = null;
              if (plan != null && !choiceRequest && BindLivePlan(plan, game, liveIds, out var bound) &&
-@@ -202,6 +211,8 @@ internal static partial class TurnValueExperiment
+@@ -202,6 +214,8 @@ internal static partial class TurnValueExperiment
              var rootAction = BotAction.From(tasks[chosen]);
              var firstStep = DescribeStep(game, rootAction, labels, liveIds);
              object[] rendered = [firstStep];
@@ -292,7 +295,7 @@ index 988619f..ad13eb8 100644
              if (rootAction.Type == PlayerTaskType.ACTIVATE_OLD_GOD)
                  rendered = DescribeLine(game, [rootAction], labels, liveIds, 1);
              if (rendered.Length == 0) rendered = [firstStep];
-@@ -246,6 +257,7 @@ internal static partial class TurnValueExperiment
+@@ -246,6 +260,7 @@ internal static partial class TurnValueExperiment
          bool FoldedActivation);
  
      private static bool KeepLivePlan(LiveTurnPlan plan, AdvisorRequest req, string type, bool choiceRequest) =>
@@ -300,7 +303,7 @@ index 988619f..ad13eb8 100644
          req.MatchId == plan.MatchId && req.Turn == plan.Turn && req.IsOwnTurn != false && type != "mulligan"
          // The next plan state represents the end of the activation. Compare signatures when play resumes.
          && (!choiceRequest || plan.FoldedActivation);
-@@ -669,6 +681,7 @@ internal static partial class TurnValueExperiment
+@@ -669,6 +684,7 @@ internal static partial class TurnValueExperiment
                  try
                  {
                      var ids = new Dictionary<int, int>();
