@@ -10,7 +10,8 @@ import time
 
 import torch
 
-from wild_init import inspect_pair, load_initial
+from wild_init import load_initial, verify_pair
+from wild_native import build_worker
 from wild_train import BUILD, auto, load_wild, probe, sha256
 from wild_rollout import SEARCH, verified_games
 from hslegend.adapters.hearthpilot.diagnostics import validate_training_decks
@@ -52,6 +53,7 @@ def training_data(args, source):
     decks = {}
     appearances, val_appearances = Counter(), Counter()
     steps = val_steps = searched = fallbacks = 0
+    worker = build_worker()
     for folder in args.offline_dirs:
         report = check_manifest(folder, source)
         path = check_shard(folder, report)
@@ -59,12 +61,14 @@ def training_data(args, source):
                        or report["decks_sha256"] != shards[0]["decks_sha256"]):
             raise ValueError(f"{folder}: ordered decks or decks_sha256 differ across shards")
         decks = report["decks"]
+        if not shards:
+            validate_training_decks(decks.values())
         batch = range(report["first"], report["first"] + report["seeds"])
         if overlap := seeds.intersection(batch):
             raise ValueError(f"{folder}: repeated seed {min(overlap)}")
         seeds.update(batch)
         before = steps + val_steps
-        for game, searches, skipped in verified_games(path, report):
+        for game, searches, skipped in verified_games(path, report, worker):
             players = [game["Primary"], game["Opponent"]]
             if game["Seed"] % 10:
                 sample = sample or game
@@ -84,7 +88,6 @@ def training_data(args, source):
         raise ValueError("No training games with Seed % 10 != 0")
     if len(train) + len(val) != sum(shard["games"] for shard in shards):
         raise ValueError("Native offline index differs from the verified game count")
-    validate_training_decks(decks.values())
     training = dict(method="exit", source_version=source["version"], source_sha256=source["initial_sha256"],
                     seeds=sorted(seeds), games=len(train), val_games=len(val), steps=steps, val_steps=val_steps,
                     search_policy_steps=searched, shards=shards, appearances=dict(appearances),
@@ -98,9 +101,9 @@ def training_data(args, source):
 
 def train(args):
     start = time.monotonic()
-    source = inspect_pair(args.init.parent)
-    if args.init.name != "initial.pt" or json.loads((args.init.parent / "manifest.json").read_bytes()) != source:
+    if args.init.name != "initial.pt":
         raise ValueError("Expected initial.pt from a verified wild_init.py pair")
+    source = verify_pair(args.init.parent)
     if not args.version.strip() or args.version == source["version"]:
         raise ValueError("Choose a new nonempty version")
     sample, training = training_data(args, source)
@@ -136,7 +139,7 @@ def train(args):
     torch.save(dict(data, wild=info), pending)
     load_wild(pending)
     prediction = probe(pending, sample)
-    if inspect_pair(args.init.parent) != source:
+    if verify_pair(args.init.parent) != source:
         raise ValueError("Initial weights or frozen baseline changed during training")
     pending.rename(candidate)
     report = dict(**info, source=source, candidate_sha256=sha256(candidate), probe=prediction,

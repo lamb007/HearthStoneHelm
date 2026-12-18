@@ -4,29 +4,34 @@ import json
 import math
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 
 from wild_init import load_initial
 from wild_eval import deck_map
-from wild_train import BUILD, ROOT, auto, read_games, sha256
+from wild_native import build_worker, duel_schedule, server_options
+from wild_train import BUILD, auto, read_games, sha256
 
 SEARCH = dict(group_k=4, rollout_k=16, search_mode="gumbel", opp_model="self")
 
 
-def verified_games(path, report):
-    expected = {(seed, seat, group)
-                for seed in range(report["first"], report["first"] + report["seeds"])
-                for seat in (1, 2) for group in range(SEARCH["group_k"])}
+def verified_games(path, report, worker):
+    with TemporaryDirectory() as folder:
+        decks = Path(folder) / "decks.json"
+        decks.write_text(json.dumps(report["decks"]), encoding="utf-8")
+        _, plan = duel_schedule(worker, decks, report["first"], report["seeds"], Path(folder) / "schedule.jsonl")
+    expected = {(seed, seat, group): match for (seed, seat), match in plan.items()
+                for group in range(SEARCH["group_k"])}
     for game in read_games(path):
         slot = game["Seed"], game["Seat"], game["GroupId"]
         if not all(type(i) is int for i in slot) or slot not in expected:
             raise ValueError(f"{path}: duplicate or unplanned seed/seat/group {slot}")
-        expected.remove(slot)
+        match = expected.pop(slot)
         if game.get("ModelSha256") != report["model_sha256"]:
             raise ValueError(f"{slot}: collector checkpoint mismatch")
         for side in ("Primary", "Opponent"):
-            if report["decks"].get(game[side]) != game[side + "Code"]:
-                raise ValueError(f"{slot}: unexpected {side} deck")
+            if game[side] != match[side] or report["decks"][match[side]] != game[side + "Code"]:
+                raise ValueError(f"{path}: {slot}: unexpected {side} deck, expected {match[side]}")
         searched = fallbacks = 0
         for i, step in enumerate(game["Steps"]):
             count = len(step["Actions"])
@@ -62,30 +67,32 @@ def collect(args):
     args.out.mkdir(parents=True)
     shard = args.out / f"rollout-{args.first}.jsonl"
     pending = shard.with_suffix(".partial")
+    server = server_options(args.device)
     planned = args.seeds * 2 * SEARCH["group_k"]
     report = dict(model_sha256=model_sha, model_version=meta["version"], vocab_sha256=meta["vocab_sha256"],
                   match_mode="wild", card_build=BUILD, engine="black-empire", decks=decks,
                   decks_sha256=sha256(args.decks), first=args.first, seeds=args.seeds, planned=planned,
-                  search=SEARCH, lethal_k=64, workers=args.workers, device=args.device, bf16=args.bf16,
-                  fast_sampling=args.fast_sampling, complete=False, games=0, errors=planned)
+                  search=SEARCH, lethal_k=64, workers=args.workers, device=args.device, bf16=server.bf16,
+                  fast_sampling=server.fast_sampling, complete=False, games=0, errors=planned)
     start = time.monotonic()
     try:
-        with auto.gpu_server(args, args.init) as port:
+        worker = build_worker()
+        with auto.gpu_server(server, args.init) as port:
             command = auto.worker_command(
-                args, "autostone-rollout", model=f"gpu:127.0.0.1:{port}/0", model_sha256=model_sha,
+                worker, "autostone-rollout", model=f"gpu:127.0.0.1:{port}/0", model_sha256=model_sha,
                 match_mode="wild", decks=args.decks.resolve(), first=args.first, seeds=args.seeds,
                 workers=args.workers, out=pending.resolve(), **SEARCH)
             stats = auto.run_worker(command, timeout=args.timeout)
         report.update(stats)
         if stats["errors"] or stats["games"] != planned:
             raise ValueError(f"Expected {planned} games, got {stats['games']}")
-        steps = sum(len(game["Steps"]) for game, _, _ in verified_games(pending, report))
+        steps = sum(len(game["Steps"]) for game, _, _ in verified_games(pending, report, worker))
         if steps != report["steps"]:
             raise ValueError(f"{pending}: step count differs from worker output")
         report.update(shard=shard.name, shard_sha256=sha256(pending))
         pending.rename(shard)
         report.update(complete=True)
-    except (ValueError, RuntimeError, subprocess.TimeoutExpired, OSError) as exc:
+    except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
         if isinstance(exc, subprocess.TimeoutExpired) and pending.exists():
             # AutoWrite flushes each complete JSON line, a killed process can leave a partial tail.
             with pending.open("rb") as stream:
@@ -112,14 +119,9 @@ def main():
     args = parser.parse_args()
     if min(args.seeds, args.workers, args.timeout) < 1:
         parser.error("--seeds, --workers and --timeout must be positive")
-    args.worker = ROOT / "hearthpilot/exp/bin/Release/net10.0/Experiment.dll"
-    args.dotnet = "dotnet"
-    args.port = 0
-    args.compile = False
-    args.bf16 = args.fast_sampling = args.device == "cuda"
     try:
         print(json.dumps(collect(args), ensure_ascii=False))
-    except (ValueError, RuntimeError, subprocess.TimeoutExpired, OSError) as exc:
+    except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
         parser.error(str(exc))
 
 

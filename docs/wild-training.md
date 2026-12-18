@@ -30,7 +30,7 @@ python scripts/wild_exit.py --init ../wild-run/start/initial.pt --offline-dirs .
 python scripts/wild_init.py --verify ../wild-run/start
 ```
 
-`--offline-dirs` 可接多个目录，每个目录保留采集时的一份清单和一个原生分片。各批次使用同一份有序牌表和互不重叠的种子。命令核对模型、词表、分片摘要、构建、对局模式和每个种子下的座次及分组，再用原码导入器复验套牌。多选决策必须保留完整搜索目标，旧启发式轨迹不适用。请勿在训练期间改写输入。
+`--offline-dirs` 可接多个目录，每个目录保留采集时的一份清单和一个原生分片。各批次使用同一份有序牌表和互不重叠的种子。命令核对模型、词表、分片摘要、构建、对局模式，用原码导入器复验套牌，再按原生 `autostone-duel schedule_only=1` 排程逐局核对种子、座次、分组和双方的套牌名称与原码。多选决策必须保留完整搜索目标，旧启发式轨迹不适用。请勿在训练期间改写输入。
 
 命令调用上游 `train_autostone.py exit --offline-dirs`，启用第 3 版回合结束特征掩码。参数 `--epochs` 对应上游 `--update-epochs`，`--seed` 控制训练随机性。用 `--device cuda` 可在支持 BF16 的 NVIDIA 设备训练。按完整对局组批，长对局显存需求更高。种子能被 10 整除的对局用于验证，至少需要一个用于更新权重的种子。
 

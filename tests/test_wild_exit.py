@@ -20,6 +20,13 @@ def inputs():
     return Path(initial), Path(shard)
 
 
+@pytest.fixture
+def shard_copy(inputs, tmp_path):
+    initial, original = inputs
+    folder = shutil.copytree(original, tmp_path / "rollout")
+    return initial, folder, json.loads((folder / "manifest.json").read_bytes())
+
+
 def train(initial, out, *dirs):
     return subprocess.run([sys.executable, ROOT / "scripts/wild_exit.py", "--init", initial,
                            "--offline-dirs", *dirs, "--out", out, "--version", "exit-smoke"],
@@ -74,15 +81,12 @@ def test_cpu_exit_updates_weights_and_reloads_a_legal_decision(inputs, tmp_path)
     ("mode", "expected wild"),
     ("build", "260747"),
     ("seat", "seed/seat/group"),
+    ("swapped", "unexpected Primary deck"),
 ])
-def test_refuses_broken_data_even_when_the_file_hash_matches(inputs, tmp_path, fault, message):
+def test_refuses_broken_data_even_when_the_file_hash_matches(shard_copy, tmp_path, fault, message):
     from wild_train import sha256
 
-    initial, original = inputs
-    folder = tmp_path / "broken"
-    shutil.copytree(original, folder)
-    manifest = folder / "manifest.json"
-    report = json.loads(manifest.read_bytes())
+    initial, folder, report = shard_copy
     path = folder / report["shard"]
     lines = path.read_bytes().splitlines()
     game = json.loads(lines[0])
@@ -99,6 +103,10 @@ def test_refuses_broken_data_even_when_the_file_hash_matches(inputs, tmp_path, f
         game["CardBuild"] = "old"
     if fault == "seat":
         game["Seat"] = 3
+    if fault == "swapped":
+        for suffix in ("", "Code"):
+            a, b = "Primary" + suffix, "Opponent" + suffix
+            game[a], game[b] = game[b], game[a]
     lines[0] = json.dumps(game).encode()
     if fault == "illegal":
         code = game["OpponentCode"]
@@ -106,7 +114,7 @@ def test_refuses_broken_data_even_when_the_file_hash_matches(inputs, tmp_path, f
         lines = [json.dumps(json.loads(line)).replace(code, "bogus").encode() for line in lines]
     path.write_bytes(b"\n".join(lines) + b"\n" if fault != "empty" else b"")
     report["shard_sha256"] = sha256(path)
-    manifest.write_text(json.dumps(report))
+    (folder / "manifest.json").write_text(json.dumps(report))
     out = tmp_path / "train"
     result = train(initial, out, folder)
     assert result.returncode == 2 and message in result.stderr, result.stderr
@@ -120,14 +128,10 @@ def test_refuses_broken_data_even_when_the_file_hash_matches(inputs, tmp_path, f
     ("match_mode", "standard"),
     ("shard_sha256", "wrong"),
 ])
-def test_refuses_incompatible_rollout_manifest(inputs, tmp_path, key, value):
-    initial, original = inputs
-    folder = tmp_path / "incompatible"
-    shutil.copytree(original, folder)
-    manifest = folder / "manifest.json"
-    report = json.loads(manifest.read_bytes())
+def test_refuses_incompatible_rollout_manifest(shard_copy, tmp_path, key, value):
+    initial, folder, report = shard_copy
     report[key] = value
-    manifest.write_text(json.dumps(report))
+    (folder / "manifest.json").write_text(json.dumps(report))
     out = tmp_path / "train"
     result = train(initial, out, folder)
     assert result.returncode == 2 and key in result.stderr
@@ -174,14 +178,10 @@ def test_native_validation_split_across_multiple_directories(inputs, tmp_path):
     assert training["appearances"] == training["val_appearances"] == {"暗牧": 8, "海盗战": 8}
 
 
-def test_counts_native_gumbel_fallback_separately(inputs, tmp_path):
+def test_counts_native_gumbel_fallback_separately(shard_copy, tmp_path):
     from wild_train import sha256
 
-    initial, original = inputs
-    folder = tmp_path / "fallback"
-    shutil.copytree(original, folder)
-    manifest = folder / "manifest.json"
-    report = json.loads(manifest.read_bytes())
+    initial, folder, report = shard_copy
     path = folder / report["shard"]
     games = [json.loads(line) for line in path.read_bytes().splitlines()]
     searched = [s for game in games for s in game["Steps"] if sum(s.get("SearchVisits", []))]
@@ -190,7 +190,7 @@ def test_counts_native_gumbel_fallback_separately(inputs, tmp_path):
     step.update(SearchVisits=[0] * len(step["Actions"]), OldLogProb=-0.5)
     path.write_text("".join(json.dumps(g) + "\n" for g in games))
     report["shard_sha256"] = sha256(path)
-    manifest.write_text(json.dumps(report))
+    (folder / "manifest.json").write_text(json.dumps(report))
     out = tmp_path / "train"
     result = train(initial, out, folder)
     assert result.returncode == 0, result.stderr

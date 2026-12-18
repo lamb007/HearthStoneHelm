@@ -406,3 +406,15 @@ def test_native_report_requires_weight_digest(tmp_path, package):
     result = export(MODEL, target, "--report", evaluation)
     assert result.returncode == 2 and "candidate_sha256" in result.stderr
     assert not target.exists()
+
+
+@pytest.mark.parametrize(("field", "wrong"), [("card_build", "old"), ("match_mode", "standard")])
+def test_legacy_report_cannot_contradict_checkpoint(tmp_path, package, field, wrong):
+    _, info, _ = package
+    report = dict(candidate=info["version"], candidate_sha256=hashlib.sha256(MODEL.read_bytes()).hexdigest())
+    evaluation = tmp_path / "eval.json"
+    evaluation.write_text(json.dumps({**report, field: wrong}))
+    target = tmp_path / "transfer.hsm"
+    result = export(MODEL, target, "--report", evaluation)
+    assert result.returncode == 2 and field in result.stderr
+    assert not target.exists()
