@@ -15,12 +15,20 @@ from wild_train import BUILD, auto, read_games, sha256
 SEARCH = dict(group_k=4, rollout_k=16, search_mode="gumbel", opp_model="self")
 
 
+def shard_seeds(report):
+    first, size, step = report["first"], report["seeds"], report.get("seed_step", 1)
+    if (any(type(x) is not int for x in (first, size, step)) or size < 1 or step not in (1, 10)):
+        raise ValueError("Invalid seed range or seed_step")
+    return range(first, first + size * step, step)
+
+
 def verified_games(path, report, worker):
+    seeds = shard_seeds(report)
     with TemporaryDirectory() as folder:
         decks = Path(folder) / "decks.json"
         decks.write_text(json.dumps(report["decks"]), encoding="utf-8")
-        _, plan = duel_schedule(worker, decks, report["first"], report["seeds"], Path(folder) / "schedule.jsonl")
-    expected = {(seed, seat, group): match for (seed, seat), match in plan.items()
+        _, plan = duel_schedule(worker, decks, seeds[0], seeds[-1] - seeds[0] + 1, Path(folder) / "schedule.jsonl")
+    expected = {(seed, seat, group): match for (seed, seat), match in plan.items() if seed in seeds
                 for group in range(SEARCH["group_k"])}
     for game in read_games(path):
         slot = game["Seed"], game["Seat"], game["GroupId"]
@@ -60,7 +68,7 @@ def verified_games(path, report, worker):
         raise ValueError(f"{path}: missing {len(expected)} games including seed/seat/group {min(expected)}")
 
 
-def collect(args):
+def collect(args, *, seed_step=1):
     meta = load_initial(args.init)["wild"]
     model_sha = sha256(args.init)
     decks = deck_map(args.decks)
@@ -72,7 +80,7 @@ def collect(args):
     report = dict(model_sha256=model_sha, model_version=meta["version"], vocab_sha256=meta["vocab_sha256"],
                   match_mode="wild", card_build=BUILD, engine="black-empire", decks=decks,
                   decks_sha256=sha256(args.decks), first=args.first, seeds=args.seeds, planned=planned,
-                  search=SEARCH, lethal_k=64, workers=args.workers, device=args.device, bf16=server.bf16,
+                  search=SEARCH, lethal_k=64, seed_step=seed_step, workers=args.workers, device=args.device, bf16=server.bf16,
                   fast_sampling=server.fast_sampling, complete=False, games=0, errors=planned)
     start = time.monotonic()
     try:
@@ -81,7 +89,7 @@ def collect(args):
             command = auto.worker_command(
                 worker, "autostone-rollout", model=f"gpu:127.0.0.1:{port}/0", model_sha256=model_sha,
                 match_mode="wild", decks=args.decks.resolve(), first=args.first, seeds=args.seeds,
-                workers=args.workers, out=pending.resolve(), **SEARCH)
+                seed_step=seed_step, lethal_k=64, mull_draws=4, workers=args.workers, out=pending.resolve(), **SEARCH)
             stats = auto.run_worker(command, timeout=args.timeout)
         report.update(stats)
         if stats["errors"] or stats["games"] != planned:

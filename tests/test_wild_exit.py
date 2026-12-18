@@ -62,6 +62,7 @@ def test_cpu_exit_updates_weights_and_reloads_a_legal_decision(inputs, tmp_path)
     assert training["epochs"] == 1
     assert training["metrics"] == [json.loads((out / "native/exit-log.jsonl").read_bytes())]
     assert training["metrics"][0]["search_policy_steps"] > 0
+    assert training["metrics"][0]["optimizer_steps"] == 8
     games = shard / "rollout-42.jsonl"
     assert training["shards"][0]["shard_sha256"] == sha256(games)
     with games.open("rb") as stream:
@@ -82,6 +83,9 @@ def test_cpu_exit_updates_weights_and_reloads_a_legal_decision(inputs, tmp_path)
     ("build", "260747"),
     ("seat", "seed/seat/group"),
     ("swapped", "unexpected Primary deck"),
+    ("model", "collector checkpoint mismatch"),
+    ("duplicate", "duplicate or unplanned"),
+    ("missing", "missing 1 games"),
 ])
 def test_refuses_broken_data_even_when_the_file_hash_matches(shard_copy, tmp_path, fault, message):
     from wild_train import sha256
@@ -103,6 +107,12 @@ def test_refuses_broken_data_even_when_the_file_hash_matches(shard_copy, tmp_pat
         game["CardBuild"] = "old"
     if fault == "seat":
         game["Seat"] = 3
+    if fault == "model":
+        game["ModelSha256"] = "wrong"
+    if fault == "duplicate":
+        lines[-1] = lines[0]
+    if fault == "missing":
+        lines.pop()
     if fault == "swapped":
         for suffix in ("", "Code"):
             a, b = "Primary" + suffix, "Opponent" + suffix
