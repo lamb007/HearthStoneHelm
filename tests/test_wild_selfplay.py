@@ -57,6 +57,22 @@ class WildSelfPlayTests(unittest.TestCase):
             _, rows = encode_trajectory(game, {}, args)
             self.assertGreater(len(rows), len(game["Steps"]))
 
+    def test_bans_depend_on_the_match_mode_for_the_same_standard_codes(self):
+        decks = json.loads((EXP / "standard-decks-v3722.json").read_bytes())
+        raw = [dict(rank=i, arch=k, title=k, date="", code=v) for i, (k, v) in enumerate(decks.items())]
+        self.decks.write_text(json.dumps(raw), encoding="utf-8")
+
+        def rejected(*options):
+            result = subprocess.check_output(["dotnet", self.worker, "validate-decks", self.decks, *options])
+            return {row["arch"] for row in json.loads(result) if not row["ok"]}
+
+        self.assertEqual(rejected(), set())
+        self.assertEqual(rejected("match_mode=wild"), {"克苏恩术", "兆示术"})
+        result = self.play({"术士": decks["克苏恩术"]})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("JAIL_509", result.stderr)
+        self.assertFalse(self.output.exists())
+
     def test_invalid_deck_aborts_before_writing(self):
         result = self.play({"mirror": self.deck, "broken": "not-a-deck"})
         self.assertEqual(result.returncode, 2)

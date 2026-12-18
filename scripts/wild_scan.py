@@ -4,6 +4,7 @@ import csv
 import json
 import re
 import sys
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
 
@@ -13,8 +14,11 @@ sys.path[:0] = [str(ROOT / "arriver"), str(ROOT / "arriver/src")]
 from card_data import BUILD, DEFAULT_CARDS, catalog
 from hslegend.adapters.hearthpilot.diagnostics import gap, scan, summarize
 
-# BANNED_IN_WILD in /v1/260747/CardDefs.xml (not exposed by cards.json).
-BANNED = {"JAIL_509", "BOT_558_puzzle"}
+_bans = ET.parse(ROOT / "hearthpilot/fasterstone/engine/SabberStoneCore/resources/Data/WildBans.xml")
+if _bans.getroot().get("build") != BUILD:
+    raise ValueError(f"Wild bans do not match card build {BUILD}")
+BANNED_DBF = {int(card.attrib["dbfId"]) for card in _bans.findall("Card")}
+BANNED = {card.attrib["cardId"] for card in _bans.findall("Card")}
 
 
 def wild(card):

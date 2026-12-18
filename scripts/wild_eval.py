@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from wild_scan import ROOT, scan
+from wild_scan import BANNED_DBF, ROOT, scan
 from wild_checkpoint import load_wild
 from wild_train import sha256
 from train_autostone import gpu_server
@@ -30,15 +30,19 @@ def schedule(args, candidate, baseline):
     if fixed.keys() & holdout.keys():
         raise ValueError("Use different names for fixed and holdout decks")
     # Conservatively exclude the bundled standard training pool as well.
-    training = set(deck_map(EXP / "standard-decks-v3722.json").values())
-    for model in (candidate, baseline):
-        training.update(model["training"]["decks"])
-    codes = training.union(fixed.values(), holdout.values())
+    historical = set(deck_map(EXP / "standard-decks-v3722.json").values())
+    training = set(candidate["training"]["decks"]).union(baseline["training"]["decks"])
+    required = training.union(fixed.values(), holdout.values())
+    codes = historical | required
     _, rows, _ = scan([], {code: code for code in codes})
-    for row in rows.values():
+    trained = set()
+    for code, row in rows.items():
         if row["Error"]:
+            if code not in required and BANNED_DBF.intersection(row["Main"] + row["Side"]):
+                continue  # Standard-only controls are ineligible for a Wild holdout.
             raise ValueError(row["Error"])
-    trained = {rows[c]["Identity"] for c in training}
+        if code in training or code in historical:
+            trained.add(row["Identity"])
     seen = set()
     for name, code in (fixed | holdout).items():
         key = rows[code]["Identity"]

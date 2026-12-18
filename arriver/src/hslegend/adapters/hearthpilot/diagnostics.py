@@ -70,3 +70,11 @@ def diagnose(decks: dict[str, str], *, cards_path=DEFAULT_CARDS) -> dict:
     """Validate one or more uniquely named decks, returning JSON-compatible diagnostics."""
     cards = catalog(cards_path)
     return summarize(cards, *scan([], decks))
+
+
+def validate_training_decks(codes):
+    """Reject unusable opponent lists before training or activating a Wild model."""
+    report = diagnose({code: code for code in codes})
+    for code, result in report["decks"].items():
+        if not result["ok"]:
+            raise ValueError(f"Invalid deck {code}: {result['error']}")

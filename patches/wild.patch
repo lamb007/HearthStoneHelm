@@ -1,5 +1,5 @@
 diff --git a/client/power_log_parser.py b/client/power_log_parser.py
-index 97e1f85..5e8c580 100644
+index 97e1f85..5d9dc20 100644
 --- a/client/power_log_parser.py
 +++ b/client/power_log_parser.py
 @@ -182,7 +182,8 @@ class _ActionBlock:
@@ -50,7 +50,58 @@ index 97e1f85..5e8c580 100644
                  return ("choice_update", None)
          elif self.pending_choice["type"] == "TARGET":
              choice_pid = self.player_names.get(self.pending_choice["player"])
-@@ -1547,6 +1558,7 @@ class PowerLogTracker:
+@@ -1442,10 +1453,48 @@ class PowerLogTracker:
+             return self.pending_choice["id"]
+         return self.options_id
+ 
+-    def allows_advice(self, step):
+-        if self.options_id is None:
++    def active_card_ids(self, portraits):
++        active = {
++            e.card_id for e in self.entities.values()
++            if e.card_id and (
++                (e.tag("ZONE") == "HAND" and e.itag("CONTROLLER") == self.local_player_id)
++                or (e.tag("ZONE") in ("PLAY", "SECRET") and e.card_id not in portraits)
++            )
++        }
++        if self.pending_choice:
++            active.update(cid for _, cid in self.pending_choice["entities"] if cid)
++        return active
++
++    def _matches_live_entities(self, step, implemented, portraits):
++        source = self.entities.get(step.get("sourceEntityId"))
++        hand_action = step["type"] in ("PLAY_CARD", "TRADE_CARD", "PREPARE_CARD")
++        if (source is None or source.itag("CONTROLLER") != self.local_player_id
++                or source.tag("ZONE") != ("HAND" if hand_action else "PLAY")):
++            return False
++        if not hand_action and source.tag("CARDTYPE") == "HERO":
++            if source.card_id not in portraits and source.card_id not in implemented:
++                return False
++            if step.get("source") != "__OWN_HERO__":
++                return False
++        elif source.card_id not in implemented or step.get("source") != source.card_id:
++            return False
++        target_id = step.get("targetEntityId")
++        if not target_id:
++            return not step.get("target")
++        target = self.entities.get(target_id)
++        if target is None or target.tag("ZONE") not in ("PLAY", "HAND"):
++            return False
++        label = target.card_id
++        if target.tag("ZONE") == "PLAY" and target.tag("CARDTYPE") == "HERO":
++            label = "__OWN_HERO__" if target.itag("CONTROLLER") == self.local_player_id else "__ENEMY_HERO__"
++        return bool(label and label == step.get("target"))
++
++    def allows_advice(self, step, *, implemented=None, portraits=()):
++        if self.options_id is None or not isinstance(step, dict) or not step.get("type"):
+             return False
+         kind = step["type"]
++        if implemented is not None and kind != "END_TURN" and not self._matches_live_entities(step, implemented, portraits):
++            return False
+         if kind == "END_TURN":
+             # The client logs INVALID as the placeholder for its END_TURN row.
+             return ("END_TURN", 0) in self.options
+@@ -1547,6 +1596,7 @@ class PowerLogTracker:
          req = {
              "type": "mulligan",
              "deckName": self.deck_name,
@@ -58,7 +109,7 @@ index 97e1f85..5e8c580 100644
              "opponentClass": self._hero_class_of(opp_pid),
              "hasCoin": has_coin,
              "offered": offered,
-@@ -1901,9 +1913,11 @@ class PowerLogTracker:
+@@ -1901,9 +1951,11 @@ class PowerLogTracker:
          req = {
              "type": "advise",
              "deckName": self.deck_name,
@@ -70,7 +121,7 @@ index 97e1f85..5e8c580 100644
              "ownPlayedCards": sorted({cid for (pid, _), plays in self.played_cards_by_turn.items()
                                        if pid == own_pid for _, cid in plays if cid}),
              "ownLastTurnPlayedCards": [cid for _, cid in self.played_cards_by_turn.get((own_pid, own_prev_turn), ()) if cid],
-@@ -1971,6 +1985,7 @@ class PowerLogTracker:
+@@ -1971,6 +2023,7 @@ class PowerLogTracker:
              req["ownGainedArmorThisTurn"],
              req["ownSeteshTurns"],
              tuple(tuple(value) if isinstance(value, list) else value for value in progress),
@@ -104,18 +155,67 @@ index 396154e..a8a826c 100644
          self.tracker.local_player_id = 1
          self.tracker.player_names["me"] = 1
 diff --git a/exp/AdvisorEngine.cs b/exp/AdvisorEngine.cs
-index c110545..fbf75a7 100644
+index c110545..ae28cee 100644
 --- a/exp/AdvisorEngine.cs
 +++ b/exp/AdvisorEngine.cs
-@@ -182,6 +182,7 @@ internal static partial class TurnValueExperiment
+@@ -182,6 +182,56 @@ internal static partial class TurnValueExperiment
  
      internal sealed class AdvisorRequest
      {
++        public AdvisorRequest() { }
++
++        // Preserve the live match when deriving an advice snapshot for a choice.
++        // The caller supplies the simulated hand, turn and board changes.
++        internal AdvisorRequest(AdvisorRequest live)
++        {
++            DeckName = live.DeckName;
++            DeckCode = live.DeckCode;
++            MatchMode = live.MatchMode;
++            WeWentFirst = live.WeWentFirst;
++            OwnGainedArmorThisTurn = live.OwnGainedArmorThisTurn;
++            OwnDeckStartedWithCthun = live.OwnDeckStartedWithCthun;
++            OwnCthunUsedAbilities = live.OwnCthunUsedAbilities;
++            OwnCthunDiscount = live.OwnCthunDiscount;
++            EnemyCthunUsedAbilities = live.EnemyCthunUsedAbilities;
++            EnemyCthunDiscount = live.EnemyCthunDiscount;
++            OwnHeraldProgress = live.OwnHeraldProgress;
++            OwnHeraldProfile = live.OwnHeraldProfile;
++            OwnImbue = live.OwnImbue;
++            OwnCorpsesSpent = live.OwnCorpsesSpent;
++            OwnHeroPortal = live.OwnHeroPortal;
++            OwnDrSummons = live.OwnDrSummons;
++            OwnSpellSchools = live.OwnSpellSchools;
++            EnemyHeraldProgress = live.EnemyHeraldProgress;
++            EnemyHeraldProfile = live.EnemyHeraldProfile;
++            EnemyImbue = live.EnemyImbue;
++            EnemyCorpsesSpent = live.EnemyCorpsesSpent;
++            EnemyHeroPortal = live.EnemyHeroPortal;
++            EnemyDrSummons = live.EnemyDrSummons;
++            EnemySpellSchools = live.EnemySpellSchools;
++            EnemyDeadMinions = live.EnemyDeadMinions;
++            OwnBandPicks = live.OwnBandPicks;
++            OwnPlayedCards = live.OwnPlayedCards;
++            OwnSeteshTurns = live.OwnSeteshTurns;
++            OwnCoinReplacement = live.OwnCoinReplacement;
++            OwnJadeGolem = live.OwnJadeGolem;
++            EnemyCoinReplacement = live.EnemyCoinReplacement;
++            EnemyJadeGolem = live.EnemyJadeGolem;
++            EnemyHero = live.EnemyHero;
++            OwnBoard = live.OwnBoard;
++            OwnActiveEnchantments = live.OwnActiveEnchantments;
++            OwnSecrets = live.OwnSecrets;
++            EnemyQuests = live.EnemyQuests;
++            EnemySecretCount = live.EnemySecretCount;
++            EnemyHandCount = live.EnemyHandCount;
++            EnemyDeckCount = live.EnemyDeckCount;
++            OppPlayed = live.OppPlayed;
++        }
++
 +        public string MatchMode { get; set; } = "standard";
          public string ChoiceLayout { get; set; } = "";
          public RewindContextDto RewindContext { get; set; }
          public string Type { get; set; } = "advise"; // "advise" | "mulligan" | "choose" | "ping"
-@@ -224,6 +225,7 @@ internal static partial class TurnValueExperiment
+@@ -224,6 +274,7 @@ internal static partial class TurnValueExperiment
          public int EnemyHeroPortal { get; set; }
          public int EnemyDrSummons { get; set; }
          public int[] EnemySpellSchools { get; set; } = [];
@@ -123,7 +223,7 @@ index c110545..fbf75a7 100644
          public string[] OwnPlayedCards { get; set; } = [];
          public string[] OwnLastTurnPlayedCards { get; set; } = [];
          public string[] OpponentLastTurnOtherPlayedCards { get; set; } = [];
-@@ -349,6 +351,7 @@ internal static partial class TurnValueExperiment
+@@ -349,6 +400,7 @@ internal static partial class TurnValueExperiment
          var enemyHeroCard = ResolveHeroCard(req.EnemyHero.CardId, enemyCls);
          var dummyCard = TryCard("CS2_182") ?? TryCard("GAME_005");
  
@@ -131,7 +231,7 @@ index c110545..fbf75a7 100644
          var config = new GameConfig
          {
              Player1Name = "You", Player2Name = "Opponent",
-@@ -357,7 +360,7 @@ internal static partial class TurnValueExperiment
+@@ -357,7 +409,7 @@ internal static partial class TurnValueExperiment
              // Give enough dummy cards so StartGame + MainReady complete without fatigue.
              Player1Deck = Enumerable.Repeat(dummyCard, 10).ToList(),
              Player2Deck = Enumerable.Repeat(dummyCard, 10).ToList(),
@@ -140,7 +240,7 @@ index c110545..fbf75a7 100644
              EnableCorpses = true, StartPlayer = 1, Shuffle = false,
              RandomSeed = Math.Max(1, req.Turn * 97 + req.OwnHand.Length * 13),
              SkipMulligan = false, History = true, Logging = false
-@@ -370,9 +373,18 @@ internal static partial class TurnValueExperiment
+@@ -370,9 +422,18 @@ internal static partial class TurnValueExperiment
  
          var p1 = game.Player1;
          var p2 = game.Player2;
@@ -161,76 +261,189 @@ index c110545..fbf75a7 100644
              req.OwnDeckRemaining?.Contains("BE_013") == true ||
              req.OwnHand.Any(card => card.CardId == "BE_013") ||
              req.OwnBoard.Any(card => card.CardId == "BE_013") ||
-@@ -1523,7 +1535,7 @@ internal static partial class TurnValueExperiment
+@@ -1519,43 +1580,15 @@ internal static partial class TurnValueExperiment
+         var deckRem = isSweetDreams
+             ? new[] { opt.CardId }.Concat(req.OwnDeckRemaining ?? []).ToArray()
+             : req.OwnDeckRemaining;
+-        return new AdvisorRequest
++        return new AdvisorRequest(req)
          {
-             Type = "advise",
-             DeckName = req.DeckName,
+-            Type = "advise",
+-            DeckName = req.DeckName,
 -            DeckCode = req.DeckCode,
-+            DeckCode = req.DeckCode, MatchMode = req.MatchMode,
              Turn = req.Turn,
              OwnCardsPlayedThisTurn = req.OwnCardsPlayedThisTurn,
-             WeWentFirst = req.WeWentFirst,
-@@ -1538,6 +1550,7 @@ internal static partial class TurnValueExperiment
-             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
-             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
-             EnemyDeadMinions = req.EnemyDeadMinions,
-+            OwnBandPicks = req.OwnBandPicks,
-             OwnPlayedCards = req.OwnPlayedCards,
-             OwnSeteshTurns = req.OwnSeteshTurns,
-             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
-@@ -1578,7 +1591,7 @@ internal static partial class TurnValueExperiment
+-            WeWentFirst = req.WeWentFirst,
+-            OwnGainedArmorThisTurn = req.OwnGainedArmorThisTurn,
+-            OwnDeckStartedWithCthun = req.OwnDeckStartedWithCthun,
+-            OwnCthunUsedAbilities = req.OwnCthunUsedAbilities, OwnCthunDiscount = req.OwnCthunDiscount,
+-            EnemyCthunUsedAbilities = req.EnemyCthunUsedAbilities, EnemyCthunDiscount = req.EnemyCthunDiscount,
+-            OwnHeraldProgress = req.OwnHeraldProgress, OwnHeraldProfile = req.OwnHeraldProfile,
+-            OwnImbue = req.OwnImbue, OwnCorpsesSpent = req.OwnCorpsesSpent, OwnHeroPortal = req.OwnHeroPortal,
+-            OwnDrSummons = req.OwnDrSummons, OwnSpellSchools = req.OwnSpellSchools,
+-            EnemyHeraldProgress = req.EnemyHeraldProgress, EnemyHeraldProfile = req.EnemyHeraldProfile,
+-            EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+-            EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+-            EnemyDeadMinions = req.EnemyDeadMinions,
+-            OwnPlayedCards = req.OwnPlayedCards,
+-            OwnSeteshTurns = req.OwnSeteshTurns,
+-            OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+-            EnemyCoinReplacement = req.EnemyCoinReplacement, EnemyJadeGolem = req.EnemyJadeGolem,
+             OwnHero = req.OwnHero,
+-            EnemyHero = req.EnemyHero,
+             OwnHand = handWithOpt,
+-            OwnBoard = req.OwnBoard,
+             EnemyBoard = req.EnemyBoard,
+-            OwnActiveEnchantments = req.OwnActiveEnchantments,
+-            OwnSecrets = req.OwnSecrets,
+-            EnemyQuests = req.EnemyQuests,
+-            EnemySecretCount = req.EnemySecretCount,
+             OwnDeckRemaining = deckRem,
+-            OwnDeadMinions = req.OwnDeadMinions,
+-            EnemyHandCount = req.EnemyHandCount,
+-            EnemyDeckCount = req.EnemyDeckCount,
+-            OppPlayed = req.OppPlayed
++            OwnDeadMinions = req.OwnDeadMinions
          };
-         return new AdvisorRequest
-         {
+     }
+ 
+@@ -1576,34 +1609,13 @@ internal static partial class TurnValueExperiment
+             HeroPowerExhausted = true, Weapon = req.OwnHero.Weapon,
+             SpellsPlayedThisGame = req.OwnHero.SpellsPlayedThisGame
+         };
+-        return new AdvisorRequest
+-        {
 -            Type = "advise", DeckName = req.DeckName, DeckCode = req.DeckCode,
-+            Type = "advise", DeckName = req.DeckName, DeckCode = req.DeckCode, MatchMode = req.MatchMode,
-             Turn = req.Turn + 2, WeWentFirst = req.WeWentFirst,
-             OwnGainedArmorThisTurn = req.OwnGainedArmorThisTurn,
-             OwnDeckStartedWithCthun = req.OwnDeckStartedWithCthun,
-@@ -1591,6 +1604,7 @@ internal static partial class TurnValueExperiment
-             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
-             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
-             EnemyDeadMinions = req.EnemyDeadMinions,
-+            OwnBandPicks = req.OwnBandPicks,
-             OwnPlayedCards = req.OwnPlayedCards,
-             OwnSeteshTurns = req.OwnSeteshTurns,
-             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
-@@ -1614,7 +1628,7 @@ internal static partial class TurnValueExperiment
+-            Turn = req.Turn + 2, WeWentFirst = req.WeWentFirst,
+-            OwnGainedArmorThisTurn = req.OwnGainedArmorThisTurn,
+-            OwnDeckStartedWithCthun = req.OwnDeckStartedWithCthun,
+-            OwnCthunUsedAbilities = req.OwnCthunUsedAbilities, OwnCthunDiscount = req.OwnCthunDiscount,
+-            EnemyCthunUsedAbilities = req.EnemyCthunUsedAbilities, EnemyCthunDiscount = req.EnemyCthunDiscount,
+-            OwnHeraldProgress = req.OwnHeraldProgress, OwnHeraldProfile = req.OwnHeraldProfile,
+-            OwnImbue = req.OwnImbue, OwnCorpsesSpent = req.OwnCorpsesSpent, OwnHeroPortal = req.OwnHeroPortal,
+-            OwnDrSummons = req.OwnDrSummons, OwnSpellSchools = req.OwnSpellSchools,
+-            EnemyHeraldProgress = req.EnemyHeraldProgress, EnemyHeraldProfile = req.EnemyHeraldProfile,
+-            EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+-            EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+-            EnemyDeadMinions = req.EnemyDeadMinions,
+-            OwnPlayedCards = req.OwnPlayedCards,
+-            OwnSeteshTurns = req.OwnSeteshTurns,
+-            OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+-            EnemyCoinReplacement = req.EnemyCoinReplacement, EnemyJadeGolem = req.EnemyJadeGolem,
+-            OwnHero = probeHero, EnemyHero = req.EnemyHero,
++        return new AdvisorRequest(req)
++        {
++            Turn = req.Turn + 2,
++            OwnHero = probeHero,
+             OwnHand = new[] { CloneWithDarkGiftApply(opt) },
+-            OwnBoard = req.OwnBoard, EnemyBoard = req.EnemyBoard,
+-            OwnActiveEnchantments = req.OwnActiveEnchantments,
+-            OwnSecrets = req.OwnSecrets, EnemyQuests = req.EnemyQuests,
+-            EnemySecretCount = req.EnemySecretCount,
+-            OwnDeckRemaining = req.OwnDeckRemaining,
+-            EnemyHandCount = req.EnemyHandCount, EnemyDeckCount = req.EnemyDeckCount,
+-            OppPlayed = req.OppPlayed
++            EnemyBoard = req.EnemyBoard,
++            OwnDeckRemaining = req.OwnDeckRemaining
+         };
+     }
+ 
+@@ -1612,30 +1624,14 @@ internal static partial class TurnValueExperiment
+     {
+         int mana = req.OwnHero.BaseMana - req.OwnHero.UsedMana + req.OwnHero.TempMana;
          if (requirePlayable && mana < opt.Cost) return null;
-         var nowReq = new AdvisorRequest
-         {
+-        var nowReq = new AdvisorRequest
+-        {
 -            Type = "advise", DeckName = req.DeckName, DeckCode = req.DeckCode,
-+            Type = "advise", DeckName = req.DeckName, DeckCode = req.DeckCode, MatchMode = req.MatchMode,
-             Turn = req.Turn, WeWentFirst = req.WeWentFirst, OwnCardsPlayedThisTurn = req.OwnCardsPlayedThisTurn,
-             OwnGainedArmorThisTurn = req.OwnGainedArmorThisTurn, OwnSeteshTurns = req.OwnSeteshTurns,
-             OwnDeckStartedWithCthun = req.OwnDeckStartedWithCthun,
-@@ -1627,6 +1641,7 @@ internal static partial class TurnValueExperiment
-             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
-             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
-             EnemyDeadMinions = req.EnemyDeadMinions,
-+            OwnBandPicks = req.OwnBandPicks,
-             OwnPlayedCards = req.OwnPlayedCards,
-             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
-             EnemyCoinReplacement = req.EnemyCoinReplacement, EnemyJadeGolem = req.EnemyJadeGolem,
-@@ -1684,7 +1699,7 @@ internal static partial class TurnValueExperiment
+-            Turn = req.Turn, WeWentFirst = req.WeWentFirst, OwnCardsPlayedThisTurn = req.OwnCardsPlayedThisTurn,
+-            OwnGainedArmorThisTurn = req.OwnGainedArmorThisTurn, OwnSeteshTurns = req.OwnSeteshTurns,
+-            OwnDeckStartedWithCthun = req.OwnDeckStartedWithCthun,
+-            OwnCthunUsedAbilities = req.OwnCthunUsedAbilities, OwnCthunDiscount = req.OwnCthunDiscount,
+-            EnemyCthunUsedAbilities = req.EnemyCthunUsedAbilities, EnemyCthunDiscount = req.EnemyCthunDiscount,
+-            OwnHeraldProgress = req.OwnHeraldProgress, OwnHeraldProfile = req.OwnHeraldProfile,
+-            OwnImbue = req.OwnImbue, OwnCorpsesSpent = req.OwnCorpsesSpent, OwnHeroPortal = req.OwnHeroPortal,
+-            OwnDrSummons = req.OwnDrSummons, OwnSpellSchools = req.OwnSpellSchools,
+-            EnemyHeraldProgress = req.EnemyHeraldProgress, EnemyHeraldProfile = req.EnemyHeraldProfile,
+-            EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+-            EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+-            EnemyDeadMinions = req.EnemyDeadMinions,
+-            OwnPlayedCards = req.OwnPlayedCards,
+-            OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+-            EnemyCoinReplacement = req.EnemyCoinReplacement, EnemyJadeGolem = req.EnemyJadeGolem,
+-            OwnHero = req.OwnHero, EnemyHero = req.EnemyHero,
+-            OwnHand = req.OwnHand, OwnBoard = req.OwnBoard, EnemyBoard = req.EnemyBoard,
+-            OwnActiveEnchantments = req.OwnActiveEnchantments,
+-            OwnSecrets = req.OwnSecrets, EnemyQuests = req.EnemyQuests, EnemySecretCount = req.EnemySecretCount,
+-            OwnDeckRemaining = req.OwnDeckRemaining, EnemyHandCount = req.EnemyHandCount,
+-            EnemyDeckCount = req.EnemyDeckCount, OppPlayed = req.OppPlayed
++        var nowReq = new AdvisorRequest(req)
++        {
++            Turn = req.Turn,
++            OwnCardsPlayedThisTurn = req.OwnCardsPlayedThisTurn,
++            OwnHero = req.OwnHero,
++            OwnHand = req.OwnHand,
++            EnemyBoard = req.EnemyBoard,
++            OwnDeckRemaining = req.OwnDeckRemaining
+         };
+         var gNow = BuildLiveSnapshot(nowReq, meta, warnings ?? [], out _);
+         var wCard = TryCard("BE_055t");
+@@ -1682,33 +1678,14 @@ internal static partial class TurnValueExperiment
+                 }
+             }).ToArray();
          }
-         var probeReq = new AdvisorRequest
+-        var probeReq = new AdvisorRequest
++        var probeReq = new AdvisorRequest(req)
          {
 -            Type = "advise", DeckName = req.DeckName, DeckCode = req.DeckCode,
-+            Type = "advise", DeckName = req.DeckName, DeckCode = req.DeckCode, MatchMode = req.MatchMode,
              Turn = req.Turn + (probeIdx >= 3 ? 2 : 0) + probeIdx * 2,
              OwnCardsPlayedThisTurn = probeIdx == 0 ? req.OwnCardsPlayedThisTurn : 0,
-             WeWentFirst = req.WeWentFirst,
-@@ -1699,6 +1714,7 @@ internal static partial class TurnValueExperiment
-             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
-             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
-             EnemyDeadMinions = req.EnemyDeadMinions,
-+            OwnBandPicks = req.OwnBandPicks,
-             OwnPlayedCards = req.OwnPlayedCards,
-             OwnSeteshTurns = req.OwnSeteshTurns,
-             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+-            WeWentFirst = req.WeWentFirst,
+-            OwnGainedArmorThisTurn = req.OwnGainedArmorThisTurn,
+-            OwnDeckStartedWithCthun = req.OwnDeckStartedWithCthun,
+-            OwnCthunUsedAbilities = req.OwnCthunUsedAbilities, OwnCthunDiscount = req.OwnCthunDiscount,
+-            EnemyCthunUsedAbilities = req.EnemyCthunUsedAbilities, EnemyCthunDiscount = req.EnemyCthunDiscount,
+-            OwnHeraldProgress = req.OwnHeraldProgress, OwnHeraldProfile = req.OwnHeraldProfile,
+-            OwnImbue = req.OwnImbue, OwnCorpsesSpent = req.OwnCorpsesSpent, OwnHeroPortal = req.OwnHeroPortal,
+-            OwnDrSummons = req.OwnDrSummons, OwnSpellSchools = req.OwnSpellSchools,
+-            EnemyHeraldProgress = req.EnemyHeraldProgress, EnemyHeraldProfile = req.EnemyHeraldProfile,
+-            EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+-            EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+-            EnemyDeadMinions = req.EnemyDeadMinions,
+-            OwnPlayedCards = req.OwnPlayedCards,
+-            OwnSeteshTurns = req.OwnSeteshTurns,
+-            OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+-            EnemyCoinReplacement = req.EnemyCoinReplacement, EnemyJadeGolem = req.EnemyJadeGolem,
+-            OwnHero = probeHero, EnemyHero = req.EnemyHero,
+-            OwnHand = req.OwnHand, OwnBoard = req.OwnBoard, EnemyBoard = enemyBoard,
+-            OwnActiveEnchantments = req.OwnActiveEnchantments,
+-            OwnSecrets = req.OwnSecrets, EnemyQuests = req.EnemyQuests, EnemySecretCount = req.EnemySecretCount,
+-            OwnDeckRemaining = req.OwnDeckRemaining, EnemyHandCount = req.EnemyHandCount,
+-            EnemyDeckCount = req.EnemyDeckCount, OppPlayed = req.OppPlayed
++            OwnHero = probeHero,
++            OwnHand = req.OwnHand,
++            EnemyBoard = enemyBoard,
++            OwnDeckRemaining = req.OwnDeckRemaining
+         };
+ 
+         var gPlain = BuildLiveSnapshot(probeReq, meta, warnings ?? [], out _);
+@@ -1827,8 +1804,13 @@ internal static partial class TurnValueExperiment
+     // validate-decks <raw.json>
+     public static int ValidateDecks(string[] args)
+     {
+-        if (args.Length < 1) { Console.Error.WriteLine("Usage: Experiment validate-decks <raw.json>"); return 2; }
+-        var meta = ExperimentMeta.Load("black-empire");
++        if (args.Length is < 1 or > 2 || (args.Length == 2 && args[1] is not ("match_mode=wild" or "match_mode=standard")))
++        {
++            Console.Error.WriteLine("Usage: Experiment validate-decks <raw.json> [match_mode=standard|wild]");
++            return 2;
++        }
++        var meta = ExperimentMeta.Load("black-empire",
++            args.Length == 2 ? ExperimentMeta.ParseMode(args[1].Split('=')[1]) : GenerationFormat.Standard);
+         using var doc = JsonDocument.Parse(File.ReadAllText(args[0]));
+         var results = new List<object>();
+         foreach (var el in doc.RootElement.EnumerateArray())
 diff --git a/exp/AutoStoneAdvisor.cs b/exp/AutoStoneAdvisor.cs
-index 988619f..e65503a 100644
+index 988619f..53e4652 100644
 --- a/exp/AutoStoneAdvisor.cs
 +++ b/exp/AutoStoneAdvisor.cs
 @@ -46,8 +46,11 @@ internal static partial class TurnValueExperiment
@@ -303,7 +516,36 @@ index 988619f..e65503a 100644
          req.MatchId == plan.MatchId && req.Turn == plan.Turn && req.IsOwnTurn != false && type != "mulligan"
          // The next plan state represents the end of the activation. Compare signatures when play resumes.
          && (!choiceRequest || plan.FoldedActivation);
-@@ -669,6 +684,7 @@ internal static partial class TurnValueExperiment
+@@ -398,6 +413,7 @@ internal static partial class TurnValueExperiment
+     {
+         var options = req.ChoiceOptions ?? [];
+         if (options.Length == 0) return new { ok = true, type = "choose", options = Array.Empty<object>() };
++        bool wild = ExperimentMeta.ParseMode(req.MatchMode) == SabberStoneCore.Config.GenerationFormat.Wild;
+         bool darkGift = string.Equals(req.ChoiceSource, "EDR_102t", StringComparison.OrdinalIgnoreCase);
+         bool archaedas = string.Equals(req.ChoiceSource, "BE_055", StringComparison.OrdinalIgnoreCase);
+         bool isTargetChoice = string.Equals(req.ChoiceType, "TARGET", StringComparison.OrdinalIgnoreCase);
+@@ -444,9 +460,11 @@ internal static partial class TurnValueExperiment
+             try
+             {
+                 values = evaluateValues(samples.Select(x => x.State).ToArray(), samples.Select(x => x.History).ToArray());
++                if (wild && (values == null || values.Length != samples.Count || values.Any(v => !float.IsFinite(v))))
++                    throw new InvalidDataException("No reliable Wild choice evaluation.");
+                 if (values == null || values.Length != samples.Count) values = new float[samples.Count];
+             }
+-            catch (Exception ex) when (ex is not OutOfMemoryException) { values = new float[samples.Count]; }
++            catch (Exception ex) when (!wild && ex is not OutOfMemoryException) { values = new float[samples.Count]; }
+             for (int i = 0; i < values.Length; i++)
+                 values[i] = samples[i].Terminal ?? (float.IsFinite(values[i]) ? values[i] : 0);
+             samples.Clear();
+@@ -487,6 +505,7 @@ internal static partial class TurnValueExperiment
+                     }
+                 }
+                 catch (Exception ex) when (ex is not OutOfMemoryException) { }
++                if (wild) return new { ok = false, error = "Could not simulate the offered target." };
+                 slots[i] = Fallback(i);
+             }
+             scores = Array.ConvertAll(OptionValues(), v => (double)v);
+@@ -669,6 +688,7 @@ internal static partial class TurnValueExperiment
                  try
                  {
                      var ids = new Dictionary<int, int>();
@@ -660,7 +902,7 @@ index 3e53f9f..5f32786 100644
  
      private static HashSet<string> Values(IEnumerable<XElement> metas, string element, string attribute) =>
 diff --git a/exp/ImportedDeck.cs b/exp/ImportedDeck.cs
-index 2360826..14a4df2 100644
+index 2360826..9d1b6ad 100644
 --- a/exp/ImportedDeck.cs
 +++ b/exp/ImportedDeck.cs
 @@ -18,12 +18,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
@@ -678,7 +920,20 @@ index 2360826..14a4df2 100644
          var hero = LocalDecks.PlayerHeroes.Select(Cards.FromId).FirstOrDefault(card => card.Class == heroClass);
          if (hero == null)
              throw new ArgumentException($"{label}: unsupported hero DBF ID {code.Hero}.");
-@@ -64,7 +60,13 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+@@ -31,6 +27,12 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+         var byDbf = code.Cards.Select(row => row.dbId)
+             .Concat(code.Sideboards.SelectMany(row => new[] { row.dbId, row.owner }))
+             .Distinct().ToDictionary(id => id, Cards.FromAssetId);
++        if (meta.MatchMode == GenerationFormat.Wild)
++        {
++            var banned = byDbf.Keys.Select(DeckbuildingRules.WildBan).Where(id => id != null).ToArray();
++            if (banned.Length > 0)
++                throw new ArgumentException($"{label}: banned in Wild: {string.Join(", ", banned)}.");
++        }
+         var unsupported = byDbf.Where(entry => entry.Value == null || !entry.Value.Implemented)
+             .Select(entry => entry.Value == null ? $"DBF {entry.Key}" : $"{entry.Value.Name} ({entry.Value.Id})").ToArray();
+         if (unsupported.Length != 0)
+@@ -64,7 +66,13 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
          var sideboards = sides.ToDictionary(row => row.Source, row => row.Cards.ToArray());
          try
          {
@@ -693,7 +948,7 @@ index 2360826..14a4df2 100644
              LocalDecks.ValidateNativeSave(ids, sides, complete: true);
              DeckbuildingRules.Validate(ids, sideboards, format);
          }
-@@ -85,7 +87,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+@@ -85,7 +93,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
              Player1HeroCard = first.Hero, Player2HeroCard = second.Hero,
              Player1Deck = first.Main.ToList(), Player2Deck = second.Main.ToList(),
              Player1Sideboards = first.Sideboards, Player2Sideboards = second.Sideboards,
@@ -1207,10 +1462,10 @@ index 0000000..f55fd7e
 +}
 diff --git a/exp/tests/WildPoolProof.cs b/exp/tests/WildPoolProof.cs
 new file mode 100644
-index 0000000..7a77b35
+index 0000000..d8e2599
 --- /dev/null
 +++ b/exp/tests/WildPoolProof.cs
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,70 @@
 +using SabberStoneCore.Config;
 +using SabberStoneCore.Enums;
 +using SabberStoneCore.Model;
@@ -1267,24 +1522,45 @@ index 0000000..7a77b35
 +                  "enemyHero": { "entityId": 21, "class": "MAGE" } }
 +                """, AdvisorJsonOpts);
 +            var game = BuildLiveSnapshot(request, meta, [], out _);
++            if (mode == "wild")
++            {
++                request.ChoiceType = "TARGET";
++                request.ChoiceOptions = [new() { EntityId = 999, CardId = "CS2_182" }];
++                var result = AutoAdvisorChoose(request, meta, null, null, new BrainOptions(),
++                    (states, _) => new float[states.Length], "test", 0, System.Diagnostics.Stopwatch.StartNew());
++                if (System.Text.Json.JsonSerializer.SerializeToElement(result).GetProperty("ok").GetBoolean())
++                    throw new InvalidDataException("An unresolved Wild target must not produce advice.");
++            }
 +            if (MatchRandomPool.For(game).All.Any(c => c.Id == "LOE_011") != (mode == "wild"))
 +                throw new InvalidDataException("Wrong live snapshot pool for " + mode);
 +        }
 +    }
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj b/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
-index db2f8d0..f5579df 100644
+index db2f8d0..a1c7a91 100644
 --- a/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
 +++ b/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
-@@ -46,6 +46,8 @@
+@@ -46,6 +46,9 @@
    </PropertyGroup>
    <ItemGroup>
      <EmbeddedResource Include="resources\Data\OfflinePoolCatalog.xml" LogicalName="SabberStoneCore.Resources.OfflinePoolCatalog.xml" />
++    <EmbeddedResource Include="resources/Data/WildBans.xml" LogicalName="SabberStoneCore.Resources.WildBans.xml" />
 +    <EmbeddedResource Include="resources/Data/WildPool.xml.gz" LogicalName="SabberStoneCore.Resources.WildPool.xml.gz" />
 +    <EmbeddedResource Include="resources/Data/WildCards.xml" LogicalName="SabberStoneCore.Resources.WildCards.xml" />
      <EmbeddedResource Include="resources\Data\LegacyGenerationV1.xml" LogicalName="SabberStoneCore.Resources.LegacyGenerationV1.xml" />
      <!-- CardDefs.xml and ClientOverlay.xml stay private inputs of tools/gen_card_facts.py; never embed them. -->
      <EmbeddedResource Include="..\..\facts\violet-hold-2026-09.json" LogicalName="SabberStoneCore.Resources.Facts.violet-hold-2026-09.json" />
+diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildBans.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildBans.xml
+new file mode 100644
+index 0000000..299cb0c
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildBans.xml
+@@ -0,0 +1,5 @@
++<!-- BANNED_IN_WILD in /v1/260747/CardDefs.xml (not exposed by cards.json). -->
++<WildBans build="260747">
++  <Card dbfId="126125" cardId="JAIL_509" />
++  <Card dbfId="102885" cardId="BOT_558_puzzle" />
++</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
 index 0000000..7428ac0
@@ -3163,16 +3439,33 @@ literal 0
 HcmV?d00001
 
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
-index bfbd2fa..556cc94 100644
+index bfbd2fa..449a296 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
-@@ -11,13 +11,17 @@ namespace SabberStoneCore.Actions
+@@ -1,6 +1,7 @@
+ using System;
+ using System.Collections.Generic;
+ using System.Linq;
++using System.Xml.Linq;
+ using SabberStoneCore.CardSets.Client;
+ using SabberStoneCore.Enums;
+ using SabberStoneCore.Model;
+@@ -11,13 +12,26 @@ namespace SabberStoneCore.Actions
      /// <summary>Submitted selections become controller payloads before any game action.</summary>
      public static class DeckbuildingRules
      {
 -        public const string Beatrix = "JAIL_397", Underbelly = "JAIL_831";
 -        public static bool HasSideboard(string source) => source == Beatrix || source == Underbelly;
 -        public static int SlotCount(string source) => source == Beatrix ? 1 : source == Underbelly ? 3 : 0;
++        private static readonly Dictionary<int, string> WildBans = LoadWildBans();
++        private static Dictionary<int, string> LoadWildBans()
++        {
++            using var stream = typeof(DeckbuildingRules).Assembly.GetManifestResourceStream("SabberStoneCore.Resources.WildBans.xml");
++            return XDocument.Load(stream).Root.Elements("Card")
++                .ToDictionary(c => (int)c.Attribute("dbfId"), c => (string)c.Attribute("cardId"));
++        }
++        public static string WildBan(int dbfId) => WildBans.GetValueOrDefault(dbfId);
++
 +        public const string Beatrix = "JAIL_397", Underbelly = "JAIL_831", BandManager = "ETC_080";
 +        public static bool HasSideboard(string source) => SlotCount(source) > 0;
 +        public static int SlotCount(string source) => source == Beatrix ? 1 : source == Underbelly || source == BandManager ? 3 : 0;
@@ -3180,15 +3473,15 @@ index bfbd2fa..556cc94 100644
          {
 -            if (card == null || !card.Collectible || !card.Implemented || card.Type != CardType.MINION) return false;
 +            if (card == null || !card.Collectible || !card.Implemented) return false;
++            if (format == FormatType.FT_WILD && WildBan(card.AssetId) != null) return false;
              if (format != FormatType.FT_WILD && (format != FormatType.FT_STANDARD || !StandardSets.CollectibleIds.Contains(card.Id))) return false;
 +            if (source == BandManager)
-+                return !HasSideboard(card.Id) && card[GameTag.START_OF_GAME] == 0
-+                    && card.Id != "JAIL_509" && card.Id != "BOT_558_puzzle"; // 260747 BANNED_IN_WILD
++                return !HasSideboard(card.Id) && card[GameTag.START_OF_GAME] == 0;
 +            if (card.Type != CardType.MINION) return false;
              if (source == Beatrix) return card.Cost == 2 && CardClassRules.IsAllowedInDeck(card, CardClass.PALADIN);
              int mask = card[GameTag.MULTIPLE_CLASSES];
              return source == Underbelly && (card.Races.Contains(Race.BEAST) || card.Races.Contains(Race.ALL))
-@@ -30,9 +34,13 @@ namespace SabberStoneCore.Actions
+@@ -30,9 +44,13 @@ namespace SabberStoneCore.Actions
              var ids = main.ToArray();
              foreach (var row in sideboards ?? new Dictionary<string, string[]>())
              {
@@ -3205,7 +3498,7 @@ index bfbd2fa..556cc94 100644
                  if (row.Value.GroupBy(id => id).Any(g => g.Count() > (Cards.FromId(g.Key).Rarity == Rarity.LEGENDARY ? 1 : 2)))
                      throw new InvalidOperationException("Sideboard exceeds copy limit.");
                  if (row.Key == Beatrix && row.Value.Any(ids.Contains))
-@@ -41,7 +49,7 @@ namespace SabberStoneCore.Actions
+@@ -41,7 +59,7 @@ namespace SabberStoneCore.Actions
              if (complete)
                  foreach (string source in ids.Where(HasSideboard).Distinct())
                      if (sideboards == null || !sideboards.TryGetValue(source, out var slots) || slots.Length != SlotCount(source))
@@ -3214,7 +3507,7 @@ index bfbd2fa..556cc94 100644
          }
          internal static void Bind(Controller owner, IReadOnlyDictionary<string, string[]> sideboards, FormatType format)
          {
-@@ -56,6 +64,8 @@ namespace SabberStoneCore.Actions
+@@ -56,6 +74,8 @@ namespace SabberStoneCore.Actions
          {
              foreach (var owner in new[] { game.Player1, game.Player2 })
              {

@@ -331,3 +331,19 @@ def test_wild_advisor_replay(package, windows, tmp_path):
         web_ui.api_advisor({"enabled": False})
     assert web_ui.api_advisor({"match_mode": "standard"})["ok"]
     assert web_ui.status_snapshot()["strategy"]["key"] == "hearthpilot:防战"
+
+
+def test_activation_rejects_invalid_training_opponents(package, tmp_path, windows):
+    import torch
+
+    checkpoint = torch.load(MODEL, map_location="cpu", weights_only=True)
+    checkpoint["wild"]["training"]["decks"].append("broken")
+    path = tmp_path / "invalid.pt"
+    torch.save(checkpoint, path)
+    target = tmp_path / "invalid.hsm"
+    result = export(path, target)
+    assert result.returncode == 0, result.stderr
+    model, = windows({"action": "import", "package": target.read_bytes()})["models"]
+    result = windows({"action": "select", "id": model["id"]})
+    assert not result["ok"] and "broken" in result["error"]
+    assert windows({"action": "list"})["selected_id"] is None

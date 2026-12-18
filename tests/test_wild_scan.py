@@ -123,9 +123,17 @@ class WildScanTests(unittest.TestCase):
         decks["wild"] = base64.b64encode(code).decode()
         decks["bad"] = "invalid"
         decks["粘贴"] = "### 防战\n# 牌表\n" + decks["防战"]
+        decks["禁牌"] = "AAEBAf0GBq3ZB9CeBsODB9vgB6D2B+35BwzTngbXlweEmQeirQekrQeorQf2wQeB9geK9geN9gfp+Qfr+QcAAA=="
+        decks["备牌"] = "AAEBAf0GAf3EBQAAAQGt2Qf9xAUAAA=="
+        decks["谜题版"] = "AAEBAa0GAeWjBgAA"
         results = diagnose(decks)["decks"]
         self.assertEqual(results["粘贴"]["code"], decks["防战"])
         self.assertEqual(results["wild"]["format"], 1)
         self.assertEqual(results["防战"]["format"], 2)
         self.assertEqual(results.pop("bad")["reason"], "invalid_code")
+        self.assertIn("BOT_558_puzzle", results.pop("谜题版")["error"])
+        for name in ("克苏恩术", "兆示术", "禁牌", "备牌"):
+            rejected = results.pop(name)
+            self.assertFalse(rejected["ok"])
+            self.assertIn("JAIL_509", rejected["error"])
         self.assertEqual({k: v["error"] for k, v in results.items() if not v["ok"]}, {})
