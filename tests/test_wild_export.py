@@ -46,6 +46,12 @@ def package(tmp_path_factory):
     target = folder / "transfer.hsm"
     result = export(MODEL, target, "--report", evaluation)
     assert result.returncode == 0, result.stderr
+    if delivered := os.getenv("HELM_WILD_HSM"):
+        # Test the actual delivery. ZIP timestamps can differ on re-export.
+        with zipfile.ZipFile(target) as fresh, zipfile.ZipFile(delivered) as original:
+            for name in ("manifest.json", "model.pt"):
+                assert fresh.read(name) == original.read(name)
+        target = Path(delivered)
     return target, info, report
 
 
@@ -298,6 +304,12 @@ def test_wild_advisor_replay(package, windows, tmp_path):
             time.sleep(.1)
         pytest.fail(str(status["match"]))
 
+    def advance(chunk, expected, previous=None):
+        with log.open("ab") as stream:
+            stream.writelines(chunk)
+        match = wait_for(lambda m: m and expected in (m["recommendation"] or "") and m["recommendation"] != previous)
+        return match["recommendation"]
+
     try:
         result = web_ui.api_advisor({"enabled": True, "strategy": "hearthpilot:防战"})
         assert result["ok"], result
@@ -307,12 +319,6 @@ def test_wild_advisor_replay(package, windows, tmp_path):
         start = wait_for(lambda m: m and m["recommendation"])
         assert start["deck"] == "自组战" and start["model"] == info["version"]
         assert "换牌决策" in start["recommendation"] and "3号位" in start["recommendation"]
-
-        def advance(chunk, expected, previous=None):
-            with log.open("ab") as stream:
-                stream.writelines(chunk)
-            match = wait_for(lambda m: m and expected in (m["recommendation"] or "") and m["recommendation"] != previous)
-            return match["recommendation"]
 
         normal = advance(lines[57:90], "T3")
         assert "胜率" in normal and "1. " in normal
@@ -342,6 +348,31 @@ def test_wild_advisor_replay(package, windows, tmp_path):
             stream.writelines(lines[:53])
         next_match = wait_for(lambda m: m and m["id"] != recovered["id"])
         assert next_match["mulligan"] and next_match["recommendation"] is None
+    finally:
+        web_ui.api_advisor({"enabled": False})
+
+    # A different archetype and class use the same selected model under Wild rules.
+    druid = json.loads((ROOT / "hearthpilot/exp/standard-decks-v3722.json").read_bytes())["克苏恩德"]
+    library = decks({"action": "save", "name": "克苏恩德", "code": druid})
+    assert library["ok"], library
+    second = next(item for item in library["decks"] if item["code"] == druid)
+    assert decks({"action": "select", "id": second["id"]})["ok"]
+    replay = (ROOT / "tests/fixtures/standard_cthun_druid_match.power.log").read_bytes().splitlines(True)
+    log.write_bytes(b"".join(replay[:57]))
+    try:
+        assert web_ui.api_advisor({"enabled": True})["ok"]
+        start = wait_for(lambda m: m and m["recommendation"])
+        assert start["deck"] == "克苏恩德" and start["model"] == info["version"]
+        assert "换牌决策" in start["recommendation"]
+        normal = advance(replay[57:90], "T3")
+        assert "胜率" in normal and "1. " in normal
+        assert normal.split("当前推荐：")[-1].startswith((
+            "打出1号位", "打出2号位", "打出3号位", "使用英雄技能", "结束回合"))
+        turn_seven = advance(replay[90:-6], "T7")
+        assert "胜率" in turn_seven and "1. " in turn_seven
+        discover = advance(replay[-6:], "发现/技能选择")
+        assert any(slot in discover.split("｜")[0] for slot in (
+            "1号位「冰风雪人」", "2号位「森金持盾卫士」", "3号位「激活」"))
     finally:
         web_ui.api_advisor({"enabled": False})
     assert web_ui.api_advisor({"match_mode": "standard"})["ok"]
