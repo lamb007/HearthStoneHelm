@@ -22,7 +22,7 @@ python scripts/wild_duel.py --candidate runs/candidate.pt --baseline runs/init/b
 python scripts/wild_duel.py --analyze-only runs/paired/games.jsonl --decks runs/paired/decks.json --first 6800045 --seeds 1 --out runs/recheck
 ```
 
-`report.json` 的 `native` 为上游 `eval_autostone.summarize` 的完整输出。核对模拟对战胜率时请区分两个分母。
+`report.json` 的 `native` 为上游 `eval_autostone.summarize` 的完整输出。报告顶层的 `error_rate` 为异常局数除以计划局数（`native.errors / native.games`），计划外的记录不计入分子或分母。核对模拟对战胜率时请区分两个分母。
 
 | 项目 | 统计口径 |
 |---|---|

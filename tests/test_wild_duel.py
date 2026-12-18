@@ -95,6 +95,7 @@ def test_offline_summary_counts_all_valid_games_but_pairs_only_complete_seeds(tm
     }
     native = report["native"]
     assert (native["games"], native["valid"], native["errors"]) == (10, 5, 5)
+    assert report["error_rate"] == 0.5
     assert (native["wins"], report["losses"], native["draws"], native["winrate"]) == (2, 2, 1, 0.4)
     assert native["S1"]["winrate"] == 1/3 and native["S2"]["winrate"] == 0.5
     assert native["paired_seeds"] == 2 and native["mean_seed_wr"] == 0.5

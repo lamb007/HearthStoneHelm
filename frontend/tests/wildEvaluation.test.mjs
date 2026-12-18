@@ -11,6 +11,7 @@ test('native summary distinguishes all valid games from complete seed pairs', ()
     },
   }).join('\n');
   assert.match(rows, /有效 3 \/ 4 局.*1 胜.*1 负.*1 平.*异常 1/);
+  assert.match(rows, /异常率 25\.0%/);
   assert.match(rows, /有效局胜率 33.3%.*含平局/);
   assert.match(rows, /完整配对 1 组.*2 局.*平均胜率 50.0%.*95% 区间 —/);
   assert.match(rows, /未完成/);

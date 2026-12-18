@@ -180,6 +180,7 @@ def evaluate(args):
     rows, anomalies = reconcile(games, plan, timed_out="timeout_seconds" in report)
     native = eval_autostone.summarize(rows, seconds=seconds)
     report.update(native=native, losses=native["valid"] - native["wins"] - native["draws"],
+                  error_rate=native["errors"] / native["games"],
                   complete=not anomalies and report.get("worker_exit", 0) == 0,
                   anomalies=anomalies, decks=deck_results(rows, decks))
     write(out / "games.jsonl.summary.json", native)
