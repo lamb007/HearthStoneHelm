@@ -3463,10 +3463,10 @@ index 0000000..6411f68
 +}
 diff --git a/exp/tests/HighlanderDHProof.cs b/exp/tests/HighlanderDHProof.cs
 new file mode 100644
-index 0000000..139bcce
+index 0000000..8db9621
 --- /dev/null
 +++ b/exp/tests/HighlanderDHProof.cs
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,160 @@
 +using SabberStoneCore.Actions;
 +using SabberStoneCore.Config;
 +using SabberStoneCore.Enums;
@@ -3481,6 +3481,8 @@ index 0000000..139bcce
 +    internal static int VerifyHighlanderDH()
 +    {
 +        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        foreach (string id in new[] { "AV_204", "REV_511", "SCH_356", "TOY_028", "TOY_642", "VAC_929", "WW_401", "WW_408" })
++            Check(!meta.IsStandard(Cards.FromId(id)), id + " entered Standard");
 +        var p = Start(meta).Player1;
 +        var baseGame = p.Game.CloneExact(history: true);
 +        Play(baseGame.Player1, "AV_204");
@@ -3553,8 +3555,9 @@ index 0000000..139bcce
 +
 +        const string code = "AAEBAea5Ax78owPyyQP51QP36AOHiwTHsgSl4gTG4gT9xAWt6QXI+AXh+AXcggaFjgaPkAbQngbtnwa/sAb2wAbe/wa2lweKqgeSqgeTqgeD2geq+ge+gQj0gQjziQj7iQgAAAED+7AD/cQF+dUD/cQF9IEI/cQFAAA=";
 +        var deck = ImportedDeck.Parse("Highlander DH", code, meta);
-+        Check(deck.Main.Length == 30 && deck.Sideboards["ETC_080"].Length == 3 &&
-+              deck.Sideboards["ETC_080"].Contains("SCH_356"), "Original band");
++        Check(deck.Main.Length == 30 && deck.Main.Count(c => c.Id == "SCH_356") == 1 &&
++              deck.Sideboards.Count == 1 && deck.Sideboards["ETC_080"].SequenceEqual(["DRG_069", "SCH_356", "JAIL_205"]),
++              "Original band and separate main-deck Glide");
 +        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
 +        Check(game.Process(ChooseTask.Mulligan(game.Player2, [])) &&
 +              game.Process(ChooseTask.Mulligan(game.Player1, [])), "Mulligan");
@@ -3585,6 +3588,8 @@ index 0000000..139bcce
 +        Check(gun.Opponent.HandZone.Single() == coin && small.Zone == gun.Opponent.GraveyardZone &&
 +              tall.Zone == gun.Opponent.GraveyardZone && gun.Hero.Damage == 0, "No hand Deathrattle, no spillover");
 +        var duplicate = Start(meta).Player1;
++        while (duplicate.DeckZone.Count > 1)
++            duplicate.SetasideZone.Add(duplicate.DeckZone.Remove(duplicate.DeckZone.First()));
 +        var safe = (Minion)Give(duplicate.Opponent, "CS2_182");
 +        Play(duplicate, "WW_401");
 +        Check(safe.Zone == duplicate.Opponent.HandZone && safe.Damage == 0, "Duplicates at start prevent firing");
