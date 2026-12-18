@@ -1343,7 +1343,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..b91e704 100644
+index e6a49a1..01b15f5 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1354,7 +1354,7 @@ index e6a49a1..b91e704 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,33 @@ internal static class Experiment
+@@ -28,6 +29,34 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1368,6 +1368,7 @@ index e6a49a1..b91e704 100644
 +        if (args.FirstOrDefault() == "wild-tourist-verify") return TouristProof.Run();
 +        if (args.FirstOrDefault() == "wild-zephrys-verify") return ZephrysProof.Run();
 +        if (args.FirstOrDefault() == "wild-counter-verify") return CounterProof.Run();
++        if (args.FirstOrDefault() == "wild-libram-verify") return LibramProof.Run();
 +        if (args.FirstOrDefault() == "wild-shadow-verify") return ShadowProof.Run();
 +        if (args.FirstOrDefault() == "wild-aggro-priest-verify") return AggroPriestProof.Run();
 +        if (args.FirstOrDefault() == "wild-rogue-draw-verify") return RogueDrawProof.Run();
@@ -1388,7 +1389,7 @@ index e6a49a1..b91e704 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +64,7 @@ internal static class Experiment
+@@ -36,6 +65,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1396,7 +1397,7 @@ index e6a49a1..b91e704 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +79,7 @@ internal static class Experiment
+@@ -50,6 +80,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1404,7 +1405,7 @@ index e6a49a1..b91e704 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +186,7 @@ internal static class Experiment
+@@ -156,7 +187,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1413,7 +1414,7 @@ index e6a49a1..b91e704 100644
              return 2;
          }
          try
-@@ -214,7 +244,7 @@ internal static class Experiment
+@@ -214,7 +245,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1422,7 +1423,7 @@ index e6a49a1..b91e704 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +293,13 @@ internal static class Experiment
+@@ -263,9 +294,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1439,7 +1440,7 @@ index e6a49a1..b91e704 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +313,7 @@ internal static class Experiment
+@@ -279,7 +314,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1448,7 +1449,7 @@ index e6a49a1..b91e704 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +327,7 @@ internal static class Experiment
+@@ -293,7 +328,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -3047,6 +3048,161 @@ index 0000000..fa429da
 +        {
 +            if (!valid) throw new InvalidDataException(message);
 +        }
++    }
++}
+diff --git a/exp/tests/LibramProof.cs b/exp/tests/LibramProof.cs
+new file mode 100644
+index 0000000..8f0817c
+--- /dev/null
++++ b/exp/tests/LibramProof.cs
+@@ -0,0 +1,149 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class LibramProof
++{
++    public static int Run()
++    {
++        const string code = "AAEBAZ8FAA9DWrMBvwHYAaIC0wK9A/24A+u5A8zrA+3fBpLgBpzoBp/oBgAA";
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var deck = ImportedDeck.Parse("Paladin", code, meta);
++        foreach (string id in new[] { "BAR_873", "BT_020", "BT_025", "GDB_137", "GDB_138", "GDB_726", "GDB_728" })
++            Check(deck.Main.Count(c => c.Id == id) == 2 && !meta.IsStandard(Cards.FromId(id)), "Wild Paladin " + id);
++
++        Controller Setup()
++        {
++            var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++            Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
++                Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Complete both mulligans");
++            var p = game.Player1;
++            p.BaseMana = 10;
++            foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
++            foreach (var card in p.DeckZone.ToArray()) p.SetasideZone.Add(p.DeckZone.Remove(card));
++            return p;
++        }
++
++        var p = Setup();
++        var holy = Add(p, "CS2_087");
++        var coin = Add(p, "GAME_005");
++        Play(p, Give(p, "BAR_873"));
++        Check(p.HandZone.Single() == holy && p.DeckZone.Single() == coin, "Draw a non-Libram Holy spell");
++        Play(p, Give(p, "BAR_873"));
++        Check(p.HandZone.Single() == holy && p.DeckZone.Single() == coin, "No Holy spell left");
++
++        p = Setup();
++        holy = Add(p, "CS2_087");
++        var wisdom = Add(p, "BT_025");
++        Play(p, Give(p, "GDB_728"));
++        Check(p.HandZone.Single() == wisdom && p.DeckZone.Single() == holy, "Researcher draws only a Libram");
++        var clarity = Add(p, "GDB_137");
++        Play(p, Give(p, "CS2_231"));
++        Check(clarity.Zone == p.DeckZone, "Playing a minion does not consume Spellburst");
++        Play(p, Give(p, "GAME_005"));
++        Check(clarity.Zone == p.HandZone && p.DeckZone.Single() == holy, "First spell draws the next Libram");
++        var last = Add(p, "GDB_138");
++        Play(p, Give(p, "GAME_005"));
++        Check(last.Zone == p.DeckZone, "Second spell does not trigger Spellburst again");
++
++        p = Setup();
++        wisdom = Give(p, "BT_025");
++        Check(!p.Options().OfType<PlayCardTask>().Any(t => t.Source == wisdom), "Wisdom requires a minion");
++        var attendant = (Minion)Give(p, "BT_020");
++        var divinity = Give(p, "GDB_138");
++        holy = Give(p, "CS2_087");
++        var enemy = Give(p.Opponent, "GDB_138");
++        Play(p, attendant);
++        Check(wisdom.Cost == 1 && divinity.Cost == 3 && holy.Cost == 1 && enemy.Cost == 4,
++            "Attendant discounts only friendly Librams");
++        Play(p, wisdom, attendant);
++        Check(attendant is { AttackDamage: 2, Health: 4 } && !p.HandZone.Contains(wisdom), "Wisdom buffs now");
++        attendant.Destroy();
++        p.Game.DeathProcessingAndAuraUpdate();
++        Check(p.HandZone.Single(c => c.Card.Id == "BT_025").Cost == 1, "Wisdom returns discounted on death");
++        Play(p, Give(p, "GDB_726"));
++        Check(divinity.Cost == 2 && p.Hero.Weapon is { AttackDamage: 3, Durability: 2 }, "Starslicer Battlecry");
++        Check(Simulation.Process(p.Game, HeroAttackTask.Any(p, p.Opponent.Hero)) &&
++            p.Hero.Weapon.Durability == 1 && divinity.Cost == 2, "First attack does not trigger Deathrattle");
++        clarity = Add(p, "GDB_137");
++        Check(Simulation.Process(p.Game, EndTurnTask.Any(p)) &&
++            Simulation.Process(p.Game, EndTurnTask.Any(p.Opponent)) &&
++            clarity.Zone == p.HandZone && clarity.Cost == 1, "Discounts survive a turn and apply on draw");
++        Check(Simulation.Process(p.Game, HeroAttackTask.Any(p, p.Opponent.Hero)) &&
++            p.Hero.Weapon == null && divinity.Cost == 1 && clarity.Cost == 0 && enemy.Cost == 4,
++            "Starslicer Deathrattle stacks with both Battlecries");
++
++        var held = (Minion)Give(p, "CS2_182");
++        var first = (Minion)Add(p, "CS2_182");
++        var second = (Minion)Add(p, "CS2_182");
++        holy = Add(p, "CS2_087");
++        Play(p, clarity);
++        Check(first.Zone == p.HandZone && second.Zone == p.HandZone && holy.Zone == p.DeckZone &&
++            first is { AttackDamage: 6, Health: 6 } && second is { AttackDamage: 6, Health: 6 } &&
++            held is { AttackDamage: 4, Health: 5 }, "Free Clarity buffs only its two draws");
++        var paid = Setup();
++        Play(paid, Give(paid, "BT_020"));
++        Play(paid, Give(paid, "BT_020"));
++        var single = (Minion)Add(paid, "CS2_182");
++        Play(paid, Give(paid, "GDB_137"));
++        Check(single.Zone == paid.HandZone && single is { AttackDamage: 4, Health: 5 } &&
++            paid.RemainingMana == 7 && paid.Hero.Damage == 0, "One-mana Clarity draws the only minion without buff or fatigue");
++
++        Check(!p.Options().OfType<PlayCardTask>().Any(t => t.Source == divinity), "Divinity needs a minion");
++        var opposing = (Minion)Entity.FromCard(p.Opponent, Cards.FromId("CS2_182"));
++        Generic.SummonBlock(p.Game, opposing, -1, null);
++        Check(p.Options().OfType<PlayCardTask>().Single(t => t.Source == divinity).ActionTarget == opposing,
++            "Divinity can target an enemy minion but neither hero");
++        paid = p.Game.CloneExact(history: true).Player1;
++        var paidSpell = paid.HandZone.Single(c => c.Card.Id == "GDB_138");
++        Play(paid, paidSpell, paid.Opponent.BoardZone.Single());
++        Check(paid.Opponent.BoardZone.Single() is { AttackDamage: 7, Health: 8 } &&
++            paid.RemainingMana == 9 && Simulation.Process(paid.Game, EndTurnTask.Any(paid)) &&
++            !paid.HandZone.Any(c => c.Card.Id == "GDB_138"), "One-mana Divinity buffs an enemy without returning");
++
++        attendant = (Minion)Give(p, "BT_020");
++        Play(p, attendant);
++        Check(divinity.Cost == 0 && opposing.AttackDamage == 4, "Fourth discount and independent clone");
++        Play(p, divinity, attendant);
++        Check(attendant is { AttackDamage: 4, Health: 6 } && !p.HandZone.Any(c => c.Card.Id == "GDB_138"),
++            "Free Divinity buffs a friendly minion without immediately returning");
++        Check(Simulation.Process(p.Game, EndTurnTask.Any(p)) &&
++            p.HandZone.Single(c => c.Card.Id == "GDB_138").Cost == 0, "Free Divinity returns at turn end");
++        Check(Simulation.Process(p.Game, EndTurnTask.Any(p.Opponent)) &&
++            Simulation.Process(p.Game, EndTurnTask.Any(p)) &&
++            p.HandZone.Count(c => c.Card.Id == "GDB_138") == 1, "Divinity returns only once");
++
++        Console.WriteLine("PASS wild-libram");
++        return 0;
++    }
++
++    private static IPlayable Add(Controller p, string id)
++    {
++        var card = Entity.FromCard(p, Cards.FromId(id));
++        p.DeckZone.Add(card);
++        return card;
++    }
++
++    private static IPlayable Give(Controller p, string id)
++    {
++        var card = Entity.FromCard(p, Cards.FromId(id));
++        Generic.AddHandPhase(p, card);
++        p.Game.DeathProcessingAndAuraUpdate();
++        return card;
++    }
++
++    private static void Play(Controller p, IPlayable card, Minion target = null)
++    {
++        var play = p.Options().OfType<PlayCardTask>().First(t => t.Source == card && t.ActionTarget == target);
++        Check(Simulation.Process(p.Game, play), "Play " + card.Card.Id);
++    }
++
++    private static void Check(bool ok, string message)
++    {
++        if (!ok) throw new InvalidDataException(message);
 +    }
 +}
 diff --git a/exp/tests/MiracleRogueProof.cs b/exp/tests/MiracleRogueProof.cs
@@ -5694,10 +5850,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..cf03373
+index 0000000..9174093
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,3578 @@
+@@ -0,0 +1,3774 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -9275,6 +9431,202 @@ index 0000000..cf03373
 +    <Tag enumID="199" name="CLASS" type="Int" value="6" />
 +    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
 +  </Entity>
++  <Entity CardID="BAR_873" CardTextBuilderType="7" ID="62924" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Knight of Anointment</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Battlecry:&lt;/b&gt; Draw a
++Holy spell.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="1" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1525" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="BT_020" ID="56445" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Aldor Attendant</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Battlecry:&lt;/b&gt; Reduce the Cost_of your Librams by_(1) this game.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1414" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="BT_020e" ID="57473" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Aldor Attendant</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Reduced Cost.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1414" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="BT_025" ID="56555" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Libram of Wisdom</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Give a minion +1/+1
++and "&lt;b&gt;Deathrattle:&lt;/b&gt; Add
++a 'Libram of Wisdom'
++spell to your hand."</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1414" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1546" name="LIBRAM" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="5" />
++    <ReferencedTag enumID="217" name="DEATHRATTLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="BT_025e" ID="57472" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Light's Wisdom</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+1/+1. &lt;b&gt;Deathrattle:&lt;/b&gt; Add 'Libram of Wisdom' to your hand.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1414" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="330" name="ENCHANTMENT_BIRTH_VISUAL" type="Int" value="1" />
++    <Tag enumID="331" name="ENCHANTMENT_IDLE_VISUAL" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="GDB_137" ID="111644" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Libram of Clarity</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw 2 minions.
++If this costs (0), give them +2/+1.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1546" name="LIBRAM" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="5" />
++  </Entity>
++  <Entity CardID="GDB_137e1" ID="111887" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Clarity</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+2/+1.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="GDB_138" ID="111647" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Libram of Divinity</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Give a minion +3/+3. If this costs (0), return this to your hand
++at the end of your turn.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="4" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1546" name="LIBRAM" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="5" />
++  </Entity>
++  <Entity CardID="GDB_138e" ID="111649" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Divine Learnings</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+3/+3.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="GDB_138e2" ID="115363" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Libram of Divinity</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>At the end of your turn, get a Libram of Divinity.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="GDB_726" ID="110573" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Interstellar Starslicer</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Battlecry and Deathrattle:&lt;/b&gt; Reduce the Cost of your Librams by (1)
++this game.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="2" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="7" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="217" name="DEATHRATTLE" type="Int" value="1" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="GDB_726e" ID="110574" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Interstellar Libram Enchantment</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your Librams cost (1) less this game.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="GDB_728" ID="110610" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Interstellar Researcher</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Battlecry and &lt;b&gt;Spellburst&lt;/b&gt;:&lt;/b&gt; Draw a Libram.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="2" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1427" name="SPELLBURST" type="Int" value="1" />
++  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
 new file mode 100644
@@ -11467,10 +11819,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..3eb611e 100644
+index 9f5e67a..006f14a 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,41 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,42 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -11490,6 +11842,7 @@ index 9f5e67a..3eb611e 100644
 +            Sets.WarriorDepths.Apply(Register);
 +            Sets.WildTourist.Apply(Register);
 +            Sets.WildCounters.Apply(Register);
++            Sets.Librams.Apply(Register);
 +            Sets.WildShadow.Apply(Register);
 +            Sets.AggroPriest.Apply(Register);
 +            Sets.RogueDraw.Apply(Register);
@@ -12099,6 +12452,106 @@ index 0000000..42f28b7
 +                }
 +                deck.Shuffle();
 +            }
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Librams.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Librams.cs
+new file mode 100644
+index 0000000..1a44789
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Librams.cs
+@@ -0,0 +1,94 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Auras;
++using SabberStoneCore.Conditions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Triggers;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class Librams
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power, bool targeted = false, bool history = false) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++                card.ConsumesHistory = history;
++                if (targeted) card.SetPlayRequirements(new Dictionary<PlayReq, int> {
++                    { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_MINION_TARGET, 0 }
++                });
++            });
++
++            Define(62924, "BAR_873", new Power {
++                PowerTask = ComplexTask.DrawFromDeck(1, new SelfCondition(VeteranWarmedic.IsHoly))
++            });
++
++            var libram = new SelfCondition(p => p is Spell && p.Card[(GameTag)1546] == 1);
++            Define(110610, "GDB_728", new Power {
++                PowerTask = ComplexTask.DrawFromDeck(1, libram),
++                Trigger = new Trigger(TriggerType.AFTER_CAST) {
++                    TriggerSource = TriggerSource.FRIENDLY,
++                    RemoveAfterTriggered = true,
++                    SingleTask = ComplexTask.DrawFromDeck(1, libram)
++                }
++            });
++
++            Power Discount() => new Power {
++                Aura = new Aura(AuraType.HAND, Effects.ReduceCost(1)) { Condition = libram }
++            };
++            Define(57473, "BT_020e", Discount());
++            Define(56445, "BT_020", new Power { PowerTask = new AddEnchantmentTask("BT_020e", EntityType.CONTROLLER) });
++            Define(110574, "GDB_726e", Discount());
++            Define(110573, "GDB_726", new Power {
++                PowerTask = new AddEnchantmentTask("GDB_726e", EntityType.CONTROLLER),
++                DeathrattleTask = new AddEnchantmentTask("GDB_726e", EntityType.CONTROLLER)
++            });
++
++            Define(57472, "BT_025e", new Power {
++                Enchant = new Enchant(Effects.Attack_N(1), Effects.Health_N(1)),
++                DeathrattleTask = new AddCardTo("BT_025", EntityType.HAND)
++            });
++            Define(56555, "BT_025", new Power { PowerTask = new AddEnchantmentTask("BT_025e", EntityType.TARGET) },
++                targeted: true);
++
++            // Hand auras disappear before the spell resolves. Read the cost committed for this play.
++            bool Free(Game game, IEntity source) => game.Facts.PlayingEntity == source.Id
++                ? game.HistoryFacts.Query.LatestPlay(source.Id)?.PaidCost == 0
++                : ((IPlayable)source).Cost == 0;
++
++            Define(111887, "GDB_137e1", new Power { Enchant = new Enchant(Effects.Attack_N(2), Effects.Health_N(1)) });
++            Define(111644, "GDB_137", new Power {
++                PowerTask = ComplexTask.Create(ComplexTask.DrawFromDeck(2, SelfCondition.IsMinion),
++                    new CustomTask((g, c, s, t, stack) => {
++                        if (!Free(g, s)) return;
++                        foreach (var minion in stack.Playables.OfType<Minion>())
++                            if (minion.Zone == c.HandZone)
++                                Generic.AddEnchantmentBlock(g, Cards.FromId("GDB_137e1"), (IPlayable)s, minion);
++                    }))
++            }, history: true);
++
++            Define(111649, "GDB_138e", new Power { Enchant = new Enchant(Effects.Attack_N(3), Effects.Health_N(3)) });
++            Define(115363, "GDB_138e2", new Power { Trigger = new Trigger(TriggerType.TURN_END) {
++                SingleTask = ComplexTask.Create(new AddCardTo("GDB_138", EntityType.HAND),
++                    new CustomTask((g, c, s, t, stack) => ((Enchantment)s).Remove()))
++            } });
++            Define(111647, "GDB_138", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    if (t is not Minion target) return;
++                    Generic.AddEnchantmentBlock(g, Cards.FromId("GDB_138e"), (IPlayable)s, target);
++                    if (Free(g, s)) Generic.AddEnchantmentBlock(g, Cards.FromId("GDB_138e2"), (IPlayable)s, c);
++                })
++            }, targeted: true, history: true);
 +        }
 +    }
 +}
