@@ -2,6 +2,7 @@
 from collections import Counter
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -31,8 +32,6 @@ def test_fixed_pools_keep_holdout_separate_and_cross_every_opponent(tmp_path):
 
 
 def test_prepare_rejects_an_unrelated_model_in_the_final_verification(tmp_path):
-    import shutil
-
     copied = tmp_path / "verified"
     shutil.copytree(ROOT / "docs/wild-balanced/verified", copied)
     manifest = copied / "manifest.json"
@@ -42,3 +41,79 @@ def test_prepare_rejects_an_unrelated_model_in_the_final_verification(tmp_path):
     out = tmp_path / "inputs"
     result = subprocess.run([*CLI, "--verified", copied, "--prepare", out], capture_output=True, text=True)
     assert result.returncode == 2 and "manifest.json" in result.stderr and not out.exists()
+
+
+def test_prepared_holdout_schedule_swaps_ownership_for_each_seat(tmp_path):
+    out = tmp_path / "inputs"
+    subprocess.run([*CLI, "--prepare", out], check=True)
+    schedule = [json.loads(line) for line in (out / "holdout/schedule.jsonl").read_bytes().splitlines()]
+    assert len(schedule) == 1152
+    first = "Renathal Deios Druid #335 Legend – Unknown (Score: 12-6)"
+    assert schedule[0] == dict(Seed=9400000, Seat=1, Ownership=0, Primary=first, Opponent="暗牧")
+    assert schedule[3] == dict(Seed=9400000, Seat=2, Ownership=1, Primary="暗牧", Opponent=first)
+    assert schedule[-1]["Seed"] == 9400287
+
+
+def test_offline_builder_checks_the_applied_patch_before_writing_inputs(tmp_path):
+    # Isolated checkout at the same upstream revision, missing the entire local patch.
+    pilot = tmp_path / "pilot"
+    subprocess.run(["git", "clone", "--no-checkout", "--quiet", ROOT / "hearthpilot", pilot], check=True)
+    out = tmp_path / "inputs"
+    run = subprocess.run([*CLI, "--prepare", out, "--pilot", pilot], capture_output=True, text=True)
+    assert run.returncode == 2 and "applied" in run.stderr and not out.exists()
+
+
+def test_same_weight_smoke_test_cannot_replace_either_development_match(tmp_path):
+    out = tmp_path / "plan.json"
+    small = ROOT / "docs/wild-balanced/profiles/advisor-0"
+    result = subprocess.run([*CLI, "--create", out, "--v1", small, "--v2", small], capture_output=True, text=True)
+    assert result.returncode == 2 and "mismatched duel identity" in result.stderr and not out.exists()
+
+
+def test_development_cannot_replace_the_terminal_test():
+    run = subprocess.run([*CLI, "--check", "v1", "main", ROOT / "docs/wild-balanced/pilot/v1"],
+                         capture_output=True, text=True)
+    assert run.returncode == 2 and "fixed plan" in run.stderr
+
+
+def test_changed_plan_cannot_be_used_even_if_both_versions_share_it(tmp_path):
+    for field in ("overlap", "incomplete", "search", "schedule"):
+        plan = json.loads((ROOT / "docs/wild-balanced/plan.json").read_bytes())
+        if field == "overlap":
+            plan["rechecks"]["v1"]["first"] = plan["phases"]["main"]["first"]
+        elif field == "incomplete":
+            del plan["phases"]["direct"]
+        elif field == "search":
+            plan["profiles"]["advisor"]["ev_worlds"] = 4
+        else:
+            plan["phases"]["main"]["schedule_sha256"] = "0" * 64
+        path = tmp_path / (field + ".json")
+        path.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        out = tmp_path / "inputs"
+        run = subprocess.run([*CLI, "--plan", path, "--prepare", out], capture_output=True, text=True)
+        assert run.returncode == 2 and "Plan differs" in run.stderr and not out.exists()
+
+
+def test_cannot_reseal_an_edited_development_report(tmp_path):
+    copied = tmp_path / "v1"
+    shutil.copytree(ROOT / "docs/wild-balanced/pilot/v1", copied)
+    report = copied / "report.json"
+    report.write_bytes(report.read_bytes() + b"\n")
+    out = tmp_path / "plan.json"
+    run = subprocess.run([*CLI, "--v1", copied, "--create", out], capture_output=True, text=True)
+    assert run.returncode == 2 and "sealed" in run.stderr and not out.exists()
+
+
+def test_rebuild_from_complete_groups_rounds_up_to_two_rotations(tmp_path):
+    path = tmp_path / "rebuilt.json"
+    subprocess.run([*CLI, "--create", path], check=True)
+    assert path.read_bytes() == (ROOT / "docs/wild-balanced/plan.json").read_bytes()
+    result = json.loads(path.read_bytes())
+    development = result["development"]
+    assert sum(development["v1"]["scores"]) == 142 / 4
+    assert sum(development["v2"]["scores"]) == 153 / 4
+    assert sum(development["v2_minus_v1"]["differences"]) == 11 / 4
+    assert result["power"]["required"] == 322
+    assert result["phases"]["main"]["planned"] == 2208
+    assert result["phases"]["direct"]["planned"] == 2208
+    assert result["phases"]["beam_ev"]["planned"] == 1104

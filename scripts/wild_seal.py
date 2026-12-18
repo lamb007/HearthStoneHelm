@@ -1,13 +1,23 @@
 """Draw the shared Wild development duels and verify the independent evaluation plan."""
 import argparse
+from collections import Counter
 from hashlib import sha256
 from itertools import combinations, product
 import json
+from math import ceil, isclose
+import os
 from pathlib import Path
 from random import Random
+import re
+from statistics import mean, stdev, variance
+import subprocess
+from tempfile import TemporaryDirectory
 
+PLAN_SHA = "983ed55638793b52aefe9a55b572a6ecd97104a63711f913c9d1408579c89d02"
 ROOT = Path(__file__).resolve().parents[1]
 BALANCED = ROOT / "docs/wild-balanced"
+FIRST = ROOT / "docs/wild-exit/training.json"
+SECOND = BALANCED / "training.json"
 DECKS = ROOT / "docs/wild-exit/evaluation/decks.json"
 
 
@@ -40,16 +50,198 @@ def pools(verified):
             "holdout": (decks | held, list(product(held, decks)))}
 
 
-def prepare(out, inputs):
+def schedule(first, pairs, rounds):
+    """Native schedule_only byte representation for the two frozen deck lists."""
+    lines = []
+    for seed, pair in enumerate(pairs * rounds, first):
+        for own, seat in product((0, 1), (1, 2)):
+            row = dict(Seed=seed, Seat=seat, Ownership=own, Primary=pair[own], Opponent=pair[1-own])
+            line = json.dumps(row, separators=(",", ":"))
+            lines.append(re.sub(r"\\u([0-9a-f]{4})", lambda m: "\\u" + m[1].upper(), line))
+    return ("\n".join(lines) + "\n").encode()
+
+
+def prepare(out, inputs, phases):
     from wild_decks import encode
 
     out.mkdir(parents=True)
-    for name, (decks, pairs) in inputs.items():
+    for name, spec in phases.items():
+        decks, pairs = inputs[spec["pool"]]
         folder = out / name
         folder.mkdir()
+        (folder / "schedule.jsonl").write_bytes(schedule(spec["first"], pairs, spec["rounds"]))
         (folder / "decks.json").write_bytes(encode(decks))
         (folder / "pairs.json").write_bytes(encode(pairs))
         (folder / "archetypes.json").write_bytes(encode({k: k for k in decks}))
+
+
+def check_engine(pilot):
+    # Compare the working files with HEAD + exactly our patch, including the patch's new files.
+    git = ["git", "-C", str(pilot)]
+    if subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip() != "f41724321d590a845d2ec5fd2947a273582f3d6f":
+        raise ValueError("HearthPilot must be at f417243")
+    with TemporaryDirectory() as tmp:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"))
+        subprocess.run([*git, "read-tree", "HEAD"], check=True, env=env)
+        subprocess.run([*git, "apply", "--cached", "--whitespace=nowarn", ROOT / "patches/wild.patch"],
+                       check=True, env=env)
+        subprocess.run([*git, "update-index", "-q", "--refresh"], check=True, env=env)
+        if (subprocess.run([*git, "diff-files", "--quiet"], env=env).returncode or
+                subprocess.check_output([*git, "ls-files", "--others", "--exclude-standard"], env=env)):
+            raise ValueError("HearthPilot differs from f417243 with wild.patch applied")
+
+
+def check_breakdown(folder, decks):
+    from wild_duel import group_results
+
+    report = read(folder / "report.json")
+    if read(folder / "archetypes.json") != {k: k for k in decks}:
+        raise ValueError(f"{folder}: unexpected archetype labels")
+    games = {}
+    for line in (folder / "games.jsonl").read_bytes().splitlines():
+        row = json.loads(line)
+        games[row["Seed"], row["Seat"], row["Ownership"]] = row
+    if set(report["decks"]) != decks.keys() or set(report["archetypes"]) != decks.keys():
+        raise ValueError(f"{folder}: incomplete deck or archetype report")
+    for name, code in decks.items():
+        stats = group_results(games, {name})
+        for side, values in stats.items():
+            # The order of completion and Python's summation may change the last digits.
+            if values.get("avgDecisionMs") is not None:
+                reported = report["decks"][name][side]["avgDecisionMs"]
+                if isclose(values["avgDecisionMs"], reported, rel_tol=1e-12):
+                    values["avgDecisionMs"] = reported
+        if (report["decks"][name] != dict(code=code, **stats)
+                or report["archetypes"][name] != dict(decks=[name], **stats)):
+            raise ValueError(f"{folder}: incorrect deck or archetype report for {name}")
+
+
+def check_duel(folder, model, decks, pairs, first, rounds, profile="advisor", baseline=None):
+    from wild_regression import compare, duel_identity
+
+    identity = dict(duel_identity(model), device="cuda", precision="bf16", fast_sampling=True, profile=profile)
+    if baseline:
+        identity.update(baseline=baseline["version"], baseline_sha256=baseline["candidate_sha256"],
+                        baseline_training_seeds=baseline["training"]["seeds"])
+    expected = dict(first=first, seeds=len(pairs) * rounds)
+    scores = compare(folder, decks, pairs, identity, [], expected=expected)
+    if (folder / "schedule.jsonl").read_bytes() != schedule(first, pairs, rounds):
+        raise ValueError(f"{folder}: wrong schedule bytes")
+    check_breakdown(folder, decks)
+    return scores
+
+
+def statistics(scores):
+    return dict(mean=mean(scores), variance=variance(scores), stdev=stdev(scores))
+
+
+def development(args, models, decks):
+    first, pairs = 9100000, draw(decks)
+    dev = dict(first=first, seeds=len(pairs), profile="advisor", planned=4 * len(pairs))
+    scores = {}
+    for name, model in models.items():
+        folder = getattr(args, name)
+        rows = check_duel(folder, model, decks, pairs, first, 1)
+        wins = Counter()
+        for groups in rows.values():
+            for result, _, seed in groups:
+                wins[seed] += sum(winner == seat for seat, winner in enumerate(result, 1))
+        scores[name] = [wins[seed] / 4 for seed in range(first, first + len(pairs))]
+        report = (folder / "report.json").read_bytes()
+        dev[name] = dict(**statistics(scores[name]), scores=scores[name], report_sha256=sha256(report).hexdigest())
+    differences = [b - a for a, b in zip(scores["v1"], scores["v2"], strict=True)]
+    dev["v2_minus_v1"] = dict(**statistics(differences), differences=differences)
+    return dev
+
+
+def build_plan(args, inputs, models):
+    from wild_decks import encode
+    from wild_profiles import PROFILES
+    from wild_regression import reserve, duel_identity
+
+    decks, pairs = inputs["main"]
+    dev = development(args, models, decks)
+    sigma = max(dev[k]["stdev"] for k in models)
+    required = ceil(((1.96 + .84) * sigma / .03) ** 2)
+    rounds = max(1, ceil(required / len(pairs)))
+    power = dict(alpha=.05, power=.8, effect=.03, stdev=sigma, required=required)
+    # Reserve the union, including validation seeds and the earlier Beam EV experiment.
+    used = [range(s, s + 1) for model in models.values() for s in model["training"]["seeds"]]
+    used.extend([range(42, 43), range(7800000, 7800200), range(8194480, 8195123),
+                 range(8300087, 8300095)])
+    reserve(dev["first"], dev["seeds"], used)
+    phases = {}
+    for name, first, count in (("main", 9200000, rounds), ("beam_ev", 9300000, 1),
+                               ("holdout", 9400000, 1), ("direct", 9500000, rounds)):
+        pool = "holdout" if name == "holdout" else "main"
+        deck_map, rotation = inputs[pool]
+        seeds = len(rotation) * count
+        reserve(first, seeds, used)
+        phases[name] = dict(first=first, rounds=count, seeds=seeds, planned=4 * seeds,
+                            candidates=["v2"] if name == "direct" else list(models),
+                            baseline="v1" if name == "direct" else "init",
+                            profile="beam_ev" if name == "beam_ev" else "advisor", pool=pool,
+                            decks_sha256=sha256(encode(deck_map)).hexdigest(),
+                            pairs_sha256=sha256(encode(rotation)).hexdigest(),
+                            schedule_sha256=sha256(schedule(first, rotation, count)).hexdigest())
+    rechecks = {}
+    for name, first in (("v1", 9600000), ("v2", 9700000)):
+        capacity = 4 * (len(pairs) + len(inputs["holdout"][1]))
+        reserve(first, capacity, used)
+        rechecks[name] = dict(first=first, rounds=4, reserved_seeds=capacity,
+                              profile="advisor", baseline="init")
+    identity = duel_identity(models["v1"])
+    engine = {k: identity[k] for k in ("hearthpilot", "patch_sha256", "engine", "match_mode", "card_build")}
+    files = [FIRST, SECOND, BALANCED / "training-games.csv", BALANCED / "holdout/manifest.json",
+             BALANCED / "holdout/sources.json", BALANCED / "holdout/decks.json", DECKS]
+    checksums = {path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest() for path in files}
+    verified = read(args.verified / "manifest.json")
+    if {m["version"]: m["candidate_sha256"] for m in models.values()} != verified["models"]:
+        raise ValueError("Training manifests differ from verified models")
+    weights = {name: dict(version=m["version"], sha256=m["candidate_sha256"]) for name, m in models.items()}
+    weights["init"] = dict(version=identity["baseline"], sha256=identity["baseline_sha256"])
+    return dict(engine=engine, models=weights, vocab_sha256=identity["candidate_vocab_sha256"],
+                device="cuda", precision="bf16", fast_sampling=True, profiles=PROFILES, inputs=checksums,
+                verified_sha256=sha256((args.verified / "manifest.json").read_bytes()).hexdigest(),
+                development=dev, power=power, phases=phases, rechecks=rechecks)
+
+
+def check_result(args, plan, inputs, models):
+    from wild_regression import analyze
+
+    version, phase, path = args.check
+    folder = Path(path)
+    if version not in models:
+        raise ValueError("Expected v1 or v2")
+    if phase == "development":
+        if sha256((folder / "report.json").read_bytes()).hexdigest() != plan["development"][version]["report_sha256"]:
+            raise ValueError("Development result differs from the plan")
+        decks = inputs["main"][0]
+        check_duel(folder, models[version], decks, draw(decks), plan["development"]["first"], 1)
+    elif phase == "recheck":
+        spec = plan["rechecks"][version]
+        # Recompute the #89 triggers from the sealed main and holdout games.
+        main, held = folder.parent / "main", folder.parent / "holdout"
+        for prior, path in (("main", main), ("holdout", held)):
+            check_phase(version, prior, path, plan, inputs, models)
+        source = argparse.Namespace(version=models[version]["version"], training=SECOND, verified=args.verified,
+                                    main=main, holdout=held, example=None, recheck=None,
+                                    recheck_first=spec["first"], rounds=spec["rounds"])
+        _, decks, pairs, _ = analyze(source)
+        if not pairs:
+            raise ValueError("No triggered rechecks")
+        check_duel(folder, models[version], decks, pairs, spec["first"], spec["rounds"])
+    else:
+        check_phase(version, phase, folder, plan, inputs, models)
+
+
+def check_phase(version, phase, folder, plan, inputs, models):
+    if phase not in plan["phases"] or version not in plan["phases"][phase]["candidates"]:
+        raise ValueError(f"Unexpected {phase} duel for {version}")
+    spec = plan["phases"][phase]
+    decks, pairs = inputs[spec["pool"]]
+    check_duel(folder, models[version], decks, pairs, spec["first"], spec["rounds"],
+               spec["profile"], models.get(spec["baseline"]))
 
 
 def main():
@@ -57,16 +249,41 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--draw", type=Path)
     mode.add_argument("--prepare", type=Path)
+    mode.add_argument("--create", type=Path)
+    mode.add_argument("--verify", action="store_true")
+    mode.add_argument("--check", nargs=3, metavar=("VERSION", "PHASE", "DIR"))
+    parser.add_argument("--plan", type=Path, default=BALANCED / "plan.json")
+    for version in ("v1", "v2"):
+        parser.add_argument("--" + version, type=Path, default=BALANCED / "pilot" / version)
     parser.add_argument("--verified", type=Path, default=BALANCED / "verified")
+    parser.add_argument("--pilot", type=Path, default=ROOT / "hearthpilot")
     args = parser.parse_args()
-    if args.draw:
-        pairs = draw(read(DECKS))
-        args.draw.write_text(json.dumps(pairs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-    else:
-        try:
-            prepare(args.prepare, pools(args.verified))
-        except (ValueError, OSError) as exc:
-            parser.error(str(exc))
+    try:
+        if args.draw:
+            pairs = draw(read(DECKS))
+            args.draw.write_text(json.dumps(pairs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+            return
+        from wild_decks import encode
+
+        check_engine(args.pilot)
+        inputs = pools(args.verified)
+        models = {"v1": read(FIRST), "v2": read(SECOND)}
+        plan = build_plan(args, inputs, models)
+        data = encode(plan)
+        if sha256(data).hexdigest() != PLAN_SHA:
+            raise ValueError("Development records or inputs differ from the sealed experiment")
+        if args.create:
+            with args.create.open("xb") as stream:
+                stream.write(data)
+        elif args.plan.read_bytes() != data:
+            raise ValueError("Plan differs from development, frozen inputs or independent seed ranges")
+        if args.check:
+            check_result(args, plan, inputs, models)
+        if args.prepare:
+            prepare(args.prepare, inputs, plan["phases"])
+        print(PLAN_SHA)
+    except (ValueError, OSError, KeyError, TypeError, IndexError, AttributeError, subprocess.SubprocessError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":
