@@ -24,3 +24,5 @@ dotnet run --project hearthpilot/exp -c Release -- wild-selfplay decks=hearthpil
 python -m unittest discover -s tests -p 'test_wild_selfplay.py'
 python -m unittest discover -s tests -p 'test_wild_pools.py'
 ```
+
+下一步可用生成的轨迹[训练狂野通用模型](wild-training.md)。
