@@ -1,0 +1,2 @@
+# Keep the pinned single-line catalog byte-identical across Windows and Unix.
+arriver/cards.json -text -diff

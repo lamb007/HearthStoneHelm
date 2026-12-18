@@ -6,12 +6,14 @@ using SabberStoneCore.Model;
 internal static class WildScan
 {
     private record Request(int[] Ids, string[] Codes);
-    private record Result(int[] Main, int[] Side, int[] Owners, string Error);
+    private record Result(int[] Main, int[] Side, int[] Owners, string Error,
+        string Code, int? Format, int? Hero);
 
     private static Result Inspect(string code, ExperimentMeta meta)
     {
+        code = DeckCodeText.FindCode(code, out _);
         var deck = DeckCodeText.TryDecode(code);
-        if (deck == null) return new([], [], [], "套牌代码无效");
+        if (deck == null) return new([], [], [], "套牌代码无效", "", null, null);
         string error = null;
         try
         {
@@ -23,7 +25,7 @@ internal static class WildScan
         }
         return new(deck.Cards.Select(c => c.dbId).ToArray(),
             deck.Sideboards.Select(c => c.dbId).ToArray(),
-            deck.Sideboards.Select(c => c.owner).Distinct().ToArray(), error);
+            deck.Sideboards.Select(c => c.owner).Distinct().ToArray(), error, code, deck.Format, deck.Hero);
     }
 
     public static void Main()

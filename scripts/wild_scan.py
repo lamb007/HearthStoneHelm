@@ -1,36 +1,20 @@
 """Report Wild card coverage and actual HearthPilot import results, without a model."""
 import argparse
 import csv
-import hashlib
 import json
 import re
-import subprocess
+import sys
 from collections import defaultdict
 from pathlib import Path
-from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECT = ROOT / "tools/WildScan"
-BUILD = "260747"
-URL = f"https://api.hearthstonejson.com/v1/{BUILD}/zhCN/cards.json"
-SHA256 = "71623ae5469a21917bec06dbbc5acdfbaf09f6f52a33bfd1bc790deb06909e9c"
+sys.path[:0] = [str(ROOT / "arriver"), str(ROOT / "arriver/src")]
+
+from card_data import BUILD, DEFAULT_CARDS, catalog
+from hslegend.adapters.hearthpilot.diagnostics import gap, scan, summarize
+
 # BANNED_IN_WILD in /v1/260747/CardDefs.xml (not exposed by cards.json).
 BANNED = {"JAIL_509", "BOT_558_puzzle"}
-STATUS = {True: "已实现", False: "效果未实现", None: "引擎未收录"}
-
-
-def catalog(path):
-    if path.exists():
-        data = path.read_bytes()
-    else:
-        with urlopen(URL, timeout=60) as response:
-            data = response.read()
-    if hashlib.sha256(data).hexdigest() != SHA256:
-        raise ValueError(f"卡牌库校验失败，请核对 {BUILD} 数据源或缓存 {path}")
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-    return {c["dbfId"]: c for c in json.loads(data)}
 
 
 def wild(card):
@@ -54,15 +38,6 @@ def read_decks(path):
     return decks
 
 
-def scan(ids, decks):
-    subprocess.run(["dotnet", "build", PROJECT, "-c", "Release", "--nologo", "-v:q"], check=True)
-    data = json.dumps({"Ids": sorted(ids), "Codes": list(decks.values())}).encode()
-    raw = subprocess.check_output(["dotnet", PROJECT / "bin/Release/net10.0/Experiment.dll"], input=data)
-    result = json.loads(raw)
-    return ({int(k): v for k, v in result["cards"].items()},
-            dict(zip(decks, result["decks"], strict=True)), result["Id"])
-
-
 def groups(cards, ids, key):
     buckets = defaultdict(list)
     for i in ids:
@@ -75,8 +50,9 @@ def groups(cards, ids, key):
 
 def report(out, cards, pool, support, results, meta, priority):
     out.mkdir(exist_ok=True, parents=True)
-    used = defaultdict(list)
-    passed = sum(not row["Error"] for row in results.values())
+    data = summarize(cards, support, results, meta, priority)
+    (out / "diagnostics.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    passed = sum(row["ok"] for row in data["decks"].values())
     lines = [f"# 狂野支持率扫描 · {BUILD}", "",
              f"引擎环境 `{meta}`。以 DBF ID 统计可收藏记录，排除 HERO_SKINS、CORE_HIDDEN、VANILLA 和该版本狂野禁牌。"
              "不同印刷版本分别统计。多职业卡计入各适用职业，总计只算一次。", "",
@@ -97,51 +73,34 @@ def report(out, cards, pool, support, results, meta, priority):
     lines.extend(["", "## 套牌校验", "", "缺口列统计不同 DBF ID 的数量。备牌归属卡随主牌检查。", "",
                   "|套牌|主牌缺口|备牌缺口|导入结果|", "|---|---:|---:|---|"])
     details = []
-    for name, row in results.items():
-        main = set(row["Main"] + row["Owners"])
-        side = set(row["Side"])
-        for i in main | side:
-            used[i].append(name)
-        error = row["Error"] or "通过"
-        if "cards unavailable in this SoloStone engine" in error:
-            error = "卡牌缺失或未实现"
-        else:
-            error = error.removeprefix("scan: ").replace("|", "&#124;")
-            hero = re.search(r"unsupported hero DBF ID (\d+)", error)
-            if hero:
-                dbf = int(hero[1])
-                error = f"无法识别英雄 {cards.get(dbf, {}).get('name', '')}（{dbf}）"
-        lines.append(f"|{name.replace('|', '&#124;')}|{sum(not support[i] for i in main)}|"
-                     f"{sum(not support[i] for i in side)}|{error}|")
+    for name, row in data["decks"].items():
+        main = set(row["main"] + row["owners"])
+        side = set(row["side"])
+        gaps = {card["dbf_id"] for card in row["missing"]}
+        error = (row["error"] or "通过").replace("|", "&#124;")
+        lines.append(f"|{name.replace('|', '&#124;')}|{len(main & gaps)}|{len(side & gaps)}|{error}|")
         for label, ids in [("主牌", main), ("备牌", side)]:
-            gaps = [f"{cards.get(i, {}).get('name', '未知')}（{i}）"
-                    for i in sorted(ids) if not support[i]]
-            if gaps:
-                details.append(f"- **{name} · {label}** " + "、".join(gaps))
+            names = [f"{cards.get(i, {}).get('name', '未知')}（{i}）" for i in sorted(ids & gaps)]
+            if names:
+                details.append(f"- **{name} · {label}** " + "、".join(names))
 
-    def rank(i):
-        return (not priority.intersection(used.get(i, [])), -len(used.get(i, [])), i)
-
-    missing = sorted((i for i in pool | used.keys() if not support[i] or i not in cards), key=rank)
-    hits = [i for i in missing if i in used]
+    hits = {card["dbf_id"] for card in data["missing"]}
+    missing = data["missing"] + [gap(i, cards, support, []) for i in sorted(pool - hits) if not support[i]]
     lines.extend(["", f"## 样本缺口（共 {len(hits)} 种，列出前 20 种）", "",
-                  f"其中引擎未收录 {sum(support[i] is None for i in hits)} 种，"
-                  f"效果未实现 {sum(support[i] is False for i in hits)} 种。"
-                  f"包含 {len(set(hits) - pool)} 种构筑卡池之外的记录（如模块），这些记录不计入总体支持率。", "",
+                  f"其中资料缺失 {sum(i not in cards for i in hits)} 种，"
+                  f"引擎未收录 {sum(i in cards and support[i] is None for i in hits)} 种，"
+                  f"效果未实现 {sum(i in cards and support[i] is False for i in hits)} 种。"
+                  f"包含 {len(hits - pool)} 种构筑卡池之外的记录（如模块），这些记录不计入总体支持率。", "",
                   "指定套牌优先，其次按受影响套牌数降序，再按 DBF ID 升序。"
                   "完整列表见 [missing.csv](missing.csv)。", "",
                   "|卡牌|Card ID|DBF ID|状态|套牌数|", "|---|---|---:|---|---:|"])
     with (out / "missing.csv").open("w", encoding="utf-8-sig", newline="") as file:
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow(["卡牌", "Card ID", "DBF ID", "状态", "套牌数", "所属套牌", "扩展包", "效果"])
-        for i in missing:
-            c = cards.get(i, {})
-            status = STATUS[support[i]] if c else "资料缺失"
-            names = used.get(i, [])
-            fields = [c.get("name", "未知"), c.get("id", ""), i, status, len(names)]
-            text = re.sub(r"<[^>]+>|\[x\]", "", c.get("text", "")).replace("\n", " ")
-            writer.writerow([*fields, "、".join(names), c.get("set", ""), text])
-            if i in hits[:20]:
+        for index, card in enumerate(missing):
+            fields = [card[key] for key in ("name", "card_id", "dbf_id", "status", "count")]
+            writer.writerow([*fields, "、".join(card["decks"]), card["set"], card["text"]])
+            if index < 20 and card["count"]:
                 lines.append("|" + "|".join(map(str, fields)) + "|")
     table("扩展包", groups(cards, pool, "set"))
     if details:
@@ -151,7 +110,8 @@ def report(out, cards, pool, support, results, meta, priority):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cards", type=Path, default=ROOT / f"hearthpilot/data/wild/{BUILD}/cards.json")
+    parser.add_argument("--cards", type=Path, default=DEFAULT_CARDS)
+    parser.add_argument("--refresh-cards", action="store_true", help=f"重新下载并校验 {BUILD} 简体中文资料")
     parser.add_argument("--decks", type=Path, default=ROOT / "docs/kykz_info.md")
     parser.add_argument("--cards-only", action="store_true")
     parser.add_argument("--priority", action="append", default=[], help="优先套牌名称，可重复指定")
@@ -160,7 +120,10 @@ def main():
     decks = {} if args.cards_only else read_decks(args.decks)
     if set(args.priority) - decks.keys():
         parser.error("优先套牌名称必须出现在输入文件中")
-    cards = catalog(args.cards)
+    try:
+        cards = catalog(args.cards, refresh=args.refresh_cards)
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
     pool = {i for i, c in cards.items() if wild(c)}
     report(args.out, cards, pool, *scan(pool, decks), set(args.priority))
     print(args.out / "report.md")
