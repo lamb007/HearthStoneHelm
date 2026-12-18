@@ -2,7 +2,24 @@
 
 在仓库根目录应用 HearthPilot 补丁，按项目安装说明准备 .NET 10、Python 3.12、PyTorch、NumPy 和官方标准权重。训练读取固定版本 260747 的 `arriver/cards.json`，首次缺失时会下载并校验。离线运行前请备好该文件。
 
-## CPU 验证
+## 初始化原生 ExIt 训练的狂野通用模型
+
+从官方 r12a 扩展词表，先固定训练前的基准。输出目录请放在仓库和客户端模型目录之外，文件系统须支持硬链接。
+
+```sh
+python scripts/wild_init.py --init hearthpilot/checkpoints/hearthpilot-r12a-eotv3-mild-18k.pt --version wild-init-v1 --seed 42 --out ../wild-run/start
+python scripts/wild_init.py --verify ../wild-run/start
+```
+
+命令核对官方权重和构建 260747 的卡牌库，沿用下文的词表扩展方式。保留标准模型的所有原始索引和参数。初始模型尚未训练，元数据标记为 `wild.stage=initial`，不能作为已训练模型导入客户端。
+
+- `initial.pt` 供原生自博弈和离线 ExIt 读取。候选权重另存到新目录。
+- `baseline.pt` 是与初始文件逐字节相同的独立副本，仅供对战评测。
+- `manifest.json` 记录版本、来源文件名、构建、种子、词表大小以及来源、词表和两份模型的 SHA-256。建议在训练前后运行 `--verify`，复查词表、权重及清单是否一致。
+
+任一输出文件已存在时，初始化命令会退出并保留原文件。运行 `python -m pytest tests/test_wild_init.py` 可复验原始权重保留情况和两份模型的 CPU 推理。测试使用同一段狂野战士日志，分别启动只读提示服务并比较第三回合的合法建议。官方标准模型放在其他位置时请用 `HELM_STANDARD_PT` 指定。
+
+## 启发式自博弈训练的 CPU 验证
 
 先按[狂野自博弈](wild-selfplay.md)生成训练和验证轨迹。下面的示例使用标准牌表参加狂野对局，保留防战用于推理检查。请使用新的输出文件。
 
