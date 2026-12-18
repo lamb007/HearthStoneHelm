@@ -38,6 +38,9 @@ def package(tmp_path_factory):
     report = {"candidate": info["version"], "baseline": "first", "games": 2}
     evaluation = folder / "eval.json"
     evaluation.write_text(json.dumps(report))
+    if supplied := os.getenv("HELM_WILD_REPORT"):
+        evaluation = Path(supplied)
+        report = json.loads(evaluation.read_bytes())
     target = folder / "transfer.hsm"
     result = export(MODEL, target, "--report", evaluation)
     assert result.returncode == 0, result.stderr
@@ -135,6 +138,105 @@ def test_remote_websites_cannot_access_local_models(windows):
         request = Request(endpoint, data=b'{"action":"list"}', headers={"Origin": "https://example.org"})
         with urlopen(request, timeout=10) as response:
             assert not json.load(response)["ok"]
+
+
+@pytest.fixture(scope="module")
+def specialist(tmp_path_factory):
+    path = Path(os.getenv("HELM_SPECIALIST_PT", ROOT / "hearthpilot/data/wild/specialist.pt"))
+    if not path.is_file():
+        pytest.skip("Set HELM_SPECIALIST_PT to the CPU specialist training output")
+    target = tmp_path_factory.mktemp("specialist") / "transfer.hsm"
+    result = export(path, target)
+    assert result.returncode == 0, result.stderr
+    return target
+
+
+def test_switch_restart_and_roll_back_with_offline_models(windows, package, specialist):
+    target, _, report = package
+    general, = windows({"action": "import", "package": target.read_bytes()})["models"]
+    assert windows({"action": "select", "id": general["id"]})["ok"]
+    library = windows({"action": "import", "package": specialist.read_bytes()})
+    assert library["selected_id"] == general["id"]
+    other, = [model for model in library["models"] if model["kind"] == "specialist"]
+    assert other["deck_code"] in other["training"]["decks"]
+    assert windows({"action": "select", "id": other["id"]})["ok"]
+
+    # A fresh process has only the Windows client configuration and installed packages.
+    result = subprocess.run([sys.executable, "-c", """
+import json, sys
+from pathlib import Path
+from types import SimpleNamespace
+sys.path[:0] = ["arriver", "arriver/src"]
+import config, web_ui
+config.CONFIG_PATH = web_ui.CONFIG_PATH = Path(sys.argv[1])
+web_ui.WILD_MODELS_DIR = Path(sys.argv[2])
+web_ui.sys = SimpleNamespace(**vars(sys))
+web_ui.sys.platform = "win32"
+before = web_ui.api_wild_models({"action": "list"})
+after = web_ui.api_wild_models({"action": "rollback", "id": sys.argv[3]})
+print(json.dumps([before, after]))
+""", config.CONFIG_PATH, web_ui.WILD_MODELS_DIR, general["id"]],
+                            cwd=ROOT, capture_output=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    before, after = json.loads(result.stdout.splitlines()[-1])
+    assert before["selected_id"] == other["id"]
+    assert after["ok"], after
+    assert after["selected_id"] == general["id"] and after["previous_id"] == other["id"]
+    assert windows({"action": "list"}) == after
+    assert next(m for m in after["models"] if m["id"] == general["id"])["evaluation"] == report
+
+
+def test_rollback_rechecks_files_and_keeps_the_working_version(windows, package, specialist):
+    target, _, _ = package
+    previous, = windows({"action": "import", "package": specialist.read_bytes()})["models"]
+    assert windows({"action": "select", "id": previous["id"]})["ok"]
+    general, = [m for m in windows({"action": "import", "package": target.read_bytes()})["models"]
+                if m["kind"] == "general"]
+    assert windows({"action": "select", "id": general["id"]})["ok"]
+    action = {"action": "rollback", "id": previous["id"]}
+    damaged = web_ui.WILD_MODELS_DIR / previous["id"]
+    (damaged / "model.pt").write_bytes(b"corrupt")
+    for reason in ("损坏", "缺失"):
+        failure = windows(action)
+        assert not failure["ok"] and reason in failure["error"], failure
+        listed = windows({"action": "list"})
+        assert listed["selected_id"] == general["id"]
+        broken, = [m for m in listed["models"] if m["id"] == previous["id"]]
+        assert reason in broken["error"]
+        if damaged.exists():
+            damaged.rename(damaged.with_suffix(".backup"))
+    restored = windows({"action": "import", "package": specialist.read_bytes()})
+    assert restored["selected_id"] == general["id"]
+    assert windows(action)["selected_id"] == previous["id"]
+    assert not windows(action)["ok"]  # A stale button cannot roll back to a different model.
+
+
+def test_reimport_can_repair_a_broken_copy_without_changing_selection(windows, package):
+    target, _, _ = package
+    action = {"action": "import", "package": target.read_bytes()}
+    original = windows(action)
+    model, = original["models"]
+    (web_ui.WILD_MODELS_DIR / model["id"] / "model.pt").unlink()
+    assert windows(action) == original
+    assert windows({"action": "select", "id": model["id"]})["ok"]
+
+
+@pytest.mark.skipif(not shutil.which("dotnet"), reason="requires .NET 10 SDK")
+def test_mismatched_specialist_cannot_replace_general_model(windows, package, specialist):
+    general, = windows({"action": "import", "package": package[0].read_bytes()})["models"]
+    assert windows({"action": "select", "id": general["id"]})["ok"]
+    library = windows({"action": "import", "package": specialist.read_bytes()})
+    other, = [m for m in library["models"] if m["kind"] == "specialist"]
+    decks = json.loads(Path("hearthpilot/exp/standard-decks-v3722.json").read_bytes())
+    code = next(code for code in decks.values() if code != other["deck_code"])
+    saved = web_ui.api_wild_decks({"action": "save", "name": "对照组", "code": code})
+    assert saved["ok"], saved
+    assert web_ui.api_wild_decks({"action": "select", "id": saved["decks"][0]["id"]})["ok"]
+    listed = windows({"action": "list"})
+    assert next(m for m in listed["models"] if m["id"] == other["id"])["deck_mismatch"]
+    result = windows({"action": "select", "id": other["id"]})
+    assert not result["ok"] and "不匹配" in result["error"]
+    assert windows({"action": "list"})["selected_id"] == general["id"]
 
 
 def test_export_refuses_report_for_different_weights_with_same_version(tmp_path, package):

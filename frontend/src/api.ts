@@ -208,6 +208,7 @@ export type WildModel = {
   version: string;
   kind: 'general' | 'specialist';
   deck_code?: string;
+  deck_mismatch?: boolean;
   schema: number;
   card_build: string;
   vocab_size: number;
@@ -217,9 +218,9 @@ export type WildModel = {
   evaluation: Record<string, unknown> | null;
 };
 
-export type WildModelAction = File | { action: 'list' } | { action: 'select'; id: string };
+export type WildModelAction = File | { action: 'list' } | { action: 'select' | 'rollback'; id: string };
 export type WildModelResult =
-  | { ok: true; selected_id: string | null; models: (WildModel | { id: string; error: string })[] }
+  | { ok: true; selected_id: string | null; previous_id: string | null; models: (WildModel | { id: string; version?: string; error: string })[] }
   | { ok: false; error: string };
 
 export interface WildDeck {
