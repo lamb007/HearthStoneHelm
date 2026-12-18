@@ -8,7 +8,34 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts import wild_collect, wild_scan
+from hslegend.adapters.hearthpilot.diagnostics import scan_session
 from web_runtime import wild_decks
+
+TARGETS = {
+    "暗牧", "克苏恩牧", "脏牧", "宇宙脏牧", "奥丁战", "海盗战", "百甲战", "宇宙战",
+    "恩佐斯贼", "奇迹贼", "幻术贼", "猪术", "40宇宙术", "弃牌术", "复制机械骑", "圣契骑",
+    "铺场瞎", "宇宙瞎", "奇迹德", "龙德", "40冠军德", "40宇宙德", "宇宙吼萨", "无限火球",
+}
+
+
+def acceptance_errors(data):
+    """Audit batch imports independently of any mirror or library failures."""
+    rows = data["decks"]
+    changed = rows.keys() ^ (TARGETS | {wild_scan.CONTROL})
+    if changed:
+        return [f"原始样本名单不符 {sorted(changed)}"]
+    errors = [f"{name} 未通过导入或仍有缺口" for name, row in rows.items()
+              if name in TARGETS and (not row["ok"] or row["missing"])]
+    if (data["build"], data["engine"]) != ("260747", "black-empire"):
+        errors.append("需要构建 260747 和 black-empire 环境")
+    control = rows[wild_scan.CONTROL]
+    if control["ok"]:
+        errors.append("霍格宇宙战缺少乐队经理备牌，不能放行")
+    known = {55414, 56504, 91511, 98565, 106390, 108967}
+    extra = {card["dbf_id"] for card in control["missing"]} - known
+    if extra:
+        errors.append(f"霍格宇宙战新增缺口 {sorted(extra)}")
+    return errors
 
 
 def diagnostics(row):
@@ -45,13 +72,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("names", nargs="*", help="指定必须通过的套牌，始终回归海盗战。省略时复验全部样本")
     parser.add_argument("--out", type=Path, default=wild_scan.ROOT / "hearthpilot/data/wild/report")
+    parser.add_argument("--strict", action="store_true", help="要求固定的 24 套全部通过导入且零缺口")
     args = parser.parse_args()
+    if args.strict and args.names:
+        parser.error("--strict 必须复验全部样本，不能指定套牌")
     samples = wild_scan.read_decks(wild_scan.SAMPLES)
     if len(samples) != 25 or wild_scan.CONTROL not in samples:
         parser.error("预期包含霍格宇宙战的 25 套原始样本")
     required = {"海盗战", *args.names}
     if required - samples.keys():
         parser.error(f"样本中无此套牌 {required - samples.keys()}")
+    with scan_session():
+        return verify(args, samples, required)
+
+
+def verify(args, samples, required):
     cards = wild_scan.catalog()
     pool = {i for i, card in cards.items() if wild_scan.wild(card)}
     data = wild_scan.report(args.out, cards, pool, *wild_scan.scan(pool, samples), set())
@@ -59,7 +94,10 @@ def main():
     subprocess.run([wild_collect.DOTNET, "build", wild_collect.EXP, "-c", "Release", "--nologo", "-v:q"],
                    check=True, stdout=sys.stderr)
     checks = {}
-    failed = False
+    errors = acceptance_errors(data) if args.strict else []
+    for error in errors:
+        print(error, file=sys.stderr)
+    failed = bool(errors)
     for name, row in data["decks"].items():
         if args.names and name not in required:
             continue

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts import wild_scan as ws
+from scripts import wild_scan as ws, wild_verify
 from hslegend.adapters.hearthpilot.diagnostics import diagnose
 
 
@@ -28,7 +28,7 @@ class WildScanTests(unittest.TestCase):
         data = json.loads((self.root / "diagnostics.json").read_bytes())
         samples = ws.read_decks(ws.ROOT / "docs/kykz_info.md")
         self.assertEqual(len(data["decks"]), 25)
-        self.assertTrue(data["decks"]["海盗战"]["ok"], data["decks"]["海盗战"])
+        self.assertEqual(wild_verify.acceptance_errors(data), [])
         bands = [row for row in data["decks"].values() if 90749 in row["main"]]
         self.assertEqual(len(bands), 11)
         for row in bands:
