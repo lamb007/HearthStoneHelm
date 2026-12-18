@@ -223,8 +223,12 @@ class CardCatalog:
         if not cards_path.exists():
             raise FileNotFoundError(
                 f"找不到卡牌库 {cards_path}；自动投降/查卡需要它（不会联网下载）。")
-        with cards_path.open("r", encoding="utf8") as handle:
-            data = json.load(handle)
+        source = cards_path.read_bytes()
+        if cards_path == CARDS_PATH:
+            from card_data import verify_catalog
+
+            verify_catalog(source, cards_path)
+        data = json.loads(source)
         if not isinstance(data, list):
             raise ValueError(f"{cards_path} 格式不对：期望一个卡牌数组。")
         return cls(data)

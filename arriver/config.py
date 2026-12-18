@@ -1600,17 +1600,6 @@ LOG_TAIL_WAIT_INTERVAL = float(_env("HS_LOG_TAIL_WAIT_INTERVAL", "0.05"))
 # 调小能更频繁留档，但更吃 CPU/磁盘。经 HS_SNAPSHOT_WRITE_INTERVAL 覆盖。
 SNAPSHOT_WRITE_INTERVAL = float(_env("HS_SNAPSHOT_WRITE_INTERVAL", "5.0"))
 
-# ---------------------------------------------------------------- 卡牌数据下载
-# 炉石卡牌 JSON 数据源（hearthstonejson.com，zhCN 最新版本）。
-# 用于 cards.json 缺失时联网下载、以及未知卡牌触发一次重下载补齐名称。
-# 可通过 HS_JSON_URL 指向镜像/本地文件。
-JSON_URL = _env(
-    "HS_JSON_URL", "https://api.hearthstonejson.com/v1/latest/zhCN/cards.json"
-)
-# 联网下载/重下载的超时（秒）。防止无网/慢网时主循环被 requests.get 卡死。
-# 经 HS_DOWNLOAD_TIMEOUT_SECONDS 覆盖。
-DOWNLOAD_TIMEOUT_SECONDS = int(_env("HS_DOWNLOAD_TIMEOUT_SECONDS", "30"))
-
 # ---------------------------------------------------------------- OCR 模型目录
 # PaddleOCR 模型所在目录（det/rec/cls 三个 ppocrv4 子模型）。
 # 用于：PaddleOcrAdapter.load() 加载模型；缺模型会报 OCR 不可用。

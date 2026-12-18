@@ -327,6 +327,10 @@ def _load_catalog_cached(path_key: str, rules_key: str) -> _CatalogState:
         source = path.read_bytes()
     except OSError as exc:
         raise CardCatalogError(f"cannot read card catalog: {path}") from exc
+    if path == ROOT / "cards.json":
+        from card_data import verify_catalog
+
+        verify_catalog(source, path)
     try:
         parsed = json.loads(source.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
