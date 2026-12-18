@@ -1163,6 +1163,8 @@ class HearthPilotPlanner:
             return f"打出「{src_name}」{co_text}{tgt_text}"
         if kind == "PREPARE_CARD":
             return f"预备「{src_name}」"
+        if kind == "FORGE_CARD":
+            return f"锻造「{src_name}」"
         if kind == "TRADE_CARD":
             return f"交易「{src_name}」"
         if kind == "HERO_POWER":
@@ -1890,7 +1892,7 @@ class HearthPilotPlanner:
                 semantic_confidence=1.0,
             )
 
-        if kind in ("PLAY_CARD", "TRADE_CARD", "PREPARE_CARD"):
+        if kind in ("PLAY_CARD", "TRADE_CARD", "PREPARE_CARD", "FORGE_CARD"):
             hand_idx, hand_card = self._find_hand_card(state, payload, source_eid, source_cid)
             if hand_idx is None:
                 return None
@@ -1900,8 +1902,10 @@ class HearthPilotPlanner:
             cost = int(getattr(hand_card, "current_cost", 0) or 0)
             src_ref = SlotRef("hand_slot", owner="friendly", index=hand_idx + 1)
 
-            if kind in ("TRADE_CARD", "PREPARE_CARD"):
-                verb = "预备" if kind == "PREPARE_CARD" else "交易"
+            if kind in ("TRADE_CARD", "PREPARE_CARD", "FORGE_CARD"):
+                verb = {"FORGE_CARD": "锻造", "PREPARE_CARD": "预备", "TRADE_CARD": "交易"}[kind]
+                if kind == "FORGE_CARD":
+                    cost = 2
                 return ProposedAction(
                     action_id=self._next_action_id(),
                     frame_id=frame_id,
