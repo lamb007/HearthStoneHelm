@@ -24,3 +24,19 @@ python scripts/wild_collect.py --batch docs/kykz_info.md --only 海盗战 --deck
 dotnet run --project hearthpilot/exp -c Release -- wild-selfplay decks=runs/local/train.json first=42 seeds=1 out=runs/local/games.jsonl
 python -m unittest discover -s tests -p test_wild_collect.py
 ```
+
+## 固定 24 套训练套牌（#73）
+
+用下列命令为原生自博弈与双模型评测生成同一份牌表。沿用 [#71 的复验环境](wild24/71.md)，在 HearthPilot `f417243` 应用项目补丁，使用卡牌构建 260747、`black-empire` 和狂野对局模式。
+
+```sh
+python scripts/prepare_pilot.py
+python scripts/wild_decks.py --out runs/wild24
+python -m pytest -q tests/test_wild_decks.py tests/test_wild_selfplay.py tests/test_wild_pools.py
+```
+
+将 `decks=runs/wild24/decks.json` 和 `match_mode=wild` 交给原生命令。牌表按[原始样本](kykz_info.md)的次序保存 9 个职业的 24 个不同构筑。每个名称对应一条未经改写的原码。该文件使用 UTF-8 和 LF，SHA-256 为 `ef1ec37735a12072bf1124824ff55a172a676b6e253f645f298b62d5108d044b`。种子调度依赖顺序，请勿按名称排序。
+
+`manifest.json` 记录上游提交、项目补丁与牌表的 SHA-256、构建和对局模式。每套保留套牌格式、职业、英雄外观 DBF ID、主备牌 DBF ID 与数量，备牌的 `owner` 表示所属主牌，含奇利亚斯的模块与外观。单列排除的霍格宇宙战有 6 张缺卡，三条备牌记录都属于奇利亚斯，乐队经理需要的三张备牌全部缺失。
+
+用 `--samples` 可检查原始 Markdown 的另一份副本。工具核对 25 组名称与原码及目标顺序，再用同一导入器重读生成的牌表。名单、构筑、版本或导入检查失败时，命令以状态码 2 退出，保留已有输出。请只在命令成功后使用生成的牌表。镜像对战和卡牌效果另按 [#71](wild24/71.md) 的命令复验。
