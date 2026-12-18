@@ -33,6 +33,8 @@ desktop/web-dist/
 desktop/release/
 
 # HearthPilot C# build outputs & downloaded checkpoints
+tools/WildScan/bin/
+tools/WildScan/obj/
 hearthpilot/**/bin/
 hearthpilot/**/obj/
 hearthpilot/exp/bin/

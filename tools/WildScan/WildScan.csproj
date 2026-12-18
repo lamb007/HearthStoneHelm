@@ -1,0 +1,14 @@
+<Project>
+  <!-- FasterStone exposes its internals to the Experiment assembly. Build in
+       this tool's own output directory, leaving the submodule untouched. -->
+  <PropertyGroup>
+    <AssemblyName>Experiment</AssemblyName>
+  </PropertyGroup>
+  <Import Project="../../hearthpilot/exp/Experiment.csproj" />
+  <PropertyGroup>
+    <StartupObject>WildScan</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../hearthpilot/exp/*.cs;../../hearthpilot/exp/tests/*.cs" />
+  </ItemGroup>
+</Project>
