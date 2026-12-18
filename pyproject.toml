@@ -52,4 +52,4 @@ where = ["arriver/src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["arriver", "arriver/src", "scripts"]
+pythonpath = [".", "arriver", "arriver/src", "scripts"]

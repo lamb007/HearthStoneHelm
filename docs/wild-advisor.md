@@ -42,6 +42,8 @@ python -m unittest discover -s tests -p test_wild_scan.py -v
 
 默认输出至 `hearthpilot/data/wild/report/`，每次运行更新该目录的报告。用 `--out docs/wild-scan` 更新仓库内的快照。输入文件每套牌以 `###` 和唯一名称开头，代码单独占一行。`--priority` 可重复指定。客户端与命令行默认共用 `arriver/cards.json`，正常使用无需联网。也可用 `--cards` 指定原扫描缓存 `hearthpilot/data/wild/260747/cards.json` 等同版文件。缺失时下载固定版本，损坏时停止校验。执行 `python scripts/wild_scan.py --refresh-cards` 可显式重新获取，SHA-256 匹配后才替换原文件。镜像地址可由 `HS_JSON_URL` 指定，同样需要通过校验。升级版本时在 `arriver/card_data.py` 同步更新 `BUILD`、`SHA256` 后再刷新并提交数据。
 
+套牌导入按可收藏英雄外观（`HERO_SKINS` 中的 `HERO`）的 DBF ID 识别职业。推演使用同职业基础英雄，原始代码保留外观。升级卡牌库后，在仓库根目录运行 `python -m scripts.generate_hero_skins` 重新生成 `hearthpilot/exp/DeckHeroes.cs`，将更新纳入 HearthPilot 补丁。运行 `python -m unittest discover -s tests -p test_hero_skins.py -v` 验证所有外观、弃牌术与非法构筑。
+
 `diagnostics.json` 记录当前输入的逐套结果与汇总清单。手动导入与训练筛选共用 `hslegend.adapters.hearthpilot.diagnostics.diagnose({名称: 代码})`，可一次检查多套。只接受 `decks[名称].ok` 为真的套牌。`reason` 区分代码损坏、英雄识别失败、卡牌缺口和构筑错误。`missing` 按 DBF ID 汇总，保留中文状态、效果与受影响套牌。英雄识别失败时仍保留可解码的缺口。完整卡池覆盖率见 Markdown 和 CSV。
 
 扫描按可收藏记录估算构筑覆盖率。排除英雄外观、隐藏核心和经典模式专用版本，并按 [260747 CardDefs.xml](https://api.hearthstonejson.com/v1/260747/CardDefs.xml) 中的 `BANNED_IN_WILD` 排除禁牌。升级时需同时核对版本、校验和、集合范围和禁牌标记。套牌检查独立于这个分母，包含代码中引用的模块等附加记录。导入器可能在首个错误处终止，扫描器仍逐项检查可解码的主牌与备牌。修复缺卡后还要重跑导入校验，才能确认其他构筑规则是否通过。
