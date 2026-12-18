@@ -4960,7 +4960,7 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..695ad48
+index 0000000..980cd2c
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 @@ -0,0 +1,2727 @@
@@ -7270,7 +7270,7 @@ index 0000000..695ad48
 +    </Tag>
 +    <Tag enumID="184" name="CARDTEXT" type="LocString">
 +      <enUS>[x]&lt;b&gt;Battlecry:&lt;/b&gt; Your next
-+&lt;b&gt;Deathrattle&lt;/b&gt; minion costs (1) 
++&lt;b&gt;Deathrattle&lt;/b&gt; minion costs (1)
 +_less, but immediately
 +dies when played.</enUS>
 +    </Tag>
