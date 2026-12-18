@@ -299,7 +299,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..8a122ba 100644
+index e6a49a1..bb7461a 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -319,7 +319,15 @@ index e6a49a1..8a122ba 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -50,6 +53,7 @@ internal static class Experiment
+@@ -36,6 +39,7 @@ internal static class Experiment
+             return TurnValueExperiment.RerankPlay(args[1..]);
+         if (args.FirstOrDefault() == "rerank-verify")
+             return TurnValueExperiment.RerankVerify(args[1..]);
++        if (args.FirstOrDefault() == "renathal-verify") return RenathalProof.Run(args[1], args[2]);
+         if (args.FirstOrDefault() == "search-verify")
+             return TurnValueExperiment.SearchVerify(args[1..]);
+         if (args.FirstOrDefault() == "meta-play")
+@@ -50,6 +54,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -327,7 +335,7 @@ index e6a49a1..8a122ba 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +160,7 @@ internal static class Experiment
+@@ -156,7 +161,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -336,7 +344,7 @@ index e6a49a1..8a122ba 100644
              return 2;
          }
          try
-@@ -214,7 +218,7 @@ internal static class Experiment
+@@ -214,7 +219,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -345,7 +353,7 @@ index e6a49a1..8a122ba 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +267,13 @@ internal static class Experiment
+@@ -263,9 +268,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -362,7 +370,7 @@ index e6a49a1..8a122ba 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +287,7 @@ internal static class Experiment
+@@ -279,7 +288,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -371,7 +379,7 @@ index e6a49a1..8a122ba 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +301,7 @@ internal static class Experiment
+@@ -293,7 +302,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -660,6 +668,40 @@ index 0000000..e0de395
 +        if (!value) throw new InvalidDataException(message);
 +    }
 +}
+diff --git a/exp/tests/RenathalProof.cs b/exp/tests/RenathalProof.cs
+new file mode 100644
+index 0000000..f64e027
+--- /dev/null
++++ b/exp/tests/RenathalProof.cs
+@@ -0,0 +1,28 @@
++using SabberStoneCore.Config;
++using SabberStoneCore.Model.Entities;
++
++internal static class RenathalProof
++{
++    public static int Run(string princeCode, string ordinaryCode)
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var prince = ImportedDeck.Parse("prince", princeCode, meta);
++        var ordinary = ImportedDeck.Parse("ordinary", ordinaryCode, meta);
++        foreach (bool first in new[] { true, false })
++        {
++            var game = ImportedDeck.CreateGame(first ? prince : ordinary, first ? ordinary : prince, 260747, meta);
++            Check(game.Player1, first ? 40 : 30);
++            Check(game.Player2, first ? 30 : 40);
++        }
++        return 0;
++    }
++
++    private static void Check(Controller player, int expected)
++    {
++        var hero = player.Hero;
++        if (player.Choice == null || player.DeckCards.Count != expected ||
++            hero.Health != expected || hero.BaseHealth != expected)
++            throw new InvalidDataException($"Expected {expected} main cards and {expected} health at mulligan, " +
++                $"got {player.DeckCards.Count} cards and {hero.Health}/{hero.BaseHealth} health.");
++    }
++}
 diff --git a/exp/tests/WildPoolProof.cs b/exp/tests/WildPoolProof.cs
 new file mode 100644
 index 0000000..7a77b35
@@ -742,11 +784,32 @@ index db2f8d0..f5579df 100644
      <EmbeddedResource Include="..\..\facts\violet-hold-2026-09.json" LogicalName="SabberStoneCore.Resources.Facts.violet-hold-2026-09.json" />
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..0338781
+index 0000000..c8389b9
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,169 @@
 +<CardDefs build="260747">
++  <Entity CardID="REV_018" ID="79767" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Prince Renathal</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your deck size and
++starting Health are 40.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="997" name="DECK_RULE_MOD_DECK_SIZE" type="Int" value="40" />
++    <Tag enumID="2589" name="HAS_SIGNATURE_QUALITY" type="Int" value="1" />
++    <Tag enumID="2936" name="1" type="Int" value="1" />
++  </Entity>
 +  <Entity CardID="YOD_022" ID="56100" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
 +      <enUS>Risky Skipper</enUS>
@@ -2519,6 +2582,19 @@ Y&;R@X`u_m{0RR630Kjn>DJIhv06wmAWdHyG
 literal 0
 HcmV?d00001
 
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
+index bfbd2fa..ef0cb3e 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
+@@ -56,6 +56,8 @@ namespace SabberStoneCore.Actions
+         {
+             foreach (var owner in new[] { game.Player1, game.Player2 })
+             {
++                // Only submitted main cards count, before mulligan or sideboard additions.
++                if (owner.DeckCards.Any(card => card.Id == "REV_018")) owner.Hero.BaseHealth = 40;
+                 var selected = Remaining(owner, Beatrix).SingleOrDefault();
+                 if (selected == null || selected[PayloadRules.Value] != 0) continue;
+                 selected[PayloadRules.Value] = 1;
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
 index 392d913..7f4502c 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
@@ -2533,10 +2609,19 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..f78bcde 100644
+index 9f5e67a..ca4491e 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -25,6 +25,7 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,16 @@ namespace SabberStoneCore.CardSets.Client
+                 if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
+                 Modules.Add(dbfId, id);
+             }
++            Register(79767, "REV_018", card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = new Enchants.Power();
++            });
              Register(BuildABeast.DbfId, "ICC_828p", BuildABeast.Configure);
  
              ClassHeroes.Apply(Register);
@@ -2898,6 +2983,34 @@ index 0000000..0ccfd8e
 +        }
 +    }
 +}
+diff --git a/fasterstone/plugin/LocalDecks.cs b/fasterstone/plugin/LocalDecks.cs
+index 8eaea86..d6a3fb8 100644
+--- a/fasterstone/plugin/LocalDecks.cs
++++ b/fasterstone/plugin/LocalDecks.cs
+@@ -71,7 +71,7 @@ public static class LocalDecks
+ 
+     // The vendor engine has no definitions for these cards; source-engine proofs check this against tag 997.
+     internal static readonly IReadOnlyDictionary<string, int> VendorDeckSizes = new Dictionary<string, int>(StringComparer.Ordinal) {
+-        ["JAIL_430"] = 20, ["TIME_005"] = 40
++        ["JAIL_430"] = 20, ["REV_018"] = 40, ["TIME_005"] = 40
+     };
+ 
+     public static int DeckSize(IEnumerable<string> ids)
+diff --git a/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs b/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs
+index 76891ba..fd51351 100644
+--- a/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs
++++ b/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs
+@@ -8,9 +8,8 @@ internal static class AzalinaDeckSizeProof
+     [GroupProof("azalina-deck-size")]
+     internal static void Run()
+     {
+-        foreach (var row in new[] { ("JAIL_430", 20), ("CS2_182", 30), ("TIME_005", 40) })
++        foreach (var row in new[] { ("JAIL_430", 20), ("CS2_182", 30), ("TIME_005", 40), ("REV_018", 40) })
+             Core2026Proof.Check(FabledRules.DeckSize(new[] { row.Item1 }) == row.Item2, "tag-driven deck size " + row.Item1);
+-        // Prince Renathal (40) is outside the engine universe; Rafaam is the in-pool 40-card rule.
+         Core2026Proof.Check(FabledRules.DeckErrors(FabledRules.ExpandForDeckbuilding(new[] { "JAIL_430", "TIME_005" }))
+             .Any(error => error.Contains("different limits")), "conflicting size rules");
+         Core2026Proof.Check(!FabledRules.DeckErrors(FabledRules.ExpandForDeckbuilding(new[] { "TIME_005" })).Any(),
 diff --git a/fasterstone/tests/engine-proof/MatchRandomPoolProof.cs b/fasterstone/tests/engine-proof/MatchRandomPoolProof.cs
 index ab721f7..1b9c2a7 100644
 --- a/fasterstone/tests/engine-proof/MatchRandomPoolProof.cs
