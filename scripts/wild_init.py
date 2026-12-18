@@ -13,10 +13,28 @@ from wild_checkpoint import digest, load_wild
 
 
 def load_initial(path):
-    data = load_wild(path, initial=True)
-    if data["wild"].get("source_sha256") != DEFAULT_CHECKPOINT_SHA256:
-        raise ValueError("Expected official r12a source SHA-256")
+    try:
+        data = load_wild(path, initial=True)
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+    meta = data["wild"]
+    if (meta.get("source_version") != DEFAULT_CHECKPOINT_FILENAME
+            or meta.get("source_sha256") != DEFAULT_CHECKPOINT_SHA256):
+        raise ValueError(f"{path}: expected official r12a source and SHA-256")
     return data
+
+
+def inspect_pair(folder):
+    initial, baseline = folder / "initial.pt", folder / "baseline.pt"
+    if initial.samefile(baseline):
+        raise ValueError("Expected an independent copy for baseline.pt")
+    model = load_initial(initial)
+    load_initial(baseline)
+    report = dict(**model["wild"], vocab_size=len(model["vocab"]),
+                  initial_sha256=sha256(initial), baseline_sha256=sha256(baseline))
+    if report["initial_sha256"] != report["baseline_sha256"]:
+        raise ValueError("Frozen baseline.pt SHA-256 mismatch")
+    return report
 
 
 def initialize(source, version, out, seed):
@@ -35,12 +53,8 @@ def initialize(source, version, out, seed):
     with TemporaryDirectory(dir=out) as folder:
         initial, baseline, manifest = (Path(folder) / name for name in names)
         auto.save_checkpoint(initial, model, vocab, wild=info)
-        load_initial(initial)
         shutil.copyfile(initial, baseline)
-        report = dict(**info, vocab_size=len(vocab), initial_sha256=sha256(initial),
-                      baseline_sha256=sha256(baseline))
-        if report["initial_sha256"] != report["baseline_sha256"]:
-            raise ValueError("Frozen baseline SHA-256 mismatch")
+        report = inspect_pair(Path(folder))
         manifest.write_text(json.dumps(report, indent=2), encoding="utf-8")
         for path in (initial, baseline, manifest):
             (out / path.name).hardlink_to(path)
@@ -49,13 +63,23 @@ def initialize(source, version, out, seed):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--init", type=Path, required=True, help="Official standard checkpoint")
-    parser.add_argument("--version", required=True)
-    parser.add_argument("--out", type=Path, required=True, help="Directory for a new model pair")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--init", type=Path, help="Official standard checkpoint")
+    action.add_argument("--verify", type=Path, help="Check an existing pair and its manifest")
+    parser.add_argument("--version")
+    parser.add_argument("--out", type=Path, help="Directory for a new model pair")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     try:
-        print(json.dumps(initialize(args.init, args.version, args.out, args.seed)))
+        if args.verify:
+            report = inspect_pair(args.verify)
+            if report != json.loads((args.verify / "manifest.json").read_bytes()):
+                raise ValueError("Model metadata or SHA-256 differs from manifest.json")
+        else:
+            if not args.version or not args.out:
+                parser.error("--init requires --version and --out")
+            report = initialize(args.init, args.version, args.out, args.seed)
+        print(json.dumps(report))
     except (ValueError, OSError, RuntimeError) as exc:
         parser.error(str(exc))
 
