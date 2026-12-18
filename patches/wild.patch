@@ -4381,10 +4381,10 @@ index 0000000..f7d4a41
 +}
 diff --git a/exp/tests/RampProof.cs b/exp/tests/RampProof.cs
 new file mode 100644
-index 0000000..673887a
+index 0000000..715a55a
 --- /dev/null
 +++ b/exp/tests/RampProof.cs
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,154 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -4486,7 +4486,8 @@ index 0000000..673887a
 +        p = Setup();
 +        p.BaseMana = 8;
 +        Cast(p, Give(p, "GIFT_10"));
-+        Check(Offers(p).Select(c => c.Card.Id).SequenceEqual(["OG_047", "CS2_013", "CS2_012"]),
++        Check(Offers(p).Select(c => c.Card.Id).SequenceEqual(["OG_047", "CS2_013", "CS2_012"]) &&
++              Offers(p).Select(c => c.Cost).SequenceEqual([3, 2, 3]),
 +              "Malfurion's Gift offers Feral Rage, Wild Growth and Swipe");
 +        clone = p.Game.CloneExact(history: true).Player1;
 +        var rage = p.Game.CloneExact(history: true).Player1;
@@ -15177,10 +15178,10 @@ index 0000000..7a0194a
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RampDruid.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RampDruid.cs
 new file mode 100644
-index 0000000..3a538bc
+index 0000000..6adb9e4
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RampDruid.cs
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,73 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -15238,7 +15239,12 @@ index 0000000..3a538bc
 +
 +            Define(103663, "GIFT_10", new Power {
 +                PowerTask = StateTaskList.Suspendable("client/GIFT_10/v1",
-+                    new DiscoverThenContinueTask("OG_047", "CS2_013", "CS2_012"),
++                    new DiscoverThenContinueTask((g, c, s, stack) => new[] {
++                        Cards.FromId("OG_047"), Cards.FromId("CS2_013"), Cards.FromId("CS2_012")
++                    }, (source, offer) => {
++                        // Build 260747 charges 2 for Wild Growth. Keep the legacy definition intact.
++                        if (offer.Card.Id == "CS2_013") offer.Cost = 2;
++                    }),
 +                    new CustomTask((g, c, s, t, stack) => {
 +                        var chosen = stack.Playables.Single();
 +                        Generic.RemoveFromZone(c, chosen);
