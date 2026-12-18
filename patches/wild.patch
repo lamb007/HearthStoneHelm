@@ -1490,7 +1490,7 @@ index 25fae14..235a393 100644
      };
  
 diff --git a/exp/AutoStoneWorker.cs b/exp/AutoStoneWorker.cs
-index 1a47f3f..08ea672 100644
+index 1a47f3f..bf91112 100644
 --- a/exp/AutoStoneWorker.cs
 +++ b/exp/AutoStoneWorker.cs
 @@ -3,6 +3,7 @@ using System.Globalization;
@@ -1627,16 +1627,27 @@ index 1a47f3f..08ea672 100644
              trace.BeforeEndTurn(live, legal, task);
              trace.BeforeTask(live, legal, task, capture);
              autopsy?.ObserveDecision(live, legal, task);
-@@ -2679,7 +2700,7 @@ internal static partial class TurnValueExperiment
+@@ -2679,7 +2700,18 @@ internal static partial class TurnValueExperiment
              if (logTurns) AutopsyCheckOutputPaths(turnLogPath, search.EvDiagLog);
              if (search.ExplainLog.Length > 0) AutopsyCheckOutputPaths(search.ExplainLog, search.EvDiagLog);
          }
 -        var run = new AutoRun(options, seeds: 50);
 +        var run = new AutoRun(options, seeds: 50, mode: ExperimentMeta.ParseMode(options.GetValueOrDefault("match_mode", "standard")));
++        if (!mineHpProbe && V7Int(options, "schedule_only", 0) == 1)
++        {
++            using var schedule = V7Output(outPath);
++            foreach (int seed in Enumerable.Range(run.First, run.Games / 2))
++            {
++                var (primary, opponent) = run.DeckPair(seed);
++                for (int seat = 1; seat <= 2; seat++)
++                    AutoWrite(schedule, new { Seed = seed, Seat = seat, Primary = primary.Label, Opponent = opponent.Label });
++            }
++            return 0;
++        }
          var v63 = AutoV63Context.Create(search, run.Brain);
          var truncOpp = AutoTruncOppContext.Create(search, options, run);
          int lethalMs = V7Int(options, "lethal_ms", 15);
-@@ -2875,7 +2896,7 @@ internal static partial class TurnValueExperiment
+@@ -2875,7 +2907,7 @@ internal static partial class TurnValueExperiment
                  if (ev.EventType == AutoPlay + 1 && (TryCard(ev.SourceCardId)?.IsSecret == true ||
                      ev.SourceCardId == "UNKNOWN_SECRET" && !string.IsNullOrEmpty(ev.TargetCardId)))
                      secretLeaks++;
@@ -1645,7 +1656,7 @@ index 1a47f3f..08ea672 100644
                      (!string.IsNullOrEmpty(ev.SourceCardId) || !string.IsNullOrEmpty(ev.TargetCardId)))
                      hiddenChooseLeaks++;
              }
-@@ -2896,7 +2917,7 @@ internal static partial class TurnValueExperiment
+@@ -2896,7 +2928,7 @@ internal static partial class TurnValueExperiment
                          a.TargetIsOwnHero, a.TargetIsEnemyHero)).Count() < step.Actions.Length)
                      duplicate++;
                  if (step.Actions.Any(a => a.SourceTokenIdx < 1 &&
