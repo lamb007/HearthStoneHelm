@@ -50,6 +50,7 @@
           "!**/__pycache__/**/*",
           "!**/*.py[cod]",
           "!ui_config.json",
+          "!wild_decks.json",
           "!ui_log_last.txt",
           "!**/.DS_Store"
         ]
