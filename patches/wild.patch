@@ -1909,10 +1909,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..0b60577
+index 0000000..4250da6
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,507 @@
+@@ -0,0 +1,508 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -2158,108 +2158,6 @@ index 0000000..0b60577
 +    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
 +    <Tag enumID="402" name="HIDE_STATS" type="Int" value="1" />
 +  </Entity>
-+  <Entity CardID="TOY_907" ID="102407" version="2">
-+    <Tag enumID="185" name="CARDNAME" type="LocString">
-+      <enUS>Safety Goggles</enUS>
-+    </Tag>
-+    <Tag enumID="184" name="CARDTEXT" type="LocString">
-+      <enUS>Gain 6 Armor.
-+Costs (0) if you don't
-+have any Armor.</enUS>
-+    </Tag>
-+    <Tag enumID="48" name="COST" type="Int" value="2" />
-+    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
-+    <Tag enumID="199" name="CLASS" type="Int" value="10" />
-+    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
-+    <Tag enumID="203" name="RARITY" type="Int" value="1" />
-+    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
-+  </Entity>
-+  <Entity CardID="AV_108" ID="67193" version="2">
-+    <Tag enumID="185" name="CARDNAME" type="LocString">
-+      <enUS>Shield Shatter</enUS>
-+    </Tag>
-+    <Tag enumID="184" name="CARDTEXT" type="LocString">
-+      <enUS>[x]Deal $5 damage to all
-+minions. Costs (1) less
-+for each Armor you have.</enUS>
-+    </Tag>
-+    <Tag enumID="48" name="COST" type="Int" value="10" />
-+    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
-+    <Tag enumID="199" name="CLASS" type="Int" value="10" />
-+    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
-+    <Tag enumID="203" name="RARITY" type="Int" value="3" />
-+    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
-+    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="3" />
-+  </Entity>
-+  <Entity CardID="TSC_940" ID="72588" version="2">
-+    <Tag enumID="185" name="CARDNAME" type="LocString">
-+      <enUS>From the Depths</enUS>
-+    </Tag>
-+    <Tag enumID="184" name="CARDTEXT" type="LocString">
-+      <enUS>[x]Reduce the Cost of the
-+bottom five cards in your
-+_deck by (3), then &lt;b&gt;Dredge&lt;/b&gt;.</enUS>
-+    </Tag>
-+    <Tag enumID="48" name="COST" type="Int" value="3" />
-+    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
-+    <Tag enumID="199" name="CLASS" type="Int" value="10" />
-+    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
-+    <Tag enumID="203" name="RARITY" type="Int" value="3" />
-+    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
-+    <ReferencedTag enumID="2332" name="DREDGE" type="Int" value="1" />
-+  </Entity>
-+  <Entity CardID="TSC_940e2" ID="74747" version="2">
-+    <Tag enumID="185" name="CARDNAME" type="LocString">
-+      <enUS>Current Events</enUS>
-+    </Tag>
-+    <Tag enumID="184" name="CARDTEXT" type="LocString">
-+      <enUS>Costs (3) less.</enUS>
-+    </Tag>
-+    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
-+    <Tag enumID="199" name="CLASS" type="Int" value="10" />
-+    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
-+    <Tag enumID="1107" name="HIDE_WATERMARK" type="Int" value="1" />
-+  </Entity>
-+  <Entity CardID="TID_714" ID="75631" version="2">
-+    <Tag enumID="185" name="CARDNAME" type="LocString">
-+      <enUS>Igneous Lavagorger</enUS>
-+    </Tag>
-+    <Tag enumID="184" name="CARDTEXT" type="LocString">
-+      <enUS>[x]&lt;b&gt;Taunt&lt;/b&gt;
-+ &lt;b&gt;Battlecry:&lt;/b&gt; &lt;b&gt;Dredge&lt;/b&gt;. Gain
-+_Armor equal to its Cost.</enUS>
-+    </Tag>
-+    <Tag enumID="45" name="HEALTH" type="Int" value="5" />
-+    <Tag enumID="47" name="ATK" type="Int" value="3" />
-+    <Tag enumID="48" name="COST" type="Int" value="4" />
-+    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
-+    <Tag enumID="190" name="TAUNT" type="Int" value="1" />
-+    <Tag enumID="199" name="CLASS" type="Int" value="10" />
-+    <Tag enumID="200" name="CARDRACE" type="Int" value="18" />
-+    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
-+    <Tag enumID="203" name="RARITY" type="Int" value="1" />
-+    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
-+    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
-+    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
-+    <Tag enumID="2332" name="DREDGE" type="Int" value="1" />
-+    <Tag enumID="2542" name="1" type="Int" value="1" />
-+  </Entity>
-+  <Entity CardID="DEEP_010" ID="102175" version="2">
-+    <Tag enumID="185" name="CARDNAME" type="LocString">
-+      <enUS>Aftershocks</enUS>
-+    </Tag>
-+    <Tag enumID="184" name="CARDTEXT" type="LocString">
-+      <enUS>Deal $1 damage to all minions, three times. Costs (2) less if you cast a spell last turn.</enUS>
-+    </Tag>
-+    <Tag enumID="48" name="COST" type="Int" value="4" />
-+    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
-+    <Tag enumID="199" name="CLASS" type="Int" value="10" />
-+    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
-+    <Tag enumID="203" name="RARITY" type="Int" value="3" />
-+    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
-+    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="640" />
-+    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
-+    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
 +  <Entity CardID="SW_075" CardTextBuilderType="7" ID="64723" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
 +      <enUS>Elwynn Boar</enUS>
@@ -2418,6 +2316,109 @@ index 0000000..0b60577
 +    <Tag enumID="199" name="CLASS" type="Int" value="9" />
 +    <Tag enumID="200" name="CARDRACE" type="Int" value="15" />
 +    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="TOY_907" ID="102407" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Safety Goggles</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Gain 6 Armor.
++Costs (0) if you don't
++have any Armor.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="AV_108" ID="67193" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Shield Shatter</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Deal $5 damage to all
++minions. Costs (1) less
++for each Armor you have.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="10" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="3" />
++  </Entity>
++  <Entity CardID="TSC_940" ID="72588" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>From the Depths</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Reduce the Cost of the
++bottom five cards in your
++_deck by (3), then &lt;b&gt;Dredge&lt;/b&gt;.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <ReferencedTag enumID="2332" name="DREDGE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TSC_940e2" ID="74747" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Current Events</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (3) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="1107" name="HIDE_WATERMARK" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TID_714" ID="75631" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Igneous Lavagorger</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Taunt&lt;/b&gt;
++ &lt;b&gt;Battlecry:&lt;/b&gt; &lt;b&gt;Dredge&lt;/b&gt;. Gain
++_Armor equal to its Cost.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="5" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
++    <Tag enumID="190" name="TAUNT" type="Int" value="1" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="18" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++    <Tag enumID="2332" name="DREDGE" type="Int" value="1" />
++    <Tag enumID="2542" name="1" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="DEEP_010" ID="102175" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Aftershocks</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Deal $1 damage to all minions, three times. Costs (2) less if you cast a spell last turn.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="640" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
 +  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
