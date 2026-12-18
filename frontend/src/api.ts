@@ -4,6 +4,7 @@ import type {
   DelaysConfig,
   EnvStatusResponse,
   HearthPilotEndpointInfo,
+  MatchMode,
   HumanLikeConfig,
   LogEntry,
   MacPermissionsState,
@@ -268,6 +269,12 @@ export const api = {
     requestJson<ApiResult>('/api/start', {
       method: 'POST',
       body: JSON.stringify({ strategy, deck_confirmed: true }),
+    }),
+
+  setMatchMode: (match_mode: MatchMode) =>
+    requestJson<ApiResult>('/api/advisor', {
+      method: 'POST',
+      body: JSON.stringify({ match_mode }),
     }),
 
   setAdvisor: (enabled: boolean, strategy: string) =>

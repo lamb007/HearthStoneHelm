@@ -55,7 +55,7 @@
 
 ## 从源码开始
 
-首次克隆请使用 `git clone --recurse-submodules <仓库地址>`。已有工作区在拉取更新后执行 `git submodule update --init --recursive`。详见[上游版本与同步流程](docs/upstreams.md)。
+首次克隆请使用 `git clone --recurse-submodules <仓库地址>`。已有工作区在拉取更新后执行 `git submodule update --init --recursive`。详见[上游版本与同步流程](docs/upstreams.md)。 编译或运行前请执行 `python scripts/prepare_pilot.py` 应用狂野引擎补丁。
 
 ## 平台兼容性与路线图
 
