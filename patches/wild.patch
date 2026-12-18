@@ -1479,7 +1479,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..1bfa017 100644
+index e6a49a1..3322992 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1529,7 +1529,7 @@ index e6a49a1..1bfa017 100644
 +        if (args.FirstOrDefault() == "wild-titan-verify") return TurnValueExperiment.VerifyTitan();
 +        if (args.FirstOrDefault() == "wild-nether-verify") return TurnValueExperiment.VerifyNether();
 +        if (args.FirstOrDefault() == "wild-ramp-verify") return RampProof.Run();
-+        if (args.FirstOrDefault() == "wild-mage-verify") return MageProof.Run();
++        if (args.FirstOrDefault() == "wild-mage-spells-verify") return MageProof.Run();
 +        if (args.FirstOrDefault() == "wild-champions-verify") return ChampionsProof.Run();
 +        if (args.FirstOrDefault() == "wild-showdown-verify") return ShowdownProof.Run();
 +        if (args.FirstOrDefault() == "wild-miracle-druid-verify") return MiracleDruidProof.Run();
@@ -5149,10 +5149,10 @@ index 0000000..d19c345
 +}
 diff --git a/exp/tests/MageProof.cs b/exp/tests/MageProof.cs
 new file mode 100644
-index 0000000..ea1d88d
+index 0000000..e41fa1b
 --- /dev/null
 +++ b/exp/tests/MageProof.cs
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,145 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -5223,6 +5223,15 @@ index 0000000..ea1d88d
 +        Check(Offers(p).Select(x => x.Card.Id).ToHashSet().SetEquals(["GAME_005", "ETC_532"]),
 +              "Duplicate casts count, earlier spells excluded");
 +        Split(p);
++
++        p = Setup();
++        var drawn = Entity.FromCard(p, Cards.FromId("VAC_304"));
++        p.DeckZone.Add(drawn);
++        Play(p, "CS2_023");
++        Play(p, "GAME_005");
++        Play(p, "GAME_005");
++        Check(drawn.Zone == p.HandZone && p.Game.Process(PlayCardTask.Any(p, drawn)) && p.Choice == null,
++              "The spell that draws Pupil was cast before it entered hand");
 +
 +        p = Setup();
 +        Play(p, "GIFT_02");
@@ -22359,10 +22368,10 @@ index 0000000..6e61aa3
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageSpells.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageSpells.cs
 new file mode 100644
-index 0000000..4fd9a96
+index 0000000..9d49fc4
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageSpells.cs
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,149 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -22469,10 +22478,19 @@ index 0000000..4fd9a96
 +            }, MinionTarget);
 +        }
 +
-+        private static IEnumerable<Card> Casts(Controller c, long since = 0) => c.Game.HistoryFacts.Query.Casts()
-+            .Where(cast => cast.Sequence > since && cast.ControllerId == c.Id && cast.DefinitionKnown &&
-+                cast.CasterKind == HistoryCastKind.Player && cast.Outcome == HistoryCastOutcome.Completed)
-+            .Select(cast => cast.Definition.ReadDefinition());
++        private static IEnumerable<Card> Casts(Controller c, long since = 0)
++        {
++            // A spell that draws Pupil finishes while it is held, but began before it entered hand.
++            var started = new HashSet<long>();
++            foreach (var cast in c.Game.HistoryFacts.Query.Casts())
++            {
++                if (cast.Sequence <= since || cast.ControllerId != c.Id || !cast.DefinitionKnown ||
++                    cast.CasterKind != HistoryCastKind.Player) continue;
++                if (cast.Outcome == HistoryCastOutcome.Started) started.Add(cast.CastId);
++                else if (cast.Outcome == HistoryCastOutcome.Completed && started.Contains(cast.CastId))
++                    yield return cast.Definition.ReadDefinition();
++            }
++        }
 +
 +        private static bool Ready(IPlayable p) => Held(p).Take(3).Count() == 3;
 +
