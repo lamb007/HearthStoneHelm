@@ -10,9 +10,10 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from wild_scan import BUILD, ROOT
+from wild_scan import BUILD, ROOT, scan
 from wild_checkpoint import load_wild
 from wild_train import sha256
+from wild_init import load_initial
 from train_autostone import gpu_server
 import eval_autostone
 
@@ -24,6 +25,19 @@ SEARCH = dict(search_mode="beam_ev", lethal_ms=0, plan_reuse=1, beam_w=8, beam_b
 
 def write(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2) + "\n", encoding="utf-8")
+
+
+def valid_metrics(row):
+    counts = ("Steps", "PlanReuseHits", "PlanReuseMisses", "LethalHits", "LethalBoostHits")
+    if any(type(row.get(key, 0)) is not int or row.get(key, 0) < 0 for key in counts):
+        return False
+    if row.get("AvgDecisionMs") is not None and "Steps" not in row:
+        return False
+    for key in ("AvgDecisionMs", "MaxDecisionMs", "AvgTurnMs", "MaxTurnMs", "TimedTurns"):
+        value = row.get(key)
+        if value is not None and (type(value) not in (int, float) or not 0 <= value < math.inf):
+            return False
+    return True
 
 
 def reconcile(path, plan, *, timed_out):
@@ -50,6 +64,8 @@ def reconcile(path, plan, *, timed_out):
                 rows[key] = "wrong_decks"
             elif row.get("Error") or type(row.get("Winner")) is not int or row["Winner"] not in (0, 1, 2):
                 rows[key] = "timeout" if "timeout" in str(row.get("Error")).lower() else "error"
+            elif not valid_metrics(row):
+                rows[key] = "malformed"
             else:
                 rows[key] = row
     for key, match in plan.items():
@@ -64,7 +80,7 @@ def deck_results(rows, decks):
     def stats(group, opponent):
         # Native duel timings measure only the candidate's decisions.
         if opponent:
-            group = {(seed, 3-seat): dict(row, Seat=3-seat) for (seed, seat), row in group.items()}
+            group = {(seed, 3 - seat): dict(row, Seat=3 - seat) for (seed, seat), row in group.items()}
         summary = eval_autostone.summarize(group)
         fields = ["games", "valid", "errors", "wins", "draws", "winrate"]
         if not opponent:
@@ -77,13 +93,35 @@ def deck_results(rows, decks):
             for name, code in decks.items()}
 
 
+def models(args, report):
+    for role in ("candidate", "baseline"):
+        path = getattr(args, role)
+        try:
+            meta = load_wild(path)["wild"]
+        except ValueError as trained_error:
+            if role != "baseline":
+                raise
+            try:
+                meta = load_initial(path)["wild"]
+            except ValueError as initial_error:
+                raise ValueError(f"{trained_error}. Frozen baseline: {initial_error}") from initial_error
+        seeds = meta["training"].get("seeds") if "training" in meta else []
+        if seeds is not None:
+            if not isinstance(seeds, list) or not all(type(seed) is int for seed in seeds):
+                raise ValueError(f"Invalid {role} training.seeds")
+            for seed in seeds:
+                if args.first <= seed < args.first + args.seeds:
+                    raise ValueError(f"{role} training seed overlap at {seed}")
+        report[role] = meta["version"]
+        report[f"{role}_sha256"] = sha256(path)
+        report[f"{role}_training_seeds"] = seeds
+    report.update(device=args.device, workers=args.workers, search=SEARCH)
+
+
 def play(args, command, games, report):
-    candidate = load_wild(args.candidate)["wild"]
-    baseline = load_wild(args.baseline)["wild"]
-    report.update(candidate=candidate["version"], baseline=baseline["version"],
-                  candidate_sha256=sha256(args.candidate), baseline_sha256=sha256(args.baseline),
-                  device=args.device, workers=args.workers, search=SEARCH)
-    server = SimpleNamespace(port=0, device=args.device, bf16=False, compile=False)
+    cuda = args.device == "cuda"
+    server = SimpleNamespace(port=0, device=args.device, bf16=cuda, fast_sampling=cuda, compile=False)
+    report.update(precision="bf16" if cuda else "fp32", fast_sampling=cuda)
     with gpu_server(server, args.candidate, args.baseline) as port:
         start = time.perf_counter()
         games.touch()
@@ -96,18 +134,48 @@ def play(args, command, games, report):
         return time.perf_counter() - start
 
 
+def verified_decks(raw):
+    def unique_names(items):
+        decks = dict(items)
+        if len(decks) != len(items):
+            raise ValueError("Found duplicate deck names")
+        return decks
+
+    decks = json.loads(raw, object_pairs_hook=unique_names)
+    if not isinstance(decks, dict) or len(decks) < 2 or not all(
+            name.strip() and isinstance(code, str) and code.strip() for name, code in decks.items()):
+        raise ValueError("Expected at least two Wild deck names and codes")
+    _, rows, engine = scan([], decks)
+    seen = set()
+    for name, row in rows.items():
+        if row["Error"] or row["Code"] != decks[name]:
+            raise ValueError(f"{name}: {row['Error'] or 'expected a raw deck code'}")
+        if row["Identity"] in seen:
+            raise ValueError(f"{name}: duplicate deck")
+        seen.add(row["Identity"])
+    return decks, engine
+
+
 def evaluate(args):
-    decks = json.loads(args.decks.read_bytes())
-    report = dict(card_build=BUILD, match_mode="wild", engine="black-empire", first=args.first,
-                  seeds=args.seeds, decks_sha256=sha256(args.decks), training_ranges=args.training_range)
+    raw = args.decks.read_bytes()
+    decks, engine = verified_decks(raw)
+    revision = subprocess.check_output(["git", "-C", ROOT / "hearthpilot", "rev-parse", "HEAD"], text=True).strip()
+    report = dict(card_build=BUILD, match_mode="wild", engine=engine, first=args.first,
+                  seeds=args.seeds, training_ranges=args.training_range, hearthpilot=revision,
+                  patch_sha256=sha256(ROOT / "patches/wild.patch"))
+    if not args.analyze_only:
+        models(args, report)
     out = args.out.resolve()
     out.mkdir(parents=True)
+    deck_path = out / "decks.json"
+    deck_path.write_bytes(raw)
+    report["decks_sha256"] = sha256(deck_path)
     dotnet = os.getenv("HEARTHPILOT_DOTNET") or "dotnet"
     subprocess.run([dotnet, "build", EXP, "-c", "Release", "--nologo", "-v:q"],
                    stdout=sys.stderr, check=True)
     games, schedule = out / "games.jsonl", out / "schedule.jsonl"
     command = [dotnet, EXP / "bin/Release/net10.0/Experiment.dll", "autostone-duel",
-               "match_mode=wild", f"decks={args.decks.resolve()}", f"first={args.first}", f"seeds={args.seeds}",
+               "match_mode=wild", f"decks={deck_path}", f"first={args.first}", f"seeds={args.seeds}",
                f"workers={args.workers}", *(f"{key}={value}" for key, value in SEARCH.items())]
     subprocess.run([*command, "schedule_only=1", f"out={schedule}"], cwd=EXP, check=True)
     plan = eval_autostone.read_results(schedule)

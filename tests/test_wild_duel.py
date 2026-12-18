@@ -1,4 +1,5 @@
 """Native cross-deck evaluation via the published CLIs."""
+import base64
 import hashlib
 import os
 import sys
@@ -121,3 +122,39 @@ def test_evaluation_rejects_partial_training_range_overlap(tmp_path, decks):
                   "--training-range", "4", "30", "--training-range", "43", "2")
     assert result.returncode == 2 and "overlap" in result.stderr and "43" in result.stderr
     assert not out.exists()
+
+
+@requires_models
+def test_evaluation_excludes_known_training_seeds_from_checkpoint(tmp_path, decks):
+    import torch
+
+    data = torch.load(CANDIDATE, map_location="cpu", weights_only=True)
+    data["wild"]["training"]["seeds"] = [20, 43]
+    candidate = tmp_path / "candidate.pt"
+    torch.save(data, candidate)
+    out = tmp_path / "run"
+    result = duel(decks, out, "--candidate", candidate, "--baseline", BASELINE, "--seeds", "2", "--timeout", "0.001")
+    assert result.returncode == 2 and "overlap" in result.stderr and "43" in result.stderr
+    assert not out.exists()
+
+
+def test_rejects_mirror_disguised_as_different_deck_codes(tmp_path, decks):
+    code = json.loads(decks.read_bytes())["海盗战"]
+    alias = base64.b64encode(base64.b64decode(code) + b"\x00").decode()
+    decks.write_text(json.dumps({"海盗战": code, "alias": alias}), encoding="utf-8")
+    out = tmp_path / "run"
+    result = duel(decks, out, "--analyze-only", tmp_path / "games.jsonl", "--seeds", "1")
+    assert result.returncode == 2 and "alias" in result.stderr and "duplicate" in result.stderr
+    assert not out.exists()
+
+
+def test_malformed_native_metrics_do_not_discard_other_valid_results(tmp_path, decks):
+    source = tmp_path / "games.jsonl"
+    match = dict(Seed=42, Primary="海盗战", Opponent="暗牧", Winner=1)
+    source.write_text(json.dumps(dict(match, Seat=1, AvgDecisionMs="oops")) + "\n" +
+                      json.dumps(dict(match, Seat=2)), encoding="utf-8")
+    out = tmp_path / "run"
+    result = duel(decks, out, "--analyze-only", source, "--seeds", "1")
+    assert result.returncode == 1 and (out / "report.json").exists(), result.stderr
+    report = json.loads((out / "report.json").read_bytes())
+    assert report["native"]["valid"] == 1 and report["anomalies"][0]["kind"] == "malformed"
