@@ -1178,7 +1178,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..ff816cb 100644
+index e6a49a1..026ed0f 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1189,7 +1189,7 @@ index e6a49a1..ff816cb 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,23 @@ internal static class Experiment
+@@ -28,6 +29,24 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1202,6 +1202,7 @@ index e6a49a1..ff816cb 100644
 +        if (args.FirstOrDefault() == "wild-tourist-verify") return TouristProof.Run();
 +        if (args.FirstOrDefault() == "wild-zephrys-verify") return ZephrysProof.Run();
 +        if (args.FirstOrDefault() == "wild-counter-verify") return CounterProof.Run();
++        if (args.FirstOrDefault() == "wild-shadow-verify") return ShadowProof.Run();
 +        if (args.FirstOrDefault() == "warrior-draw-verify") return WarriorDrawProof.Run();
 +        if (args.FirstOrDefault() == "wild-hammer-verify") return HammerProof.Run();
 +        if (args.FirstOrDefault() == "warrior-odyn-verify") return TurnValueExperiment.VerifyOdyn();
@@ -1213,7 +1214,7 @@ index e6a49a1..ff816cb 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +54,7 @@ internal static class Experiment
+@@ -36,6 +55,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1221,7 +1222,7 @@ index e6a49a1..ff816cb 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +69,7 @@ internal static class Experiment
+@@ -50,6 +70,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1229,7 +1230,7 @@ index e6a49a1..ff816cb 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +176,7 @@ internal static class Experiment
+@@ -156,7 +177,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1238,7 +1239,7 @@ index e6a49a1..ff816cb 100644
              return 2;
          }
          try
-@@ -214,7 +234,7 @@ internal static class Experiment
+@@ -214,7 +235,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1247,7 +1248,7 @@ index e6a49a1..ff816cb 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +283,13 @@ internal static class Experiment
+@@ -263,9 +284,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1264,7 +1265,7 @@ index e6a49a1..ff816cb 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +303,7 @@ internal static class Experiment
+@@ -279,7 +304,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1273,7 +1274,7 @@ index e6a49a1..ff816cb 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +317,7 @@ internal static class Experiment
+@@ -293,7 +318,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -2566,6 +2567,137 @@ index 0000000..783eb62
 +        {
 +            if (!value) throw new InvalidDataException(message);
 +        }
++    }
++}
+diff --git a/exp/tests/ShadowProof.cs b/exp/tests/ShadowProof.cs
+new file mode 100644
+index 0000000..4446580
+--- /dev/null
++++ b/exp/tests/ShadowProof.cs
+@@ -0,0 +1,125 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class ShadowProof
++{
++    public static int Run()
++    {
++        const string Shadow = "AAEBAa0GAqEEu/cDDkNaswG/AdgBoQLTAr0D+wSIBaAFngnXzgOFjgYAAA==";
++        const string Mixed = "AAEBAa0GAskGu/cDDkNaswG/AdgBoQLTAr0D+wSIBaAFngnXzgOFjgYAAA==";
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var shadow = ImportedDeck.Parse("Mind Blast", Shadow, meta);
++        var mixed = ImportedDeck.Parse("Holy Nova", Mixed, meta);
++
++        Controller Setup()
++        {
++            var game = ImportedDeck.CreateGame(shadow, mixed, 42, meta);
++            var p = game.Player1;
++            var original = p.Opponent.Hero.HeroPower.Card.Id;
++            Check(Simulation.Process(game, ChooseTask.Mulligan(p.Opponent, [])) &&
++                Simulation.Process(game, ChooseTask.Mulligan(p, [])), "Complete both mulligans");
++            Check(p.Hero.HeroPower.Card.Id == "EX1_625t" && p.Opponent.Hero.HeroPower.Card.Id == original,
++                "Only Shadow spells permit Mind Spike");
++            p.BaseMana = 10;
++            foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
++            return p;
++        }
++
++        var p = Setup();
++        var powers = p.Options().OfType<HeroPowerTask>().ToArray();
++        Check(powers.Length == 2 && powers.Any(t => t.Target == p.Hero) &&
++            Simulation.Process(p.Game, powers.Single(t => t.Target == p.Opponent.Hero)) &&
++            p.Opponent.Hero.Damage == 2 && p.RemainingMana == 8, "Targeted Mind Spike costs two");
++
++        p = Setup();
++        Kill(p.Opponent, "CS2_120");
++        Generic.DiscardBlock(p, Give(p, "CS2_124"));
++        PlayRaise(p);
++        Check(p.HandZone.Count == 0 && p.Hero.Damage == 3, "Discard and enemy death do not count, self damage still applies");
++        Kill(p, "CS2_182");
++        PlayRaise(p);
++        Check(p.HandZone.Single().Card.Id == "CS2_182" && p.Hero.Damage == 6, "Only one eligible death");
++
++        p = Setup();
++        Kill(p, "CS2_182");
++        Kill(p, "CS2_182");
++        var full = p.Game.CloneExact(history: true).Player1;
++        for (int i = 0; i < 9; i++) Give(full, "CS2_231");
++        PlayRaise(full);
++        Check(full.HandZone.Count == 10 && full.HandZone.Count(c => c.Card.Id == "CS2_182") == 1,
++            "Only one hand slot after casting");
++        PlayRaise(p);
++        Check(p.HandZone.Count == 2 && p.HandZone.All(c => c.Card.Id == "CS2_182"), "Two deaths of the same minion count twice");
++        Kill(p, "CS2_120");
++        PlayRaise(p);
++        Check(p.HandZone.Count == 4 && p.HandZone.Count(c => c.Card.Id == "CS2_120") <= 1,
++            "Sample up to two deaths without replacement, retaining earlier history");
++
++        p = Setup();
++        p.Game.SyncLiveOwnDeadMinions(["CS2_120"]);
++        PlayRaise(p);
++        Check(p.HandZone.SingleOrDefault()?.Card.Id == "CS2_120", "Use live death history in advisor simulations");
++
++        p = Setup();
++        var salesman = (Minion)Give(p, "WW_331");
++        Check(Simulation.Process(p.Game, p.Options().OfType<PlayCardTask>().First(t => t.Source == salesman)) &&
++            p.HandZone.Count == 0, "No Snake Oil before death");
++        salesman.Destroy();
++        p.Game.DeathProcessingAndAuraUpdate();
++        var oil = p.HandZone.Single();
++        Check(oil.Card.Id == "WW_331t", "Salesman deathrattle");
++        var trade = p.Game.CloneExact(history: true).Player1;
++        var boosted = p.Game.CloneExact(history: true).Player1;
++        var top = trade.DeckZone.TopCard;
++        Check(Simulation.Process(trade.Game, trade.Options().OfType<TradeCardTask>().Single()) &&
++            trade.HandZone.Single() == top && trade.DeckZone.Any(c => c.Id == oil.Id) && trade.RemainingMana == 8,
++            "Trading costs one and draws a different card");
++        int deckSize = p.DeckZone.Count;
++        var casts = p.Options().OfType<PlayCardTask>().ToArray();
++        Check(casts.Length == 2 && casts.Any(t => t.ActionTarget == p.Hero) &&
++            Simulation.Process(p.Game, casts.Single(t => t.ActionTarget == p.Opponent.Hero)) &&
++            p.Opponent.Hero.Damage == 0 && p.HandZone.Count == 0 && p.RemainingMana == 9 &&
++            p.DeckZone.Count == deckSize && oil.Zone == p.GraveyardZone, "Zero-cost targeted cast does not draw");
++        var kobold = (Minion)Give(boosted, "CS2_142");
++        Check(Simulation.Process(boosted.Game, boosted.Options().OfType<PlayCardTask>().First(t => t.Source == kobold)) &&
++            Simulation.Process(boosted.Game, boosted.Options().OfType<PlayCardTask>().Single(t => t.ActionTarget == kobold)) &&
++            kobold.Damage == 1, "Snake Oil can target minions and scales with Spell Damage");
++        foreach (var id in new[] { "SW_448", "SCH_514", "WW_331" })
++            Check(!meta.IsStandard(Cards.FromId(id)), id + " outside Standard");
++
++        Console.WriteLine("PASS wild-shadow");
++        return 0;
++    }
++
++    private static IPlayable Give(Controller p, string id)
++    {
++        var card = Entity.FromCard(p, Cards.FromId(id));
++        Generic.AddHandPhase(p, card);
++        return card;
++    }
++
++    private static void Kill(Controller p, string id)
++    {
++        var minion = (Minion)Entity.FromCard(p, Cards.FromId(id));
++        Generic.SummonBlock(p.Game, minion, -1, null);
++        minion.Destroy();
++        p.Game.DeathProcessingAndAuraUpdate();
++    }
++
++    private static void PlayRaise(Controller p)
++    {
++        var spell = Give(p, "SCH_514");
++        var play = p.Options().OfType<PlayCardTask>().Single(t => t.Source == spell);
++        Check(play.ActionTarget == null && Simulation.Process(p.Game, play), "Untargeted Raise Dead");
++    }
++
++    private static void Check(bool ok, string message)
++    {
++        if (!ok) throw new InvalidDataException(message);
 +    }
 +}
 diff --git a/exp/tests/TouristProof.cs b/exp/tests/TouristProof.cs
@@ -3910,10 +4042,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..9c930de
+index 0000000..9a8e72d
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,1728 @@
+@@ -0,0 +1,1799 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -5640,6 +5772,77 @@ index 0000000..9c930de
 +    <Tag enumID="199" name="CLASS" type="Int" value="12" />
 +    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
 +    <Tag enumID="684" name="HIDE_COST" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SW_448" ID="64443" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Darkbishop Benedictus</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Start of Game:&lt;/b&gt; If the spells in your deck are all Shadow, enter Shadowform.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="6" />
++    <Tag enumID="47" name="ATK" type="Int" value="5" />
++    <Tag enumID="48" name="COST" type="Int" value="5" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="968" name="START_OF_GAME_KEYWORD" type="Int" value="1" />
++    <Tag enumID="1452" name="COLLECTION_RELATED_CARD_DATABASE_ID" type="Int" value="1622" />
++    <Tag enumID="1932" name="HAS_DIAMOND_QUALITY" type="Int" value="1" />
++    <Tag enumID="2936" name="1" type="Int" value="1" />
++    <Tag enumID="4840" name="DARKBISHOP_REQUIREMENT" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SCH_514" ID="59223" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Raise Dead</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Deal $3 damage to your hero. Return two friendly minions that died this game to your hand.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="288" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="WW_331" ID="100101" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Miracle Salesman</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Deathrattle:&lt;/b&gt; Get a &lt;b&gt;Tradeable&lt;/b&gt; Snake Oil.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="2" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="217" name="DEATHRATTLE" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1452" name="COLLECTION_RELATED_CARD_DATABASE_ID" type="Int" value="100102" />
++    <ReferencedTag enumID="1720" name="TRADEABLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="WW_331t" ID="100102" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Snake Oil</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Tradeable&lt;/b&gt;
++Deal $0 damage.
++&lt;i&gt;This seems useless...&lt;/i&gt;</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="1720" name="TRADEABLE" type="Int" value="1" />
++    <Tag enumID="1743" name="DECK_ACTION_COST" type="Int" value="1" />
 +  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
@@ -7625,10 +7828,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..7a2bd87 100644
+index 9f5e67a..10bbe41 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,30 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,31 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -7648,6 +7851,7 @@ index 9f5e67a..7a2bd87 100644
 +            Sets.WarriorDepths.Apply(Register);
 +            Sets.WildTourist.Apply(Register);
 +            Sets.WildCounters.Apply(Register);
++            Sets.WildShadow.Apply(Register);
 +            Register(53756, "ULD_003", Sets.WildZephrys.Configure);
 +            Sets.WarriorDraw.Apply(Register);
 +            Sets.BlacksmithingWarrior.Apply(Register);
@@ -8550,6 +8754,69 @@ index 0000000..84365c9
 +                    foreach (var old in bottom) Generic.AddHandPhase(c, old);
 +                }) };
 +            });
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildShadow.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildShadow.cs
+new file mode 100644
+index 0000000..6ef4c89
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildShadow.cs
+@@ -0,0 +1,57 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class WildShadow
++    {
++        // Legacy printings such as Mind Blast predate spell schools.
++        private static readonly Lazy<HashSet<int>> ShadowSpells = new Lazy<HashSet<int>>(() =>
++            WildPool.Members.Where(m => m.SpellSchool == "SHADOW").Select(m => m.DbfId).ToHashSet());
++
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++                configure?.Invoke(card);
++            });
++
++            Define(59223, "SCH_514", new Power { PowerTask = ComplexTask.Create(
++                new DamageTask(3, EntityType.HERO, true),
++                new CustomTask((g, c, s, t, stack) => {
++                    // Live snapshots record deaths without marking graveyard minions for destruction.
++                    var deaths = g.HistoryFacts.Query.Deaths().Where(d => d.ControllerId == c.Id).ToArray();
++                    int count = Math.Min(2, c.HandZone.FreeSpace);
++                    if (count == 0 || deaths.Length == 0) return;
++                    if (deaths.Length > 1) g.OnRandomHappened(true);
++                    foreach (var death in deaths.ChooseNElements(count, g.Random))
++                        new AddCardTo(death.Definition.Materialize(), EntityType.HAND).Process(g, c, s, t, stack);
++                })) }, card => card.ConsumesHistory = true);
++
++            Define(64443, "SW_448", new Power(), card => {
++                StartOfGameRules.Declare(card, s =>
++                    new ReplaceHeroPower(Cards.FromId("EX1_625t")).Process(s.Game, s.Controller, s, null),
++                    c => c.DeckCards.All(x => x.Type != CardType.SPELL || x[GameTag.SPELL_SCHOOL] == 6 ||
++                        ShadowSpells.Value.Contains(x.AssetId)));
++            });
++
++            Define(100101, "WW_331", new Power { DeathrattleTask = new AddCardTo("WW_331t", EntityType.HAND) });
++            Define(100102, "WW_331t", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                // DamageTask skips a zero base before adding spell damage.
++                int amount = SpellDamageRules.Amount((IPlayable)s, 0);
++                new DamageTask(amount, EntityType.TARGET).Process(g, c, s, t, stack);
++            }) }, card => card.SetPlayRequirements(new Dictionary<PlayReq, int> { { PlayReq.REQ_TARGET_TO_PLAY, 0 } }));
 +        }
 +    }
 +}
