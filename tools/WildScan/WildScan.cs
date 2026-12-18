@@ -22,11 +22,14 @@ internal static class WildScan
         try
         {
             // Compare playable lists, preserving multiplicity and sideboard owners
-            // while ignoring ordering, cosmetic portraits, labels and format.
+            // while ignoring ordering, cosmetic portraits, labels, format and reprints.
+            // Keep the exact printings in Contents and in the playable deck.
+            static string Canonical(Card card) => Cards.FromAssetId(card.Identity).Id;
             var imported = ImportedDeck.Parse("scan", code, meta);
             heroClass = imported.Hero.Class.ToString();
-            var main = imported.Main.Select(card => card.Id).Order(StringComparer.Ordinal);
-            var side = imported.Sideboards.SelectMany(pair => pair.Value.Select(id => $"{pair.Key}:{id}"))
+            var main = imported.Main.Select(Canonical).Order(StringComparer.Ordinal);
+            var side = imported.Sideboards.SelectMany(pair => pair.Value.Select(id =>
+                $"{Canonical(Cards.FromId(pair.Key))}:{Canonical(Cards.FromId(id))}"))
                 .Order(StringComparer.Ordinal);
             identity = $"{imported.Hero.Class}/{string.Join(",", main)}/{string.Join(",", side)}";
         }
