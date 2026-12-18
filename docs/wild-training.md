@@ -1,4 +1,4 @@
-# 狂野通用模型训练
+# 狂野通用模型与专项模型训练
 
 在仓库根目录应用 HearthPilot 补丁，按项目安装说明准备 .NET 10、Python 3.12、PyTorch、NumPy 和官方标准权重。训练读取固定版本 260747 的 `arriver/cards.json`，首次缺失时会下载并校验。离线运行前请备好该文件。
 
@@ -18,6 +18,22 @@ python scripts/wild_train.py --init hearthpilot/checkpoints/hearthpilot-r12a-eot
 脚本在 CPU 重新加载并验证权重，取验证文件首局的第一个多选动作局面推理。省略 `--probe` 时取训练文件首局。输出 JSON 中的 `probe.step` 和 `probe.choice` 是从零起算的 Steps 和 Actions 下标，`win_probability` 是当前行动方的预测胜率。两局训练仅验证流程和合法动作，无法证明模型强度。运行 `python -m pytest tests/test_wild_train.py` 可复验。标准权重位于其他目录时，设置环境变量 `HELM_STANDARD_PT` 指向该文件。
 
 输出沿用 AutoStone 的 `config`、`vocab`、`state_dict`，另有 `wild` 字段记录版本、兼容性、数据与来源文件摘要、训练牌表及参数。输出目录须支持硬链接，例如 NTFS。已有文件不会被替换。将训练结果保存在标准模型目录之外，避免标准模式自动检索到新权重。
+
+## 手动增量训练和专项训练
+
+`--resume` 指向已有狂野通用模型。每次运行继承权重与词表，重新创建优化器，只训练本次 `--games` 指定的数据。脚本检查模型结构、构建版本、词表与权重，再用 .NET 导入器复验这批对局中的套牌。请使用新的版本号和输出路径。
+
+沿用上面的 CPU 示例，用另一组种子生成新数据。两个命令分别从 cpu-v1 生成通用模型与主厨德专项模型。将 `--specialist` 后面的值替换成你在自博弈文件中使用的完整套牌代码即可指定其他套牌。
+
+```sh
+dotnet run --project hearthpilot/exp -c Release -- wild-selfplay decks=train.json first=43 seeds=1 out=runs/more.jsonl
+python scripts/wild_train.py --resume runs/cpu-v1.pt --games runs/more.jsonl --version cpu-v2 --out runs/cpu-v2.pt
+python scripts/wild_train.py --resume runs/cpu-v1.pt --games runs/more.jsonl --specialist 'AAECAZICAt3YB6f3Bw71gQfXlwfIrgeqrwfWwAep2Af92QfK5wf87geF9gfl9gep+AeggQicgggAAA==' --version druid-v1 --out runs/druid-v1.pt
+```
+
+专项训练逐局按代码精确匹配先后手，仅学习使用该套牌一方的动作、回合结束和起手局面。镜像局学习双方，跳过无关对局。找不到匹配动作时退出。默认重新加载后检查首局匹配对局中该套牌的决策，`probe.step` 对应原始对局中的下标。另传 `--probe` 时依旧检查该文件首局。
+
+新版本的 `wild.training` 包含直接来源的 `source_version` 和 `source_sha256`。本次训练的对局数、动作数和参赛套牌分别见 `games`、`steps`、`batch_decks`。评测留出套牌时应排除 `decks` 中所有套牌，其中包含上游狂野训练数据和专项训练中的对手。专项模型在 `wild.deck_code` 中单独标明适用套牌。
 
 ## NVIDIA CUDA
 
