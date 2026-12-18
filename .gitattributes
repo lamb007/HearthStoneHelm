@@ -1,2 +1,4 @@
 # Keep the pinned single-line catalog byte-identical across Windows and Unix.
 arriver/cards.json -text -diff
+# Preserve patch context and binary hunks on Windows.
+patches/*.patch -text whitespace=-blank-at-eol,-space-before-tab

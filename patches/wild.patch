@@ -83,6 +83,127 @@ index 988619f..172b98e 100644
                      var before = BuildLiveSnapshot(ctx.Before, meta, [], out _, ids);
                      int seed = unchecked(before.Turn * 9173 + before.Player1.HandZone.Count * 37);
                      int ResolveSimId(int liveId)
+diff --git a/exp/DeckHeroes.cs b/exp/DeckHeroes.cs
+new file mode 100644
+index 0000000..7f80365
+--- /dev/null
++++ b/exp/DeckHeroes.cs
+@@ -0,0 +1,115 @@
++// Generated from HearthstoneJSON 260747 by python -m scripts.generate_hero_skins.
++using SabberStoneCore.Enums;
++
++internal static class DeckHeroes
++{
++    public static CardClass ClassFor(int dbfId) => dbfId switch
++    {
++        78065 or 78066 or 93448 or 97869 or 98722 or 100115 or 101677 or 101700 => CardClass.DEATHKNIGHT,
++        103252 or 103272 or 103763 or 103788 or 103789 or 105067 or 106274 or 107725 => CardClass.DEATHKNIGHT,
++        107728 or 107739 or 108419 or 110718 or 111243 or 111247 or 112708 or 112711 => CardClass.DEATHKNIGHT,
++        112741 or 112782 or 114333 or 116070 or 116071 or 116078 or 116176 or 119017 => CardClass.DEATHKNIGHT,
++        119037 or 119053 or 119059 or 119727 or 120228 or 120469 or 121601 or 121606 => CardClass.DEATHKNIGHT,
++        121625 or 123702 or 123709 or 123764 or 127654 or 127666 or 127682 or 130386 => CardClass.DEATHKNIGHT,
++        130946 or 130959 or 131088 or 133179 or 133193 or 133232 or 133263 or 133683 => CardClass.DEATHKNIGHT,
++        133685 or 134978 => CardClass.DEATHKNIGHT,
++        56550 or 60238 or 62491 or 64697 or 71061 or 71077 or 71078 or 71079 => CardClass.DEMONHUNTER,
++        71331 or 73711 or 77246 or 78177 or 79972 or 80101 or 80185 or 83410 => CardClass.DEMONHUNTER,
++        83829 or 84097 or 84150 or 89939 or 93980 or 97872 or 98361 or 101663 => CardClass.DEMONHUNTER,
++        101679 or 101770 or 103598 or 103766 or 105070 or 106271 or 107734 or 107741 => CardClass.DEMONHUNTER,
++        107743 or 108382 or 108423 or 110719 or 112723 or 112748 or 112763 or 114192 => CardClass.DEMONHUNTER,
++        114339 or 116068 or 116098 or 116107 or 116137 or 119039 or 119040 or 119500 => CardClass.DEMONHUNTER,
++        121596 or 121618 or 121649 or 121713 or 123713 or 123714 or 123734 or 125340 => CardClass.DEMONHUNTER,
++        127681 or 127748 or 127944 or 130788 or 130933 or 130956 or 131087 or 133194 => CardClass.DEMONHUNTER,
++        133202 or 134652 => CardClass.DEMONHUNTER,
++        274 or 50484 or 56358 or 57761 or 60375 or 64698 or 69988 or 71062 => CardClass.DRUID,
++        71328 or 73709 or 73763 or 73764 or 73765 or 73766 or 77252 or 78180 => CardClass.DRUID,
++        79974 or 80095 or 80187 or 83398 or 83406 or 83831 or 84153 or 93491 => CardClass.DRUID,
++        93966 or 93979 or 97875 or 98368 or 101652 or 101669 or 101768 or 103767 => CardClass.DRUID,
++        105088 or 106276 or 107746 or 109338 or 110728 or 110729 or 110816 or 110817 => CardClass.DRUID,
++        111232 or 112712 or 112749 or 114329 or 114338 or 116079 or 116106 or 116166 => CardClass.DRUID,
++        119034 or 119049 or 119086 or 119476 or 119878 or 121600 or 121607 or 121633 => CardClass.DRUID,
++        121658 or 123707 or 123708 or 123761 or 126110 or 127669 or 127680 or 127759 => CardClass.DRUID,
++        130945 or 130949 or 131098 or 131102 or 131396 or 131947 or 133191 or 133198 => CardClass.DRUID,
++        133222 => CardClass.DRUID,
++        31 or 2826 or 57759 or 60335 or 61597 or 64699 or 71063 or 71080 => CardClass.HUNTER,
++        73710 or 73772 or 73773 or 77030 or 77247 or 77315 or 79930 or 79971 => CardClass.HUNTER,
++        80100 or 80191 or 83409 or 84155 or 89942 or 93762 or 93981 or 97862 => CardClass.HUNTER,
++        97879 or 98367 or 101676 or 103770 or 105081 or 107733 or 108384 or 108416 => CardClass.HUNTER,
++        110712 or 110726 or 110812 or 110813 or 111233 or 112517 or 112715 or 112793 => CardClass.HUNTER,
++        116061 or 116103 or 116158 or 119023 or 119029 or 119058 or 119087 or 119730 => CardClass.HUNTER,
++        121587 or 121603 or 121611 or 121621 or 121636 or 121716 or 123705 or 123733 => CardClass.HUNTER,
++        123758 or 123774 or 126208 or 127663 or 127678 or 127758 or 130591 or 130592 => CardClass.HUNTER,
++        130942 or 130947 or 131078 or 131097 or 133192 or 133229 => CardClass.HUNTER,
++        637 or 2829 or 39117 or 57765 or 60157 or 61598 or 62772 or 64844 => CardClass.MAGE,
++        64845 or 64846 or 64847 or 71064 or 71723 or 77253 or 77318 or 79949 => CardClass.MAGE,
++        79950 or 79951 or 79952 or 79963 or 80099 or 80188 or 82519 or 83403 => CardClass.MAGE,
++        83830 or 84094 or 84141 or 89931 or 93490 or 93788 or 93972 or 93976 => CardClass.MAGE,
++        97876 or 98729 or 101653 or 101678 or 101703 or 101775 or 103595 or 103768 => CardClass.MAGE,
++        103769 or 106273 or 107742 or 108389 or 108417 or 109336 or 110724 or 110808 => CardClass.MAGE,
++        110809 or 111241 or 112702 or 112722 or 112751 or 112753 or 116069 or 116080 => CardClass.MAGE,
++        116101 or 116143 or 119032 or 119038 or 119057 or 121590 or 121604 or 121610 => CardClass.MAGE,
++        121614 or 121655 or 121660 or 122001 or 122993 or 123715 or 123762 or 123771 => CardClass.MAGE,
++        123776 or 127119 or 127657 or 127684 or 127751 or 127935 or 130936 or 130955 => CardClass.MAGE,
++        131089 or 131091 or 131395 or 132624 or 133176 or 133190 or 133684 or 134392 => CardClass.MAGE,
++        135205 => CardClass.MAGE,
++        671 or 2827 or 46116 or 53187 or 57757 or 61596 or 61886 or 64732 => CardClass.PALADIN,
++        67519 or 71065 or 72682 or 72729 or 77249 or 77319 or 79953 or 79954 => CardClass.PALADIN,
++        79955 or 79956 or 79970 or 83395 or 83402 or 83826 or 84152 or 89938 => CardClass.PALADIN,
++        93971 or 93984 or 94026 or 97873 or 98725 or 101673 or 101704 or 103764 => CardClass.PALADIN,
++        103765 or 105085 or 106270 or 107723 or 107724 or 107735 or 108385 or 109337 => CardClass.PALADIN,
++        109343 or 110720 or 111242 or 112720 or 112745 or 114323 or 114332 or 116074 => CardClass.PALADIN,
++        116075 or 116108 or 119033 or 119088 or 119482 or 119488 or 121602 or 121612 => CardClass.PALADIN,
++        121630 or 121663 or 122991 or 123135 or 123699 or 123730 or 123775 or 127675 => CardClass.PALADIN,
++        127953 or 127959 or 127985 or 129950 or 130954 or 130958 or 131081 or 131099 => CardClass.PALADIN,
++        131822 or 133186 or 133206 or 134651 => CardClass.PALADIN,
++        813 or 41887 or 54816 or 57767 or 64733 or 67523 or 67710 or 71066 => CardClass.PRIEST,
++        71074 or 71075 or 71076 or 73741 or 77251 or 77320 or 79975 or 80182 => CardClass.PRIEST,
++        83408 or 84096 or 84145 or 89937 or 93789 or 93970 or 93983 or 97868 => CardClass.PRIEST,
++        97878 or 98369 or 101648 or 101671 or 101701 or 101767 or 103772 or 103777 => CardClass.PRIEST,
++        105082 or 107730 or 107740 or 108418 or 110727 or 110814 or 110815 or 111231 => CardClass.PRIEST,
++        112705 or 112785 or 114189 or 114321 or 116076 or 116077 or 116159 or 119035 => CardClass.PRIEST,
++        119036 or 119056 or 119473 or 121598 or 121622 or 121626 or 121646 or 123712 => CardClass.PRIEST,
++        123763 or 125684 or 127672 or 127683 or 127956 or 128792 or 129582 or 130951 => CardClass.PRIEST,
++        130962 or 131108 or 132172 or 133167 or 133195 or 136336 => CardClass.PRIEST,
++        930 or 40195 or 57755 or 64734 or 67522 or 67846 or 71067 or 73742 => CardClass.ROGUE,
++        73743 or 73744 or 73745 or 77316 or 78586 or 79973 or 80183 or 83401 => CardClass.ROGUE,
++        84090 or 84147 or 89941 or 93787 or 93987 or 97870 or 97880 or 98724 => CardClass.ROGUE,
++        101654 or 101680 or 101699 or 103773 or 103776 or 105069 or 107722 or 107748 => CardClass.ROGUE,
++        108383 or 109340 or 110725 or 110810 or 111240 or 112526 or 112717 or 112794 => CardClass.ROGUE,
++        113345 or 114183 or 114322 or 116067 or 116102 or 116155 or 116169 or 119030 => CardClass.ROGUE,
++        119031 or 119089 or 119479 or 121605 or 121623 or 121643 or 122992 or 123698 => CardClass.ROGUE,
++        123706 or 123768 or 127676 or 127745 or 127961 or 129318 or 130927 or 130948 => CardClass.ROGUE,
++        131084 or 131111 or 133189 or 133205 or 133332 => CardClass.ROGUE,
++        1066 or 40183 or 53237 or 55963 or 57753 or 60673 or 64736 or 64848 => CardClass.SHAMAN,
++        64849 or 64850 or 71058 or 71068 or 74586 or 77248 or 77321 or 79957 => CardClass.SHAMAN,
++        79958 or 79959 or 79960 or 79976 or 80098 or 83407 or 83411 or 83832 => CardClass.SHAMAN,
++        84151 or 89932 or 89933 or 93790 or 97874 or 98370 or 101641 or 101674 => CardClass.SHAMAN,
++        101675 or 103596 or 103762 or 105071 or 105083 or 107729 or 107738 or 107751 => CardClass.SHAMAN,
++        108420 or 110722 or 111234 or 111235 or 112713 or 112726 or 112742 or 112762 => CardClass.SHAMAN,
++        116064 or 116081 or 116149 or 116173 or 119026 or 119060 or 119080 or 119483 => CardClass.SHAMAN,
++        119489 or 121599 or 121637 or 123134 or 123695 or 123717 or 123740 or 123861 => CardClass.SHAMAN,
++        125686 or 127686 or 127938 or 127960 or 129676 or 130939 or 130953 or 131113 => CardClass.SHAMAN,
++        133170 or 133196 or 133233 or 134867 or 136337 => CardClass.SHAMAN,
++        893 or 47817 or 51834 or 57763 or 64685 or 64738 or 71069 or 71324 => CardClass.WARLOCK,
++        73768 or 73769 or 73770 or 73771 or 77254 or 77314 or 79969 or 80102 => CardClass.WARLOCK,
++        80189 or 83404 or 84095 or 84154 or 89935 or 93724 or 93969 or 93986 => CardClass.WARLOCK,
++        97865 or 97877 or 98723 or 101670 or 101766 or 103104 or 103774 or 103775 => CardClass.WARLOCK,
++        105084 or 107744 or 107745 or 107750 or 107752 or 108386 or 109339 or 110715 => CardClass.WARLOCK,
++        110723 or 110730 or 112724 or 112750 or 112795 or 114186 or 114324 or 116072 => CardClass.WARLOCK,
++        116152 or 116172 or 119020 or 119041 or 119083 or 119437 or 119733 or 121597 => CardClass.WARLOCK,
++        121608 or 121724 or 122983 or 123711 or 123737 or 123742 or 124589 or 127679 => CardClass.WARLOCK,
++        127685 or 127754 or 127950 or 129094 or 130952 or 130957 or 131094 or 131105 => CardClass.WARLOCK,
++        131844 or 133185 or 133199 or 133207 or 133226 or 134868 or 136350 => CardClass.WARLOCK,
++        7 or 2828 or 57751 or 58787 or 61595 or 61923 or 64739 or 67521 => CardClass.WARRIOR,
++        71070 or 71071 or 71072 or 71073 or 73740 or 77250 or 77317 or 78174 => CardClass.WARRIOR,
++        79966 or 80190 or 83405 or 84146 or 84156 or 89927 or 89934 or 93985 => CardClass.WARRIOR,
++        97871 or 98727 or 101655 or 101666 or 101672 or 101702 or 103597 or 103771 => CardClass.WARRIOR,
++        105068 or 106272 or 107736 or 107737 or 107747 or 107749 or 108415 or 110721 => CardClass.WARRIOR,
++        111238 or 112718 or 112719 or 112788 or 114180 or 116073 or 116082 or 116140 => CardClass.WARRIOR,
++        116146 or 116160 or 117487 or 119027 or 119028 or 119076 or 120231 or 121593 => CardClass.WARRIOR,
++        121638 or 121659 or 123710 or 123741 or 123765 or 127651 or 127677 or 127757 => CardClass.WARRIOR,
++        127941 or 129325 or 130930 or 130950 or 133173 or 133182 or 133197 or 134869 => CardClass.WARRIOR,
++        _ => CardClass.INVALID
++    };
++}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
 index e6a49a1..21481c4 100644
 --- a/exp/Experiment.cs
@@ -198,10 +319,25 @@ index 3e53f9f..5f32786 100644
  
      private static HashSet<string> Values(IEnumerable<XElement> metas, string element, string attribute) =>
 diff --git a/exp/ImportedDeck.cs b/exp/ImportedDeck.cs
-index 2360826..d5c07c6 100644
+index 2360826..0b42af5 100644
 --- a/exp/ImportedDeck.cs
 +++ b/exp/ImportedDeck.cs
-@@ -85,7 +85,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+@@ -18,12 +18,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+             || code.Sideboards.Sum(row => (long)row.qty) > 100)
+             throw new ArgumentException($"{label}: invalid number of cards in the code.");
+ 
+-        var encodedHero = Cards.FromAssetId(code.Hero);
+-        var heroClass = encodedHero?.Type == CardType.HERO ? encodedHero.Class : code.Hero switch
+-        {
+-            64739 => CardClass.WARRIOR, // HERO_01f (Garrosh of Might)
+-            _ => CardClass.INVALID
+-        };
++        // Resolve the deck portrait independently of the engine's playable hero cards.
++        var heroClass = DeckHeroes.ClassFor(code.Hero);
+         var hero = LocalDecks.PlayerHeroes.Select(Cards.FromId).FirstOrDefault(card => card.Class == heroClass);
+         if (hero == null)
+             throw new ArgumentException($"{label}: unsupported hero DBF ID {code.Hero}.");
+@@ -85,7 +81,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
              Player1HeroCard = first.Hero, Player2HeroCard = second.Hero,
              Player1Deck = first.Main.ToList(), Player2Deck = second.Main.ToList(),
              Player1Sideboards = first.Sideboards, Player2Sideboards = second.Sideboards,
