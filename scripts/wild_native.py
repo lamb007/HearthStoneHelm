@@ -10,6 +10,11 @@ import eval_autostone
 EXP = ROOT / "hearthpilot/exp"
 
 
+def server_options(device):
+    cuda = device == "cuda"
+    return SimpleNamespace(port=0, device=device, bf16=cuda, fast_sampling=cuda, compile=False)
+
+
 def build_worker():
     dotnet = os.getenv("HEARTHPILOT_DOTNET") or "dotnet"
     subprocess.run([dotnet, "build", EXP, "-c", "Release", "--nologo", "-v:q"],

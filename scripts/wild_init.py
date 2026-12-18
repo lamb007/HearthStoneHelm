@@ -37,6 +37,13 @@ def inspect_pair(folder):
     return report
 
 
+def verify_pair(folder):
+    report = inspect_pair(folder)
+    if report != json.loads((folder / "manifest.json").read_bytes()):
+        raise ValueError("Model metadata or SHA-256 differs from manifest.json")
+    return report
+
+
 def initialize(source, version, out, seed):
     if not version.strip():
         raise ValueError("Expected a nonempty version")
@@ -72,9 +79,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.verify:
-            report = inspect_pair(args.verify)
-            if report != json.loads((args.verify / "manifest.json").read_bytes()):
-                raise ValueError("Model metadata or SHA-256 differs from manifest.json")
+            report = verify_pair(args.verify)
         else:
             if not args.version or not args.out:
                 parser.error("--init requires --version and --out")

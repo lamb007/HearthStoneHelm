@@ -9,7 +9,7 @@ import time
 
 from wild_init import load_initial
 from wild_eval import deck_map
-from wild_native import build_worker, duel_schedule
+from wild_native import build_worker, duel_schedule, server_options
 from wild_train import BUILD, auto, read_games, sha256
 
 SEARCH = dict(group_k=4, rollout_k=16, search_mode="gumbel", opp_model="self")
@@ -67,16 +67,17 @@ def collect(args):
     args.out.mkdir(parents=True)
     shard = args.out / f"rollout-{args.first}.jsonl"
     pending = shard.with_suffix(".partial")
+    server = server_options(args.device)
     planned = args.seeds * 2 * SEARCH["group_k"]
     report = dict(model_sha256=model_sha, model_version=meta["version"], vocab_sha256=meta["vocab_sha256"],
                   match_mode="wild", card_build=BUILD, engine="black-empire", decks=decks,
                   decks_sha256=sha256(args.decks), first=args.first, seeds=args.seeds, planned=planned,
-                  search=SEARCH, lethal_k=64, workers=args.workers, device=args.device, bf16=args.bf16,
-                  fast_sampling=args.fast_sampling, complete=False, games=0, errors=planned)
+                  search=SEARCH, lethal_k=64, workers=args.workers, device=args.device, bf16=server.bf16,
+                  fast_sampling=server.fast_sampling, complete=False, games=0, errors=planned)
     start = time.monotonic()
     try:
         worker = build_worker()
-        with auto.gpu_server(args, args.init) as port:
+        with auto.gpu_server(server, args.init) as port:
             command = auto.worker_command(
                 worker, "autostone-rollout", model=f"gpu:127.0.0.1:{port}/0", model_sha256=model_sha,
                 match_mode="wild", decks=args.decks.resolve(), first=args.first, seeds=args.seeds,
@@ -118,9 +119,6 @@ def main():
     args = parser.parse_args()
     if min(args.seeds, args.workers, args.timeout) < 1:
         parser.error("--seeds, --workers and --timeout must be positive")
-    args.port = 0
-    args.compile = False
-    args.bf16 = args.fast_sampling = args.device == "cuda"
     try:
         print(json.dumps(collect(args), ensure_ascii=False))
     except (ValueError, RuntimeError, subprocess.SubprocessError, OSError) as exc:

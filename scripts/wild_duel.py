@@ -7,13 +7,12 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from types import SimpleNamespace
 
 from wild_scan import BUILD, ROOT, scan
 from wild_checkpoint import load_wild
 from wild_train import sha256
 from wild_init import load_initial
-from wild_native import EXP, build_worker, duel_schedule
+from wild_native import EXP, build_worker, duel_schedule, server_options
 from train_autostone import gpu_server
 import eval_autostone
 
@@ -118,9 +117,8 @@ def models(args, report):
 
 
 def play(args, command, games, report):
-    cuda = args.device == "cuda"
-    server = SimpleNamespace(port=0, device=args.device, bf16=cuda, fast_sampling=cuda, compile=False)
-    report.update(precision="bf16" if cuda else "fp32", fast_sampling=cuda)
+    server = server_options(args.device)
+    report.update(precision="bf16" if server.bf16 else "fp32", fast_sampling=server.fast_sampling)
     with gpu_server(server, args.candidate, args.baseline) as port:
         start = time.perf_counter()
         games.touch()
