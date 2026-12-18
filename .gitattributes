@@ -20,3 +20,10 @@ docs/wild-balanced/interrupted.json text eol=lf
 docs/wild-balanced/snapshot-error.json text eol=lf
 docs/wild-balanced/sixth-error.json text eol=lf
 docs/wild-balanced/sixth-retry.json text eol=lf
+
+# Preserve the development evidence and sealed evaluation inputs.
+docs/wild-balanced/verified/*.json text eol=lf
+docs/wild-balanced/pilot/**/*.json text eol=lf
+docs/wild-balanced/pilot/**/*.jsonl text eol=lf
+docs/wild-balanced/plan.json text eol=lf
+docs/wild-exit/training.json text eol=lf

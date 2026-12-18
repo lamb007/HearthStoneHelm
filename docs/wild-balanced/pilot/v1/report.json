@@ -1,0 +1,1232 @@
+{
+  "card_build": "260747",
+  "match_mode": "wild",
+  "engine": "black-empire",
+  "first": 9100000,
+  "seeds": 72,
+  "training_ranges": [],
+  "hearthpilot": "f41724321d590a845d2ec5fd2947a273582f3d6f",
+  "patch_sha256": "fef8bf1d167ea91de0dec5417c5e176d3d3dbd102ac27b55aad0dd6968504c4b",
+  "candidate": "wild-exit-v1",
+  "candidate_sha256": "bded2451b29186f6230030ade1eb83d1d5d618b26ada37a102d82f29c8a01b09",
+  "candidate_vocab_sha256": "8cb1c77b3021dafbbdc43a90022a7a9a8529e6e0a668eb0948b8fb319d97ac28",
+  "candidate_training_seeds": [
+    7900001,
+    7900002,
+    7900003,
+    7901496,
+    7901497,
+    7901498,
+    7901499,
+    7901500,
+    7901501,
+    7901502,
+    7901503,
+    7901504,
+    7901505,
+    7901506,
+    7901507,
+    7901508,
+    7901509,
+    7901510,
+    7901511,
+    7901512,
+    7901513,
+    7901514,
+    7901515,
+    7901516,
+    7901517,
+    7901518,
+    7901519,
+    7901520,
+    7901521,
+    7901522,
+    7901523,
+    7901524,
+    7901525,
+    7901526,
+    7901527,
+    7901528,
+    7901529,
+    7901530,
+    7901531,
+    7901532,
+    7901533,
+    7901534
+  ],
+  "baseline": "wild-init-v1",
+  "baseline_sha256": "ca3829ec567d5f950278cafd29d837e7c7588f5a110d0fdf0c35044494f67ff2",
+  "baseline_vocab_sha256": "8cb1c77b3021dafbbdc43a90022a7a9a8529e6e0a668eb0948b8fb319d97ac28",
+  "baseline_training_seeds": [],
+  "device": "cuda",
+  "workers": 96,
+  "search": {
+    "search_mode": "gumbel",
+    "rollout_k": 16,
+    "gumbel_m": 8,
+    "lethal_k": 64,
+    "q_agg": "world2max",
+    "eot_eval": "delta",
+    "q_norm": "minmax",
+    "delta_v_beta": 0.0,
+    "lethal_ms": 15,
+    "plan_reuse": 1,
+    "mull_draws": 16,
+    "ev_rerank_top": 4,
+    "ev_prior_lambda": 0.002,
+    "ev_worlds": 12
+  },
+  "decks_sha256": "ef1ec37735a12072bf1124824ff55a172a676b6e253f645f298b62d5108d044b",
+  "profile": "advisor",
+  "baseline_search": {
+    "search_mode": "gumbel",
+    "rollout_k": 16,
+    "gumbel_m": 8,
+    "lethal_k": 64,
+    "q_agg": "world2max",
+    "eot_eval": "delta",
+    "q_norm": "minmax",
+    "delta_v_beta": 0.0,
+    "lethal_ms": 15,
+    "plan_reuse": 1,
+    "mull_draws": 16,
+    "ev_rerank_top": 4,
+    "ev_prior_lambda": 0.002,
+    "ev_worlds": 12
+  },
+  "candidate_slot": 0,
+  "baseline_slot": 1,
+  "cross": true,
+  "pairs_sha256": "7c484575e176eb96aaa4c32da2fd5c1a646f75724427864d64fe24aa06a953a5",
+  "archetypes_sha256": "4f24e37c620f7a611c0acf15a5745c4059d81f9fde5d4216640fd5346b0e16c9",
+  "schedule_sha256": "92ac1e9e9ce1b13115ffc2a8dafad4b99223c4368c591af979664e75596f6336",
+  "planned": 288,
+  "precision": "bf16",
+  "fast_sampling": true,
+  "worker_exit": 0,
+  "games_sha256": "b2362d622f947a3c6ffe9e8fa30c4c96e1e5b7902f8e413adbf752b46072be66",
+  "native": {
+    "games": 288,
+    "wins": 142,
+    "winrate": 0.4930555555555556,
+    "wilson_ci95": [
+      0.4357877404530966,
+      0.5505061877114178
+    ],
+    "valid": 288,
+    "errors": 0,
+    "draws": 0,
+    "S1": {
+      "games": 144,
+      "wins": 69,
+      "winrate": 0.4791666666666667,
+      "wilson_ci95": [
+        0.39917896166662853,
+        0.5602370232309672
+      ],
+      "draws": 0,
+      "losses": 75
+    },
+    "S2": {
+      "games": 144,
+      "wins": 73,
+      "winrate": 0.5069444444444444,
+      "wilson_ci95": [
+        0.42617436995851,
+        0.5873536350756247
+      ],
+      "draws": 0,
+      "losses": 71
+    },
+    "paired_seeds": 72,
+    "mean_seed_wr": 0.4930555555555556,
+    "seed_wr_ci95": [
+      0.4555538680516971,
+      0.530557243059414
+    ],
+    "avgDecisionMs": 1912.157916819219,
+    "avgTurnMs": 9189.293177224832,
+    "maxDecisionMs": 28132.01762,
+    "maxTurnMs": 172598.149381,
+    "avgSteps": 42.60069444444444,
+    "planReuseHits": 6561,
+    "planReuseMisses": 2880,
+    "planReuseRate": 0.6949475691134414,
+    "lethalHits": 159,
+    "lethalBoostHits": 804,
+    "seconds": 671.332561083138,
+    "games_per_seed": 4,
+    "seed_win_counts": [
+      1,
+      12,
+      48,
+      10,
+      1
+    ],
+    "opponentAvgDecisionMs": 1909.9284184644243
+  },
+  "losses": 146,
+  "error_rate": 0.0,
+  "complete": true,
+  "anomalies": [],
+  "decks": {
+    "暗牧": {
+      "code": "AAEBAa0GAtfOA7v3Aw6hBLq2A/TxA6P3A633A92kBYWOBsShBsSoBtXBBuTqBuH6B+T6B/yJCAAA",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 6,
+        "draws": 0,
+        "winrate": 0.5,
+        "avgDecisionMs": 1329.4189733782896
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 6,
+        "draws": 0,
+        "winrate": 0.5,
+        "avgDecisionMs": 1577.6857802356903
+      }
+    },
+    "克苏恩牧": {
+      "code": "AAEBAa0GCoW4ArW7Ao/OA4f3A4SjBM/GBbiHB8WUB/TgB/OJCArRwQLlzAK0zgKnywPi3gOitgSaoAbM1QayxQeZ/AcAAA==",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 2090.4811885771974
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 5,
+        "draws": 0,
+        "winrate": 0.4166666666666667,
+        "avgDecisionMs": 2330.4217103457713
+      }
+    },
+    "脏牧": {
+      "code": "AAEBAa0GCPvRA4f3A6K2BMXkBP3EBdfSBufYB/TgBwb3/ALy2wS43ATt9wXOwAadrQcAAQPvkQX9xAXp7Qb9xAXAhAf9xAUAAA==",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 5,
+        "draws": 0,
+        "winrate": 0.4166666666666667,
+        "avgDecisionMs": 1520.3689598383837
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 4,
+        "draws": 0,
+        "winrate": 0.3333333333333333,
+        "avgDecisionMs": 1418.1222433119583
+      }
+    },
+    "宇宙脏牧": {
+      "code": "AAEBAa0GFB61uwLy7ALXzgP70QO79wO+nwTlsATHsgTy2wS43ATF5AT9xAXP9gXI+AXDnAbRngavqAbCtgbn2AcAAAEDobYE/cQF8tsE/cQF6e0G/cQFAAA=",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 1464.1765901656315
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 1357.794453504931
+      }
+    },
+    "奥丁战": {
+      "code": "AAEBAQcKj84D5bAEqOAFpfYFofsFh6AGquoGw4MH/a8HstgHCvmMBIy3BO/OBI7UBIuUBp+eBpGoBo6/BuqnB/yvBwAA",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 8,
+        "draws": 0,
+        "winrate": 0.6666666666666666,
+        "avgDecisionMs": 1575.9855854265486
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 1800.4414340841247
+      }
+    },
+    "海盗战": {
+      "code": "AAEBAQcEkbwC69YHstgHq+AHDfsP6bADpLYDvuIElaoFtNEF/KgGrcUGpuAHp+AHqOAHqeAH++AHAAA=",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 11,
+        "draws": 0,
+        "winrate": 0.9166666666666666,
+        "avgDecisionMs": 1312.7702123511235
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 10,
+        "draws": 0,
+        "winrate": 0.8333333333333334,
+        "avgDecisionMs": 1386.5542207455621
+      }
+    },
+    "百甲战": {
+      "code": "AAEBAQcO2AL2zwKPzgPF9QPG9QPlsAT9xAWfngaHoAaRqAaq6gbDgwey2AeP9wcI+YwEjLcE784EjtQEi5QGjr8G6qcH/K8HAAED2AL9xAX09QL9xAW2xAX9xAUAAA==",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 5,
+        "draws": 0,
+        "winrate": 0.4166666666666667,
+        "avgDecisionMs": 1670.5657593564495
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 6,
+        "draws": 0,
+        "winrate": 0.5,
+        "avgDecisionMs": 1545.777164120066
+      }
+    },
+    "宇宙战": {
+      "code": "AAEBAQcoS8MWz+cC/KMDj84Dk9AD9tYD+YwElpUE5bAEx7IEjLYEjLcE784EuNkEuu0El+8E4qQF/cQFofsFi5QGn54G0Z4Gh6AGx6QGkagGr6gG0LAG1boGjr8GusEG+skG88oGquoGqfUGw4MH25cH6qcH/K8HlNkHAAABBu/OBP3EBfeXBv3EBdGeBv3EBfWzBsekBvezBsekBu7eBsekBgAA",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 1298.7408354859676
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 10,
+        "draws": 0,
+        "winrate": 0.8333333333333334,
+        "avgDecisionMs": 1247.8044858432836
+      }
+    },
+    "恩佐斯贼": {
+      "code": "AAEBAaIHCI/OA6H0A5GfBPTdBKGTBcj7BYjZB4XrBwv1uwL/7gPT8wP3nwS3swT13QTL7QS/9wXIlAbBlweD1QcAAA==",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 2816.3096318640223
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 4,
+        "draws": 0,
+        "winrate": 0.3333333333333333,
+        "avgDecisionMs": 2526.972284793478
+      }
+    },
+    "奇迹贼": {
+      "code": "AAEBAaIHCPoO/+4DvYAE7p4GracGkIMHpdgHiNkHC+0CgrQC9bsC590D890D958Et7MEwaEF38MFjNYGw/gHAAA=",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 1,
+        "draws": 0,
+        "winrate": 0.08333333333333333,
+        "avgDecisionMs": 2265.2895827935104
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 2031.955886358
+      }
+    },
+    "幻术贼": {
+      "code": "AAEBAaIHCN/jAvDmAo/OA/7uA+PTBNSdB4jZB8OLCAv1uwKApgPn3QO9gAT3nwT03QTJlAbungatpwbBhwek2AcAAA==",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 0,
+        "draws": 0,
+        "winrate": 0.0,
+        "avgDecisionMs": 2525.5125974701086
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 1,
+        "draws": 0,
+        "winrate": 0.08333333333333333,
+        "avgDecisionMs": 2664.5177250146626
+      }
+    },
+    "猪术": {
+      "code": "AAEBAf0GBICKA+WwBOC+B4XrBw38D43HAvjQArW5A9P5A7i4BdP6BYSeBvahBvejBoSZB9a+B9LgBwAA",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 2,
+        "draws": 0,
+        "winrate": 0.16666666666666666,
+        "avgDecisionMs": 2362.7723967766797
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 4,
+        "draws": 0,
+        "winrate": 0.3333333333333333,
+        "avgDecisionMs": 2686.9537137495963
+      }
+    },
+    "40宇宙术": {
+      "code": "AAEBAf0GKMMW58sCzukCgIoD/KMD184D7NEDzuED+OMD9+gD6+0Dj58E5bAEx7IEuNkEl+8E38IF/cQF9MYF+cYFyPgFpvsF7v0FgJ4G0Z4Gx6QGvqUGr6gGlbMGk8sGzvEGhJkH+aUH4L4H0uAH2+AHgfYHoPYH6fkH+okIAAABBqDOAv3EBfGzBsekBvezBsekBu7eBsekBqrqBv3EBZObB/3EBQAA",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 2036.3958133761469
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 6,
+        "draws": 0,
+        "winrate": 0.5,
+        "avgDecisionMs": 1675.3364455723015
+      }
+    },
+    "弃牌术": {
+      "code": "AAEBAebJBgjOB4+CA/TGBfGhBvahBpXKBqWtB8ayBwu1uQPV0QPQ4QOYkgWrkgXXlweEmQekrQfWvgfZvgfPvwcA",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 11,
+        "draws": 0,
+        "winrate": 0.9166666666666666,
+        "avgDecisionMs": 2023.591695560606
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 11,
+        "draws": 0,
+        "winrate": 0.9166666666666666,
+        "avgDecisionMs": 2078.1751234999997
+      }
+    },
+    "复制机械骑": {
+      "code": "AAEBAZ8FBLmyAvmkBMekBp3dBw2l9QLMgQOHrgOStQTUvQTa0wSEpQXZ0AW5/gXi8Qa6lgea/AfagggAAQTX/gKd3QfzswbHpAb2swbHpAbu3gbHpAYAAA==",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 10,
+        "draws": 0,
+        "winrate": 0.8333333333333334,
+        "avgDecisionMs": 986.4149005605634
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 1206.76678799729
+      }
+    },
+    "圣契骑": {
+      "code": "AAEBAZ8FBp3sAszrA7jFBdaABtGpBtK5BgzYxwLZ/gL9uAPruQPTvQTi0wSZjgb1lQbt3waS4Aac6Aaf6AYAAA==",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 8,
+        "draws": 0,
+        "winrate": 0.6666666666666666,
+        "avgDecisionMs": 1997.3937652020409
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 2123.2445010927645
+      }
+    },
+    "铺场瞎": {
+      "code": "AAEBAea5Awz8owP39gOK9wOl4gTu7QTungbEuAb8wAaq6gaKqgeSqgeTqgcJqbwD8skDztID9fYDnJoGn/EG4/EGkr8Hk+gHAAA=",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 4,
+        "draws": 0,
+        "winrate": 0.3333333333333333,
+        "avgDecisionMs": 1916.9740357286246
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 1871.125151719439
+      }
+    },
+    "宇宙瞎": {
+      "code": "AAEBAea5Ax78owPyyQP51QP36AOHiwTHsgSl4gTG4gT9xAWt6QXI+AXh+AXcggaFjgaPkAbQngbtnwa/sAb2wAbe/wa2lweKqgeSqgeTqgeD2geq+ge+gQj0gQjziQj7iQgAAAED+7AD/cQF+dUD/cQF9IEI/cQFAAA=",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 1600.773956840164
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 1756.8812148413656
+      }
+    },
+    "奇迹德": {
+      "code": "AAEBAZICAv2NBqW7Bg7TA4/2AuC+A/DUA66fBLClBK7ABNXSBIHUBKLpBYDKBpD0BpX0BoLaBwAA",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 1,
+        "draws": 0,
+        "winrate": 0.08333333333333333,
+        "avgDecisionMs": 3477.9400429545453
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 2,
+        "draws": 0,
+        "winrate": 0.16666666666666666,
+        "avgDecisionMs": 2721.0628168694266
+      }
+    },
+    "龙德": {
+      "code": "AAEBAZICKEBf5AjDFoUXjPsC9fwC/KMDjK4D6LoDpu8Dr4AEiYsE5bAEjbUErsAEuNkEwd8El+8E66MF4qQF/cQFn/MFyPgFu5UGv5UG2pwGl6AGg6EGiaEGr6gG76kGrsAG88oGqfUG25cH9KoHqq8HuLIH18AHAAABA82eBv3EBcqrB/3EBcOLCP3EBQAA",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 1308.627410786708
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 1852.6648414124456
+      }
+    },
+    "40冠军德": {
+      "code": "AAEBAZICDEDbpQPougPqugOJiwSuwASX7wSf8wWDoQaBogbzygbziQgOX+QIh84Cj/YCiuADr4AE+t0El6AGmqAGiaEG76kG1boGqq8Ht4wIAAA=",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 2463.477705599415
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 5,
+        "draws": 0,
+        "winrate": 0.4166666666666667,
+        "avgDecisionMs": 1972.9885980878732
+      }
+    },
+    "40宇宙德": {
+      "code": "AAEBAZICKF/kCIoO+g7DFoUXoM4Cj/YC9fwC/KMD6LoDr4AEiYsE5bAEx7IErsAEuNkEl+8E4qQF/cQFrekFn/MFyPgF2/oFv5UGl6AGmqAGg6EGiaEGx6QGr6gG76kGpLsGrsAG88oGr4cH25cHqq8HmbEHvrIHAAABBpegBv3EBfWzBsekBvezBsekBu7eBsekBsqrB/3EBcOLCP3EBQAA",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 2211.1045890349797
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 2256.292091700837
+      }
+    },
+    "宇宙吼萨": {
+      "code": "AAEBAaoIKPoOvBTDFva9AqvnAu/3AvyjA8O2A/bWA+PuA6bvA4b6A9OABLmRBOWwBMeyBJfvBOmjBf3EBeXkBa3pBY31Bcj4BfmMBp+eBtCeBtGeBuihBp2iBsekBqelBq+oBuupBqTABtDABtHQBq3hBsODB/SqB7f+BwAAAQagzgL9xAXAjwP9xAXpowX9xAX1swbHpAb3swbHpAbu3gbHpAYAAA==",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 10,
+        "draws": 0,
+        "winrate": 0.8333333333333334,
+        "avgDecisionMs": 1452.5776835742795
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 1676.1331193424658
+      }
+    },
+    "无限火球": {
+      "code": "AAEBAf0EKMABywTwE8MWhLsCmMQC/KMD9KsD4MwD9tYDne4D5bAEyt4EvO0El+8EkJYFqpgF4MMF/cQF7PYF0fgF2P4F8YAG1pgG054GsaAGyKAGtKcGr6gG56kGwr4Ghb8Gy9AGw4MHs4cHp5sH0aYHy7YHpNkHk9oHAAABA8KlBf3EBfibBv3EBeqsB/3EBQAA",
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 1959.7717639020866
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 2,
+        "draws": 0,
+        "winrate": 0.16666666666666666,
+        "avgDecisionMs": 2165.390567372617
+      }
+    }
+  },
+  "archetypes": {
+    "暗牧": {
+      "decks": [
+        "暗牧"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 6,
+        "draws": 0,
+        "winrate": 0.5,
+        "avgDecisionMs": 1329.4189733782896
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 6,
+        "draws": 0,
+        "winrate": 0.5,
+        "avgDecisionMs": 1577.6857802356903
+      }
+    },
+    "克苏恩牧": {
+      "decks": [
+        "克苏恩牧"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 2090.4811885771974
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 5,
+        "draws": 0,
+        "winrate": 0.4166666666666667,
+        "avgDecisionMs": 2330.4217103457713
+      }
+    },
+    "脏牧": {
+      "decks": [
+        "脏牧"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 5,
+        "draws": 0,
+        "winrate": 0.4166666666666667,
+        "avgDecisionMs": 1520.3689598383837
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 4,
+        "draws": 0,
+        "winrate": 0.3333333333333333,
+        "avgDecisionMs": 1418.1222433119583
+      }
+    },
+    "宇宙脏牧": {
+      "decks": [
+        "宇宙脏牧"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 1464.1765901656315
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 1357.794453504931
+      }
+    },
+    "奥丁战": {
+      "decks": [
+        "奥丁战"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 8,
+        "draws": 0,
+        "winrate": 0.6666666666666666,
+        "avgDecisionMs": 1575.9855854265486
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 1800.4414340841247
+      }
+    },
+    "海盗战": {
+      "decks": [
+        "海盗战"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 11,
+        "draws": 0,
+        "winrate": 0.9166666666666666,
+        "avgDecisionMs": 1312.7702123511235
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 10,
+        "draws": 0,
+        "winrate": 0.8333333333333334,
+        "avgDecisionMs": 1386.5542207455621
+      }
+    },
+    "百甲战": {
+      "decks": [
+        "百甲战"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 5,
+        "draws": 0,
+        "winrate": 0.4166666666666667,
+        "avgDecisionMs": 1670.5657593564495
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 6,
+        "draws": 0,
+        "winrate": 0.5,
+        "avgDecisionMs": 1545.777164120066
+      }
+    },
+    "宇宙战": {
+      "decks": [
+        "宇宙战"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 1298.7408354859676
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 10,
+        "draws": 0,
+        "winrate": 0.8333333333333334,
+        "avgDecisionMs": 1247.8044858432836
+      }
+    },
+    "恩佐斯贼": {
+      "decks": [
+        "恩佐斯贼"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 2816.3096318640223
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 4,
+        "draws": 0,
+        "winrate": 0.3333333333333333,
+        "avgDecisionMs": 2526.972284793478
+      }
+    },
+    "奇迹贼": {
+      "decks": [
+        "奇迹贼"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 1,
+        "draws": 0,
+        "winrate": 0.08333333333333333,
+        "avgDecisionMs": 2265.2895827935104
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 2031.955886358
+      }
+    },
+    "幻术贼": {
+      "decks": [
+        "幻术贼"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 0,
+        "draws": 0,
+        "winrate": 0.0,
+        "avgDecisionMs": 2525.5125974701086
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 1,
+        "draws": 0,
+        "winrate": 0.08333333333333333,
+        "avgDecisionMs": 2664.5177250146626
+      }
+    },
+    "猪术": {
+      "decks": [
+        "猪术"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 2,
+        "draws": 0,
+        "winrate": 0.16666666666666666,
+        "avgDecisionMs": 2362.7723967766797
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 4,
+        "draws": 0,
+        "winrate": 0.3333333333333333,
+        "avgDecisionMs": 2686.9537137495963
+      }
+    },
+    "40宇宙术": {
+      "decks": [
+        "40宇宙术"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 2036.3958133761469
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 6,
+        "draws": 0,
+        "winrate": 0.5,
+        "avgDecisionMs": 1675.3364455723015
+      }
+    },
+    "弃牌术": {
+      "decks": [
+        "弃牌术"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 11,
+        "draws": 0,
+        "winrate": 0.9166666666666666,
+        "avgDecisionMs": 2023.591695560606
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 11,
+        "draws": 0,
+        "winrate": 0.9166666666666666,
+        "avgDecisionMs": 2078.1751234999997
+      }
+    },
+    "复制机械骑": {
+      "decks": [
+        "复制机械骑"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 10,
+        "draws": 0,
+        "winrate": 0.8333333333333334,
+        "avgDecisionMs": 986.4149005605634
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 1206.76678799729
+      }
+    },
+    "圣契骑": {
+      "decks": [
+        "圣契骑"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 8,
+        "draws": 0,
+        "winrate": 0.6666666666666666,
+        "avgDecisionMs": 1997.3937652020409
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 2123.2445010927645
+      }
+    },
+    "铺场瞎": {
+      "decks": [
+        "铺场瞎"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 4,
+        "draws": 0,
+        "winrate": 0.3333333333333333,
+        "avgDecisionMs": 1916.9740357286246
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 1871.125151719439
+      }
+    },
+    "宇宙瞎": {
+      "decks": [
+        "宇宙瞎"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 1600.773956840164
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 1756.8812148413656
+      }
+    },
+    "奇迹德": {
+      "decks": [
+        "奇迹德"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 1,
+        "draws": 0,
+        "winrate": 0.08333333333333333,
+        "avgDecisionMs": 3477.9400429545453
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 2,
+        "draws": 0,
+        "winrate": 0.16666666666666666,
+        "avgDecisionMs": 2721.0628168694266
+      }
+    },
+    "龙德": {
+      "decks": [
+        "龙德"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 1308.627410786708
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 1852.6648414124456
+      }
+    },
+    "40冠军德": {
+      "decks": [
+        "40冠军德"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 2463.477705599415
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 5,
+        "draws": 0,
+        "winrate": 0.4166666666666667,
+        "avgDecisionMs": 1972.9885980878732
+      }
+    },
+    "40宇宙德": {
+      "decks": [
+        "40宇宙德"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 2211.1045890349797
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 9,
+        "draws": 0,
+        "winrate": 0.75,
+        "avgDecisionMs": 2256.292091700837
+      }
+    },
+    "宇宙吼萨": {
+      "decks": [
+        "宇宙吼萨"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 10,
+        "draws": 0,
+        "winrate": 0.8333333333333334,
+        "avgDecisionMs": 1452.5776835742795
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 7,
+        "draws": 0,
+        "winrate": 0.5833333333333334,
+        "avgDecisionMs": 1676.1331193424658
+      }
+    },
+    "无限火球": {
+      "decks": [
+        "无限火球"
+      ],
+      "candidate": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 3,
+        "draws": 0,
+        "winrate": 0.25,
+        "avgDecisionMs": 1959.7717639020866
+      },
+      "baseline": {
+        "games": 12,
+        "valid": 12,
+        "errors": 0,
+        "wins": 2,
+        "draws": 0,
+        "winrate": 0.16666666666666666,
+        "avgDecisionMs": 2165.390567372617
+      }
+    }
+  }
+}

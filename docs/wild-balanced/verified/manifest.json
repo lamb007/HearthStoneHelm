@@ -1,0 +1,5662 @@
+{
+  "card_build": "260747",
+  "engine": "black-empire",
+  "match_mode": "wild",
+  "accepted": {
+    "Renathal Deios Druid #335 Legend – Unknown (Score: 12-6)": {
+      "code": "AAEBAZICDuC7AvX8AtqdA4mLBJfvBOKkBf3EBdv6BdOeBoOhBu+pBvPKBtuXB5mxBw1f6QHkCI/2Aoz7Aui6A4rgA6+ABK7ABJqgBomhBqqvB9nEBwABA/3rAv3EBcqrB/3EBcOLCP3EBQAA",
+      "source": "https://hearthstone-decks.net/renathal-deios-druid-335-legend-unknown-score-12-6/",
+      "identity": "DRUID/AT_045,AV_205,BG31_BOB,BOT_054,BOT_054,BOT_404,BOT_404,BOT_434,BT_130,BT_130,CFM_308,CS2_013,CS2_013,DAL_752,DED_002,DED_002,DEEP_026,DEEP_026,DMF_058,DMF_058,ETC_080,EX1_161,EX1_161,EX1_164,EX1_164,GIFT_10,MEND_043,MEND_043,REV_018,RLK_222,TIME_064,TIME_701,TIME_701,TSC_654,TSC_654,TTN_930,UNG_205,VAC_949,WON_014,WON_014/ETC_080:BE_009,ETC_080:LOOT_541,ETC_080:TIME_024",
+      "archetype": "Renathal Deios Druid",
+      "hero": 274,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 15
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 15
+        }
+      ],
+      "shared_main": 23,
+      "nearest": "40冠军德"
+    },
+    "Renathal C’thun Druid #494 Legend – jazmazine (Score: 27-24)": {
+      "code": "AAEBAZICBuwV6roDiYsEl+8En/MF84kIEUBf5AiP9gLbpQOK4AOunwSuwAT63QSXoAaaoAaJoQbVugbzygaqrwfZxAe3jAgAAA==",
+      "source": "https://hearthstone-decks.net/renathal-cthun-druid-494-legend-jazmazine-score-27-24/",
+      "identity": "DRUID/AT_045,AV_205,BE_013,BE_EVENT_106,BE_EVENT_106,BOT_054,BOT_054,BT_131,CS2_012,CS2_012,CS2_013,CS2_013,DEEP_025,DEEP_025,DEEP_026,DEEP_026,DMF_058,DMF_058,EX1_164,EX1_164,EX1_169,EX1_169,MEND_043,MEND_043,REV_018,REV_311,REV_311,TIME_701,TIME_701,TSC_654,TSC_654,TTN_903,ULD_273,ULD_273,VAC_907,VAC_907,VAC_949,VAC_949,WON_014,WON_014/",
+      "archetype": "Renathal C’thun Druid",
+      "hero": 274,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 24
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 24
+        }
+      ],
+      "shared_main": 32,
+      "nearest": "40冠军德"
+    },
+    "Lynessa Libram Paladin #164 Legend – Unknown (Score: 10-4)": {
+      "code": "AAEBAZ8FBOu5A+WwBLjFBdK5Bg3YxwKd7ALZ/gL9uAPTvQSF/gXWgAaZjgbRqQbt3waS4Aac6Aaf6AYAAA==",
+      "source": "https://hearthstone-decks.net/lynessa-libram-paladin-164-legend-unknown-score-10-4/",
+      "identity": "PALADIN/BOT_909,BOT_909,BT_020,BT_020,BT_025,ETC_418,GDB_137,GDB_137,GDB_138,GDB_138,GDB_726,GDB_726,GDB_728,GDB_728,GIL_203,GIL_203,JAM_006,JAM_006,TID_098,TID_098,TOY_811,TOY_811,TSC_908,TTN_851,TTN_851,UNG_961,UNG_961,VAC_507,WW_336,WW_336/",
+      "archetype": "Lynessa Libram Paladin",
+      "hero": 671,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 19
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 19
+        }
+      ],
+      "shared_main": 24,
+      "nearest": "圣契骑"
+    },
+    "Renathal Champions Druid #58 Legend – Unknown (Score: 9-5)": {
+      "code": "AAEBAZICCOwV6roDiYsErsAEl+8En/MF6YAIw4sIEF/kCIfOAo/2Aui6A4rgA6+ABPrdBJegBpqgBomhBoGiBtW6BvPKBqqvB9nEBwAA",
+      "source": "https://hearthstone-decks.net/renathal-champions-druid-58-legend-unknown-score-9-5/",
+      "identity": "DRUID/AT_045,AV_205,BE_009,BE_801,BOT_054,BOT_054,BT_130,BT_130,BT_131,CS2_013,CS2_013,DED_002,DED_002,DEEP_025,DEEP_025,DEEP_026,DEEP_026,DMF_058,DMF_058,EX1_164,EX1_164,ICC_085,ICC_085,MEND_043,MEND_043,REV_018,REV_311,REV_311,TIME_701,TIME_701,TSC_654,TTN_903,VAC_907,VAC_907,VAC_949,VAC_949,WON_014,WON_014,WON_113,WON_113/",
+      "archetype": "Renathal Champions Druid",
+      "hero": 274,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 15
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 15
+        }
+      ],
+      "shared_main": 33,
+      "nearest": "40冠军德"
+    },
+    "Big Priest #97 Legend – Telly": {
+      "code": "AAEBAa0GCoW4ArW7AuXMAo/OA4f3A8/GBcWUB6iWB/TgB/OJCArRwQKp4gKnywPi3gOitgTL7QSaoAbM1QayxQeZ/AcAAA==",
+      "source": "https://hearthstone-decks.net/big-priest-97-legend-telly/",
+      "identity": "PRIEST/BE_013,CAP_805,CATA_308,CATA_308,CFM_603,DEEP_026,DEEP_026,DMF_187,DMF_187,ETC_335,ICC_213,KAR_114,LEG_CS3_028,LEG_CS3_028,LOOT_187,LOOT_187,REV_015,REV_015,SCH_259,SCH_302,SCH_302,SW_441,TLC_816,TLC_817,TSC_210,TSC_210,UNG_029,UNG_029,VAC_457,VAC_457/",
+      "archetype": "Big Priest",
+      "hero": 813,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 24
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 24
+        }
+      ],
+      "shared_main": 25,
+      "nearest": "克苏恩牧"
+    },
+    "Elwynn Boar Warlock #144 Legend – Unknown (Score: 15-6)": {
+      "code": "AAEBAf0GBufLAuWwBPahBsayB9LgB4XrBwz8D43HAvjQArW5A9P5A7i4BdP6BYSeBvejBpWzBoSZB9a+BwAA",
+      "source": "https://hearthstone-decks.net/elwynn-boar-warlock-144-legend-unknown-score-15-6/",
+      "identity": "WARLOCK/BE_017,BT_300,BT_300,CAP_404,CATA_490,CATA_490,CS3_002,CS3_002,END_016,GVG_076,GVG_076,ICC_041,LOOT_017,LOOT_017,MIS_027,MIS_027,SW_075,SW_075,TLC_451,TLC_451,TSC_908,TTN_463,TTN_463,UNG_830,UNG_830,WON_103,WW_092,WW_092,WW_441,WW_441/",
+      "archetype": "Elwynn Boar Warlock",
+      "hero": 893,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 17
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 17
+        }
+      ],
+      "shared_main": 26,
+      "nearest": "猪术"
+    },
+    "N’Zoth Rogue #435 Legend – ataru56789": {
+      "code": "AAEBAaIHDIgHr5EDj84D/+4DofQDvYAEkZ8EoZMFyJQGmrMHiNkHhesHCfW7AtPzA/efBLezBPXdBMvtBL/3BcGXB4PVBwAA",
+      "source": "https://hearthstone-decks.net/nzoth-rogue-435-legend-ataru56789/",
+      "identity": "ROGUE/BE_017,CFM_630,CFM_630,CORE_RLK_567,CS2_072,DAL_010,DED_004,END_000,EX1_124,EX1_145,EX1_145,JAIL_225,JAIL_225,REV_015,REV_015,REV_939,REV_939,RLK_217,SCH_259,SW_405,SW_405,SW_412,TLC_515,TLC_515,TSC_916,TSC_916,TTN_922,TTN_922,WC_017,WW_411/",
+      "archetype": "N’Zoth Rogue",
+      "hero": 930,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 17
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 17
+        }
+      ],
+      "shared_main": 26,
+      "nearest": "恩佐斯贼"
+    },
+    "Big Quest Priest #195 Legend – Unknown (Score: 30-24)": {
+      "code": "AAEBAa0GCIW4Aof3A4SjBM/GBc/2BaiWB+H6B/OJCAvRwQLlzAK0zgKnywPi3gOitgSaoAbM1QayxQf04AeZ/AcAAA==",
+      "source": "https://hearthstone-decks.net/big-quest-priest-195-legend-unknown-score-30-24/",
+      "identity": "PRIEST/AV_324,BE_013,BE_221,CAP_805,CAP_805,CATA_308,CATA_308,DEEP_026,DEEP_026,DMF_187,DMF_187,ETC_335,ICC_213,ICC_213,ICC_235,ICC_235,KAR_114,LEG_CS3_028,LEG_CS3_028,SCH_302,SCH_302,SW_441,TLC_817,TSC_210,TSC_210,TTN_429,UNG_029,UNG_029,VAC_457,VAC_457/",
+      "archetype": "Big Quest Priest",
+      "hero": 813,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 17
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 17
+        }
+      ],
+      "shared_main": 26,
+      "nearest": "克苏恩牧"
+    },
+    "Rock ‘n’ Roll Warrior #225 Legend – Unknown (Score: 13-8)": {
+      "code": "AAEBAQcIj84D5bAEtsQFi5QGh6AGquoGw4MHstgHC9gC+YwEjLcE784EjtQEn54GkagGjr8G6qcH/K8H/a8HAAA=",
+      "source": "https://hearthstone-decks.net/rock-n-roll-warrior-225-legend-unknown-score-13-8/",
+      "identity": "WARRIOR/AV_108,AV_108,CS2_103,CS2_103,DEEP_010,DEEP_010,EDR_856,ETC_417,EX1_606,EX1_606,GDB_142,JAIL_384,SCH_259,TID_714,TID_714,TIME_715,TIME_715,TIME_716,TIME_716,TIME_873,TIME_873,TOY_605,TOY_605,TOY_907,TSC_908,TSC_940,TSC_940,VAC_528,VAC_528,YOG_502/",
+      "archetype": "Rock ‘n’ Roll Warrior",
+      "hero": 7,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 13
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 13
+        }
+      ],
+      "shared_main": 26,
+      "nearest": "奥丁战"
+    },
+    "Illusionist Rogue #21 Legend – AEnima": {
+      "code": "AAEBAaIHBt/jAvDmAo/OA+PTBIjZB8OLCAz1uwKzhQOApgPn3QP+7gO9gAT3nwT03QTJlAbungbUnQek2AcAAA==",
+      "source": "https://hearthstone-decks.net/illusionist-rogue-21-legend-aenima/",
+      "identity": "ROGUE/BE_009,CFM_630,CFM_630,CORE_RLK_567,DED_004,DED_004,DEEP_014,DEEP_014,DINO_408,DINO_408,DMF_515,DMF_515,EX1_145,EX1_145,JAIL_503,JAIL_503,LOOT_214,LOOT_412,REV_938,REV_938,SCH_259,TID_078,TRL_074,TRL_074,ULD_286,ULD_286,WC_016,WC_016,WW_412,WW_412/",
+      "archetype": "Illusionist Rogue",
+      "hero": 930,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 14
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 14
+        }
+      ],
+      "shared_main": 26,
+      "nearest": "幻术贼"
+    },
+    "Igneous Odyn Warrior #122 Legend – Unknown (Score: 11-6)": {
+      "code": "AAEBAQcM9s8Cj84D9tYDxfUD5bAE/cQFpfYFh6AGkagGquoGw4MHstgHCfmMBIy3BO/OBI7UBIuUBp+eBo6/BuqnB/yvBwABA/uwA/3EBajgBf3EBentBv3EBQAA",
+      "source": "https://hearthstone-decks.net/igneous-odyn-warrior-122-legend-unknown-score-11-6/",
+      "identity": "WARRIOR/AV_108,AV_108,DED_527,DEEP_010,DEEP_010,EDR_856,ETC_080,EX1_606,EX1_606,GDB_142,ICC_281,JAIL_384,SCH_259,SCH_428,TID_714,TID_714,TIME_715,TIME_715,TIME_873,TIME_873,TOY_605,TOY_907,TSC_908,TSC_940,TSC_940,TTN_811,VAC_528,VAC_528,YOG_502,YOG_502/ETC_080:DRG_069,ETC_080:ETC_121,ETC_080:GDB_145",
+      "archetype": "Igneous Odyn Warrior",
+      "hero": 7,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 38
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 38
+        }
+      ],
+      "shared_main": 27,
+      "nearest": "百甲战"
+    },
+    "Miracle Rogue #22 Legend – jun (Score: 137-58)": {
+      "code": "AAEBAaIHBPyjA+6eBqXYB4jZBw3tAoK0AvW7AufdA/PdA72ABPefBLezBMGhBd/DBa2nBozWBsP4BwAA",
+      "source": "https://hearthstone-decks.net/miracle-rogue-22-legend-jun-score-137-58/",
+      "identity": "ROGUE/BE_721,BE_721,CFM_630,CFM_630,CORE_RLK_567,DED_004,DED_004,DEEP_014,DMF_515,DMF_515,DMF_519,DMF_519,ETC_076,ETC_076,EX1_144,EX1_144,EX1_145,EX1_145,JAIL_504,KAR_711,KAR_711,RLK_573,RLK_573,TOY_510,TOY_510,TSC_916,TSC_916,ULD_003,VAC_460,VAC_460/",
+      "archetype": "Miracle Rogue",
+      "hero": 930,
+      "mirror": [
+        {
+          "seed": 42,
+          "seat": 1,
+          "turns": 16
+        },
+        {
+          "seed": 42,
+          "seat": 2,
+          "turns": 16
+        }
+      ],
+      "shared_main": 27,
+      "nearest": "奇迹贼"
+    }
+  },
+  "excluded": [
+    {
+      "index": 368,
+      "name": "Renathal Deios Druid #335 Legend – Unknown (Score: 12-6)",
+      "reason": "duplicate",
+      "detail": "Renathal Deios Druid #335 Legend – Unknown (Score: 12-6)"
+    },
+    {
+      "index": 365,
+      "name": "Renathal C’thun Druid #494 Legend – jazmazine (Score: 27-24)",
+      "reason": "duplicate",
+      "detail": "Renathal C’thun Druid #494 Legend – jazmazine (Score: 27-24)"
+    },
+    {
+      "index": 288,
+      "name": "Big Priest #97 Legend – Telly",
+      "reason": "duplicate",
+      "detail": "Big Priest #97 Legend – Telly"
+    },
+    {
+      "index": 73,
+      "name": "N’Zoth Rogue #1 Legend – 别意 (Score: 41-13)",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 212,
+      "name": "Elwynn Boar Warlock #144 Legend – Unknown (Score: 15-6)",
+      "reason": "duplicate",
+      "detail": "Elwynn Boar Warlock #144 Legend – Unknown (Score: 15-6)"
+    },
+    {
+      "index": 286,
+      "name": "Big Quest Priest #195 Legend – Unknown (Score: 30-24)",
+      "reason": "duplicate",
+      "detail": "Big Quest Priest #195 Legend – Unknown (Score: 30-24)"
+    },
+    {
+      "index": 429,
+      "name": "N’Zoth Rogue #435 Legend – ataru56789",
+      "reason": "duplicate",
+      "detail": "N’Zoth Rogue #435 Legend – ataru56789"
+    },
+    {
+      "index": 433,
+      "name": "N’Zoth Rogue #1 Legend – 别意 (Score: 41-13)",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 447,
+      "name": "N’Zoth Rogue #254 Legend – Schmoopydady (Score: 42-24)",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 449,
+      "name": "N’Zoth Rogue #208 Legend – Unknown (Score: 10-1)",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 453,
+      "name": "N’Zoth Rogue #87 Legend – Unknown (Score: 14-6)",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 79,
+      "name": "Pirate Warrior #214 Legend – AxSxYxLxUxM",
+      "reason": "prior_evaluation",
+      "detail": "docs/wild-run/holdout.json"
+    },
+    {
+      "index": 183,
+      "name": "Pirate Warrior #214 Legend – AxSxYxLxUxM",
+      "reason": "prior_evaluation",
+      "detail": "docs/wild-run/holdout.json"
+    },
+    {
+      "index": 200,
+      "name": "Pirate Warrior #256 Legend – Unknown (Score: 11-7)",
+      "reason": "prior_evaluation",
+      "detail": "docs/wild-run/holdout.json"
+    },
+    {
+      "index": 377,
+      "name": "Renathal Champions Druid #216 Legend – Unknown (Score: 30-14)",
+      "reason": "same_archetype",
+      "detail": "Renathal Champions Druid"
+    },
+    {
+      "index": 15,
+      "name": "Miracle Druid #212 Legend – Unknown (Score: 20-6)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 26,
+      "name": "N’Zoth Rogue #150 Legend – WraxiusGaming",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 28,
+      "name": "N’Zoth Rogue #394 Legend – maulogu (Score: 27-11)",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 54,
+      "name": "N’Zoth Rogue #432 Legend – Ocean___HS",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 202,
+      "name": "Igneous Odyn Warrior #21 Legend – Unknown (Score: 6-4)",
+      "reason": "same_archetype",
+      "detail": "Igneous Odyn Warrior"
+    },
+    {
+      "index": 339,
+      "name": "Lynessa Libram Paladin #101 Legend – Unknown (Score: 8-3)",
+      "reason": "same_archetype",
+      "detail": "Lynessa Libram Paladin"
+    },
+    {
+      "index": 354,
+      "name": "Miracle Druid #212 Legend – Unknown (Score: 20-6)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 373,
+      "name": "Miracle Druid #147 Legend – Oignon",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 375,
+      "name": "Miracle Druid #141 Legend – Unknown (Score: 9-5)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 376,
+      "name": "Champions Druid #245 Legend – Unknown (Score: 11-8)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 378,
+      "name": "Miracle Druid #109 Legend – Unknown (Score: 8-6)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 426,
+      "name": "N’Zoth Rogue #150 Legend – WraxiusGaming",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 428,
+      "name": "N’Zoth Rogue #394 Legend – maulogu (Score: 27-11)",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 432,
+      "name": "N’Zoth Rogue #432 Legend – Ocean___HS",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 442,
+      "name": "N’Zoth Rogue #7 Legend – Unknown (Score: 26-17)",
+      "reason": "same_archetype",
+      "detail": "N’Zoth Rogue"
+    },
+    {
+      "index": 58,
+      "name": "Renathal Reno Exodia Mage #15 Legend – Unknown (Score: 9-5)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 393,
+      "name": "Renathal Reno Exodia Mage #15 Legend – Unknown (Score: 9-5)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 89,
+      "name": "Lynessa Libram Paladin #20 Legend – Unknown (Score: 9-2)",
+      "reason": "same_archetype",
+      "detail": "Lynessa Libram Paladin"
+    },
+    {
+      "index": 98,
+      "name": "Lynessa Libram Paladin #36 Legend – Unknown (Score: 13-7)",
+      "reason": "same_archetype",
+      "detail": "Lynessa Libram Paladin"
+    },
+    {
+      "index": 316,
+      "name": "Shadow Priest #96 Legend – LaeninaHS",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 322,
+      "name": "Lynessa Libram Paladin #20 Legend – Unknown (Score: 9-2)",
+      "reason": "same_archetype",
+      "detail": "Lynessa Libram Paladin"
+    },
+    {
+      "index": 323,
+      "name": "Lynessa Libram Paladin #36 Legend – Unknown (Score: 13-7)",
+      "reason": "same_archetype",
+      "detail": "Lynessa Libram Paladin"
+    },
+    {
+      "index": 335,
+      "name": "Lynessa Libram Paladin #38 Legend – Unknown (Score: 11-3)",
+      "reason": "same_archetype",
+      "detail": "Lynessa Libram Paladin"
+    },
+    {
+      "index": 347,
+      "name": "Lynessa Libram Paladin #318 Legend – Unknown (Score: 9-2)",
+      "reason": "same_archetype",
+      "detail": "Lynessa Libram Paladin"
+    },
+    {
+      "index": 83,
+      "name": "Renathal Reno Exodia Mage #21 Legend – Unknown (Score: 9-7)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 396,
+      "name": "Renathal Reno Exodia Mage #21 Legend – Unknown (Score: 9-7)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 400,
+      "name": "Renathal Reno Exodia Mage #18 Legend – Unknown (Score: 31-16)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 403,
+      "name": "Renathal Reno Exodia Mage #315 Legend – Unknown (Score: 8-3)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 405,
+      "name": "Renathal Reno Exodia Mage #39 Legend – Unknown (Score: 11-4)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 407,
+      "name": "Renathal Reno Exodia Mage #22 Legend – Unknown (Score: 8-2)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 409,
+      "name": "Renathal Reno Exodia Mage #300 Legend – Unknown (Score: 9-3)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 410,
+      "name": "Renathal Reno Exodia Mage #14 Legend – Unknown (Score: 12-3)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 412,
+      "name": "Renathal Reno Exodia Mage #29 Legend – Unknown (Score: 8-3)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 415,
+      "name": "Renathal Reno Exodia Mage #104 Legend – Unknown (Score: 14-8)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 417,
+      "name": "Renathal Reno Exodia Mage #162 Legend – Unknown (Score: 9-7)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 420,
+      "name": "Renathal Reno Exodia Mage #359 Legend – Unknown (Score: 18-10)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 422,
+      "name": "Renathal Reno Exodia Mage #46 Legend – Unknown (Score: 36-25)",
+      "reason": "quota",
+      "detail": 12
+    },
+    {
+      "index": 0,
+      "name": "Renathal Reno Igneous Warrior #36 Legend – Unknown (Score: 14-7)",
+      "reason": "missing_cards",
+      "detail": [
+        110440
+      ]
+    },
+    {
+      "index": 1,
+      "name": "Token Demon Hunter #32 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        106591
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Renathal Pirate Burn Warlock #111 Legend – Unknown (Score: 18-14)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        112049,
+        53885,
+        104858,
+        101272
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Renathal Yogg Druid #322 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        110440
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Reno Demon Hunter #14 Legend – Unknown (Score: 13-4)",
+      "reason": "missing_cards",
+      "detail": [
+        94820,
+        63229
+      ]
+    },
+    {
+      "index": 5,
+      "name": "Combo Priest #212 Legend – Unknown (Score: 10-5)",
+      "reason": "missing_cards",
+      "detail": [
+        84132,
+        62872,
+        113163,
+        113176,
+        71945
+      ]
+    },
+    {
+      "index": 6,
+      "name": "Nazmani Priest #74 Legend – Unknown (Score: 50-33)",
+      "reason": "missing_cards",
+      "detail": [
+        84132,
+        71945,
+        61642,
+        106640,
+        61435
+      ]
+    },
+    {
+      "index": 7,
+      "name": "Renathal Secret Mage #87 Legend – Unknown (Score: 13-6)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        78397,
+        84426,
+        106369,
+        96903,
+        103654,
+        56389,
+        84736,
+        107878
+      ]
+    },
+    {
+      "index": 8,
+      "name": "Clone Mech Paladin #98 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        110751
+      ]
+    },
+    {
+      "index": 9,
+      "name": "Discard Warlock #168 Legend – Unknown (Score: 10-8)",
+      "reason": "missing_cards",
+      "detail": [
+        70241
+      ]
+    },
+    {
+      "index": 10,
+      "name": "Hostage Mage #182 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        95336,
+        77609,
+        113178,
+        59621,
+        103354,
+        65682,
+        103350,
+        106375,
+        101874,
+        63062
+      ]
+    },
+    {
+      "index": 11,
+      "name": "Thief Priest #22 Legend – Unknown (Score: 17-13)",
+      "reason": "missing_cards",
+      "detail": [
+        105566
+      ]
+    },
+    {
+      "index": 12,
+      "name": "Sul’thraze Warrior #336 Legend – Unknown (Score: 38-30)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        103098,
+        110783,
+        67194,
+        58549
+      ]
+    },
+    {
+      "index": 13,
+      "name": "Igneous Odyn Warrior #55 Legend – Unknown (Score: 20-10)",
+      "reason": "missing_cards",
+      "detail": [
+        79779
+      ]
+    },
+    {
+      "index": 14,
+      "name": "Renathal Reno Rainbow Death Knight #99 Legend – Unknown (Score: 8-5)",
+      "reason": "missing_cards",
+      "detail": [
+        104635,
+        113199,
+        113188,
+        113576,
+        87326,
+        107926,
+        105855,
+        101375,
+        104523,
+        104633,
+        105512,
+        111682,
+        113190,
+        113196
+      ]
+    },
+    {
+      "index": 16,
+      "name": "Pirate Demon Hunter #493 Legend – Unknown (Score: 14-11)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        106584
+      ]
+    },
+    {
+      "index": 17,
+      "name": "Renathal UUB Reno Death Knight #67 Legend – Unknown (Score: 11-5)",
+      "reason": "missing_cards",
+      "detail": [
+        104635,
+        113199,
+        113188,
+        113576,
+        87326,
+        107926,
+        97683,
+        98283,
+        101012,
+        105855
+      ]
+    },
+    {
+      "index": 18,
+      "name": "Renathal Aura CtA Paladin #139 Legend – Unknown (Score: 9-6)",
+      "reason": "missing_cards",
+      "detail": [
+        61969,
+        61187,
+        62926,
+        70264,
+        100284,
+        78144,
+        84923
+      ]
+    },
+    {
+      "index": 19,
+      "name": "Barnes Druid #136 Legend – Unknown (Score: 8-4)",
+      "reason": "missing_cards",
+      "detail": [
+        56622,
+        104596,
+        104665
+      ]
+    },
+    {
+      "index": 21,
+      "name": "Renathal Reno Big Spell Mage #269 Legend – Unknown (Score: 12-6)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        95336,
+        110965,
+        103354,
+        103350,
+        105797,
+        106375,
+        110757,
+        101876,
+        61179,
+        67874,
+        101879,
+        96627,
+        53823,
+        84356,
+        67873
+      ]
+    },
+    {
+      "index": 22,
+      "name": "Renathal Reno Questline Priest #385 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        64349,
+        82310
+      ]
+    },
+    {
+      "index": 23,
+      "name": "Pirate Rogue #200 Legend – Unknown (Score: 7-3)",
+      "reason": "missing_cards",
+      "detail": [
+        107764,
+        74890,
+        86487,
+        103164,
+        107815,
+        77210,
+        107114
+      ]
+    },
+    {
+      "index": 24,
+      "name": "Pirate Warrior #39 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        103098
+      ]
+    },
+    {
+      "index": 25,
+      "name": "Quest Mage #485 Legend – Unknown (Score: 8-4)",
+      "reason": "missing_cards",
+      "detail": [
+        97360,
+        101874,
+        84426,
+        61957,
+        65140,
+        110795
+      ]
+    },
+    {
+      "index": 27,
+      "name": "Illusionist Rogue #233 Legend – kwareon (Score: 10-0)",
+      "reason": "missing_cards",
+      "detail": [
+        61154
+      ]
+    },
+    {
+      "index": 30,
+      "name": "Shadow Priest #226 Legend – senshiwuafu",
+      "reason": "missing_cards",
+      "detail": [
+        102052
+      ]
+    },
+    {
+      "index": 31,
+      "name": "Renathal Reno UUB Plague Death Knight #324 Legend – LeviHS666",
+      "reason": "missing_cards",
+      "detail": [
+        104635,
+        113199,
+        113188,
+        113576,
+        107926,
+        97683,
+        98283,
+        101012,
+        97282
+      ]
+    },
+    {
+      "index": 32,
+      "name": "Renathal Reno ‘n’ Roll Warrior #5 Legend – Branvaz (Score: 44-19)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        56504,
+        65691,
+        98565
+      ]
+    },
+    {
+      "index": 33,
+      "name": "Renathal Reno Warlock #50 Legend – Kleptomaniac (Score: 7-0)",
+      "reason": "missing_cards",
+      "detail": [
+        85810
+      ]
+    },
+    {
+      "index": 34,
+      "name": "Renathal Reno ‘n’ Roll Warrior #8 Legend – Branvaz (Score: 40-19)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        56504,
+        65691,
+        98565,
+        110896
+      ]
+    },
+    {
+      "index": 35,
+      "name": "Renathal Seed Warlock #190 Legend – Darkrai (Score: 123-81)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        54429,
+        79779,
+        64900,
+        111177,
+        97614,
+        102724,
+        105539,
+        59585,
+        102435
+      ]
+    },
+    {
+      "index": 36,
+      "name": "Champions Druid #161 Legend – Unknown (Score: 12-6)",
+      "reason": "missing_cards",
+      "detail": [
+        61503
+      ]
+    },
+    {
+      "index": 37,
+      "name": "Renathal Reno ‘n’ Roll Warrior #15 Legend – Unknown (Score: 22-11)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        56504,
+        65691,
+        98565,
+        110896
+      ]
+    },
+    {
+      "index": 38,
+      "name": "Renathal Reno Shudderwock Shaman #287 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        100019,
+        106715,
+        102172,
+        58790,
+        108964
+      ]
+    },
+    {
+      "index": 40,
+      "name": "Pirate Rogue #232 Legend – Unknown (Score: 29-22)",
+      "reason": "missing_cards",
+      "detail": [
+        107764,
+        74890,
+        86487,
+        103164,
+        107815,
+        77210,
+        107114
+      ]
+    },
+    {
+      "index": 41,
+      "name": "Renathal Reno Hunter #140 Legend – Unknown (Score: 8-6)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        106374,
+        67803,
+        102547,
+        95336,
+        95967,
+        105564,
+        86567,
+        110869
+      ]
+    },
+    {
+      "index": 42,
+      "name": "Renathal Mill Druid #12 Legend – Unknown (Score: 8-3)",
+      "reason": "missing_cards",
+      "detail": [
+        108337,
+        106369,
+        79748,
+        101566
+      ]
+    },
+    {
+      "index": 43,
+      "name": "C’Thun Warlock #9 Legend – Unknown (Score: 10-5)",
+      "reason": "missing_cards",
+      "detail": [
+        54429,
+        67825,
+        84288
+      ]
+    },
+    {
+      "index": 44,
+      "name": "Renathal Pirate Demon Hunter #428 Legend – Unknown (Score: 15-7)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        79779,
+        106584,
+        78123,
+        79549
+      ]
+    },
+    {
+      "index": 45,
+      "name": "Astral Druid #282 Legend – Unknown (Score: 9-5)",
+      "reason": "missing_cards",
+      "detail": [
+        105795,
+        56678
+      ]
+    },
+    {
+      "index": 46,
+      "name": "Renathal Aura CtA Paladin #172 Legend – Unknown (Score: 8-3)",
+      "reason": "missing_cards",
+      "detail": [
+        61969,
+        61187,
+        62926,
+        70264,
+        100284,
+        78144,
+        84923
+      ]
+    },
+    {
+      "index": 47,
+      "name": "Shadow Priest #250 Legend – egrazHS",
+      "reason": "missing_cards",
+      "detail": [
+        102052
+      ]
+    },
+    {
+      "index": 48,
+      "name": "Hand Buff Warrior #11 Legend – ko10rino082 (Score: 7-3)",
+      "reason": "missing_cards",
+      "detail": [
+        77311,
+        91888,
+        108950
+      ]
+    },
+    {
+      "index": 49,
+      "name": "Renathal Reno Warlock #169 Legend – Mastero",
+      "reason": "missing_cards",
+      "detail": [
+        61971,
+        54891
+      ]
+    },
+    {
+      "index": 50,
+      "name": "JtU Quest Rogue #380 Legend – Grim_Blazer",
+      "reason": "missing_cards",
+      "detail": [
+        86092,
+        55103,
+        58794,
+        97638
+      ]
+    },
+    {
+      "index": 51,
+      "name": "Renathal Reno UUB Plague Death Knight #145 Legend – AbadØn (Score: 46-26)",
+      "reason": "missing_cards",
+      "detail": [
+        104635,
+        113199,
+        113188,
+        113576,
+        107926,
+        97683,
+        98283,
+        101012,
+        97282
+      ]
+    },
+    {
+      "index": 53,
+      "name": "Renathal Seed Warlock #190 Legend – Darkrai (Score: 123-81)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        54429,
+        79779,
+        64900,
+        111177,
+        97614,
+        102724,
+        105539,
+        59585,
+        102435
+      ]
+    },
+    {
+      "index": 55,
+      "name": "Renathal Reno UUB Plague Death Knight #327 Legend – AbadØn (Score: 46-26)",
+      "reason": "missing_cards",
+      "detail": [
+        104635,
+        113199,
+        113188,
+        113576,
+        107926,
+        97683,
+        98283,
+        101012,
+        97282
+      ]
+    },
+    {
+      "index": 56,
+      "name": "Renathal Reno Druid #66 Legend – Unknown (Score: 21-17)",
+      "reason": "missing_cards",
+      "detail": [
+        67237,
+        91511
+      ]
+    },
+    {
+      "index": 57,
+      "name": "Token Demon Hunter #257 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239
+      ]
+    },
+    {
+      "index": 59,
+      "name": "Reno Demon Hunter #77 Legend – Unknown (Score: 18-3)",
+      "reason": "missing_cards",
+      "detail": [
+        94820,
+        63229
+      ]
+    },
+    {
+      "index": 60,
+      "name": "C’Thun Druid #246 Legend – Unknown (Score: 36-20)",
+      "reason": "missing_cards",
+      "detail": [
+        79779,
+        94205,
+        56189
+      ]
+    },
+    {
+      "index": 61,
+      "name": "Renathal Deckless Warlock #295 Legend – Unknown (Score: 13-7)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        106374,
+        108346,
+        102434,
+        111981
+      ]
+    },
+    {
+      "index": 62,
+      "name": "Clone Mech Paladin #54 Legend – Unknown (Score: 10-8)",
+      "reason": "missing_cards",
+      "detail": [
+        113855,
+        110751,
+        104524
+      ]
+    },
+    {
+      "index": 63,
+      "name": "Renathal Shadow Priest #5 Legend – Unknown (Score: 14-5)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        82310,
+        102600,
+        105815,
+        106713
+      ]
+    },
+    {
+      "index": 64,
+      "name": "Dragon Druid #201 Legend – Unknown (Score: 20-14)",
+      "reason": "missing_cards",
+      "detail": [
+        79779,
+        97629
+      ]
+    },
+    {
+      "index": 65,
+      "name": "Big Questline Priest #415 Legend – Unknown (Score: 30-18)",
+      "reason": "missing_cards",
+      "detail": [
+        64349
+      ]
+    },
+    {
+      "index": 66,
+      "name": "ETC Warrior #25 Legend – Unknown (Score: 9-6)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        98403,
+        84623,
+        106232,
+        61262
+      ]
+    },
+    {
+      "index": 67,
+      "name": "Mecha’thun Druid #469 Legend – Unknown (Score: 13-9)",
+      "reason": "missing_cards",
+      "detail": [
+        56678,
+        56677,
+        59555,
+        63332
+      ]
+    },
+    {
+      "index": 68,
+      "name": "Renathal Secret Mage #449 Legend – Unknown (Score: 9-6)",
+      "reason": "missing_cards",
+      "detail": [
+        95336,
+        78397,
+        101033,
+        53823,
+        70011,
+        79486,
+        53822,
+        56386,
+        61584,
+        61585,
+        61589,
+        63553,
+        78371,
+        84351,
+        97406
+      ]
+    },
+    {
+      "index": 69,
+      "name": "C’Thun Druid #425 Legend – Unknown (Score: 35-25)",
+      "reason": "missing_cards",
+      "detail": [
+        79779,
+        94205,
+        56189
+      ]
+    },
+    {
+      "index": 70,
+      "name": "Renathal Reno Blood Death Knight #367 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        94822,
+        104635,
+        113199,
+        102418,
+        110443,
+        113576,
+        87326,
+        78333,
+        78345,
+        81963,
+        100553,
+        112048
+      ]
+    },
+    {
+      "index": 71,
+      "name": "Clone Mech Paladin #120 Legend – Unknown (Score: 10-3)",
+      "reason": "missing_cards",
+      "detail": [
+        113855,
+        110751,
+        104524
+      ]
+    },
+    {
+      "index": 72,
+      "name": "Miracle Seed Warlock #1 Legend – saxchoiHS (Score: 17-6)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        105097,
+        64900,
+        111177,
+        63216,
+        95404
+      ]
+    },
+    {
+      "index": 74,
+      "name": "Renathal Burn Warlock #18 Legend – sinf3rn0",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        112049,
+        53885,
+        104858
+      ]
+    },
+    {
+      "index": 75,
+      "name": "Shadow Priest #195 Legend – armamenter",
+      "reason": "training",
+      "detail": "PRIEST/BE_012,BE_012,BE_221,BE_221,BE_223,BE_223,DS1_233,DS1_233,GDB_310,GDB_310,GVG_009,GVG_009,NX2_019,NX2_019,SCH_514,SW_012,SW_012,SW_444,SW_444,SW_446,SW_446,SW_448,TOY_381,TOY_381,VAC_419,VAC_419,WW_331,WW_331,YOD_032,YOD_032/"
+    },
+    {
+      "index": 76,
+      "name": "Renathal Reno Hunter #6 Legend – Bernie (Score: 105-76)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        110440,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        95336,
+        105564,
+        110869
+      ]
+    },
+    {
+      "index": 78,
+      "name": "Renathal Reno Warlock #190 Legend – NealBxforeMe",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        105097,
+        97530,
+        97397
+      ]
+    },
+    {
+      "index": 80,
+      "name": "Renathal Reno Big Spell Mage #137 Legend – revshion (Score: 14-1)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        95336,
+        110965,
+        103354,
+        103350,
+        105797,
+        106375,
+        110757,
+        101876,
+        61179,
+        67874,
+        101879,
+        96627,
+        53823,
+        84356,
+        67873
+      ]
+    },
+    {
+      "index": 81,
+      "name": "Thief Questline Priest #7 Legend – Branvaz (Score: 32-19)",
+      "reason": "missing_cards",
+      "detail": [
+        64349
+      ]
+    },
+    {
+      "index": 82,
+      "name": "Renathal Dragon Druid #120 Legend – Unknown (Score: 36-25)",
+      "reason": "missing_cards",
+      "detail": [
+        61950,
+        94205,
+        113184,
+        104583
+      ]
+    },
+    {
+      "index": 84,
+      "name": "Igneous Odyn Warrior #50 Legend – Unknown (Score: 17-13)",
+      "reason": "missing_cards",
+      "detail": [
+        84292,
+        79770
+      ]
+    },
+    {
+      "index": 85,
+      "name": "Thief Priest #87 Legend – Unknown (Score: 9-5)",
+      "reason": "missing_cards",
+      "detail": [
+        105566
+      ]
+    },
+    {
+      "index": 86,
+      "name": "Renathal Reno Demon Hunter #320 Legend – Unknown (Score: 19-12)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        60043,
+        90615,
+        61939,
+        75070,
+        104515,
+        114513
+      ]
+    },
+    {
+      "index": 87,
+      "name": "Barnes Druid #239 Legend – Unknown (Score: 15-9)",
+      "reason": "missing_cards",
+      "detail": [
+        56622,
+        104596,
+        104665
+      ]
+    },
+    {
+      "index": 88,
+      "name": "Renathal Reno Hunter #166 Legend – Unknown (Score: 19-13)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        106374,
+        67803,
+        102547,
+        95336,
+        95967,
+        105564,
+        86567,
+        110869
+      ]
+    },
+    {
+      "index": 90,
+      "name": "Renathal UUB Reno Plague Death Knight #140 Legend – Unknown (Score: 12-4)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        104635,
+        113199,
+        113188,
+        97683,
+        98283,
+        101012,
+        97282,
+        97269,
+        98285,
+        108980,
+        110880,
+        111485
+      ]
+    },
+    {
+      "index": 91,
+      "name": "Renathal Velarok Rogue #375 Legend – Unknown (Score: 22-17)",
+      "reason": "missing_cards",
+      "detail": [
+        107764,
+        66939,
+        55095,
+        59556,
+        70202,
+        71289,
+        90583,
+        97640,
+        101134,
+        103433,
+        109463
+      ]
+    },
+    {
+      "index": 92,
+      "name": "Yogg Rogue #433 Legend – Unknown (Score: 7-4)",
+      "reason": "missing_cards",
+      "detail": [
+        104864,
+        60043,
+        86092
+      ]
+    },
+    {
+      "index": 93,
+      "name": "Sul’thraze Warrior #133 Legend – Unknown (Score: 48-34)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        103098,
+        110783,
+        56512
+      ]
+    },
+    {
+      "index": 95,
+      "name": "Nazmani Priest #139 Legend – Unknown (Score: 52-33)",
+      "reason": "missing_cards",
+      "detail": [
+        84132,
+        71945,
+        61642,
+        106640,
+        61435
+      ]
+    },
+    {
+      "index": 96,
+      "name": "Renathal Dungar Druid #213 Legend – Unknown (Score: 18-6)",
+      "reason": "missing_cards",
+      "detail": [
+        110859
+      ]
+    },
+    {
+      "index": 97,
+      "name": "Renathal LPG Mage #157 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        77609,
+        113178,
+        59621,
+        97360,
+        63673,
+        111981
+      ]
+    },
+    {
+      "index": 99,
+      "name": "Renathal Reno Rainbow Death Knight #140 Legend – Unknown (Score: 24-11)",
+      "reason": "missing_cards",
+      "detail": [
+        104635,
+        113199,
+        113188,
+        113576,
+        87326,
+        107926,
+        105855,
+        101375,
+        104523,
+        104633,
+        105512,
+        111682,
+        113190,
+        106535
+      ]
+    },
+    {
+      "index": 100,
+      "name": "Renathal Blood Death Knight #290 Legend – Unknown (Score: 24-11)",
+      "reason": "missing_cards",
+      "detail": [
+        104635,
+        113199,
+        102418,
+        78333,
+        78345,
+        81963,
+        113196,
+        81206
+      ]
+    },
+    {
+      "index": 101,
+      "name": "Renathal Reno Demon Hunter #1 Legend – Persannn",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        60043,
+        90615,
+        61939,
+        75070,
+        104515,
+        114513
+      ]
+    },
+    {
+      "index": 102,
+      "name": "Shadow Priest #1 Legend – MajorTomHS",
+      "reason": "missing_cards",
+      "detail": [
+        60043
+      ]
+    },
+    {
+      "index": 103,
+      "name": "Renathal Reno Igneous Warrior #1 Legend – saxchoiHS (Score: 27-9)",
+      "reason": "missing_cards",
+      "detail": [
+        110443,
+        102172,
+        61970
+      ]
+    },
+    {
+      "index": 104,
+      "name": "Token Demon Hunter #9 Legend – PaHyang_",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239,
+        102170
+      ]
+    },
+    {
+      "index": 105,
+      "name": "Token Demon Hunter #32 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        106591
+      ]
+    },
+    {
+      "index": 106,
+      "name": "Reno Demon Hunter #14 Legend – Unknown (Score: 13-4)",
+      "reason": "missing_cards",
+      "detail": [
+        94820,
+        63229
+      ]
+    },
+    {
+      "index": 107,
+      "name": "Pirate Demon Hunter #493 Legend – Unknown (Score: 14-11)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        106584
+      ]
+    },
+    {
+      "index": 108,
+      "name": "Renathal Pirate Demon Hunter #428 Legend – Unknown (Score: 15-7)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        79779,
+        106584,
+        78123,
+        79549
+      ]
+    },
+    {
+      "index": 109,
+      "name": "Token Demon Hunter #257 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239
+      ]
+    },
+    {
+      "index": 110,
+      "name": "Reno Demon Hunter #77 Legend – Unknown (Score: 18-3)",
+      "reason": "missing_cards",
+      "detail": [
+        94820,
+        63229
+      ]
+    },
+    {
+      "index": 111,
+      "name": "Renathal Reno Demon Hunter #320 Legend – Unknown (Score: 19-12)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        60043,
+        90615,
+        61939,
+        75070,
+        104515,
+        114513
+      ]
+    },
+    {
+      "index": 112,
+      "name": "Renathal Reno Demon Hunter #1 Legend – Persannn",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        60043,
+        90615,
+        61939,
+        75070,
+        104515,
+        114513
+      ]
+    },
+    {
+      "index": 113,
+      "name": "Token Demon Hunter #9 Legend – PaHyang_",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239,
+        102170
+      ]
+    },
+    {
+      "index": 114,
+      "name": "Reno Demon Hunter #53 Legend – Unknown (Score: 7-4)",
+      "reason": "same_main",
+      "detail": "DEMONHUNTER/AV_204,BAR_074,BE_013,BE_014,BE_566,BE_771,BT_753,CORE_SCH_713,CORE_YOP_001,EDR_840,ETC_080,JAIL_205,JAIL_719,JAM_034,REV_507,REV_511,SCH_356,TIME_020,TIME_020t1,TIME_020t2,TLC_902,TOY_028,TOY_642,TSC_032,TTN_924,ULD_003,VAC_929,WW_331,WW_401,WW_408/ETC_080:BE_771,ETC_080:BT_753,ETC_080:JAIL_205"
+    },
+    {
+      "index": 115,
+      "name": "Token Demon Hunter #13 Legend – BenFromWork",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239,
+        102170,
+        64688
+      ]
+    },
+    {
+      "index": 116,
+      "name": "Reno Demon Hunter #421 Legend – Unknown (Score: 21-8)",
+      "reason": "same_main",
+      "detail": "DEMONHUNTER/AV_204,BAR_074,BE_013,BE_014,BE_566,BE_771,BT_753,CORE_SCH_713,CORE_YOP_001,EDR_840,ETC_080,JAIL_205,JAIL_719,JAM_034,REV_507,REV_511,SCH_356,TIME_020,TIME_020t1,TIME_020t2,TLC_902,TOY_028,TOY_642,TSC_032,TTN_924,ULD_003,VAC_929,WW_331,WW_401,WW_408/ETC_080:BE_771,ETC_080:BT_753,ETC_080:JAIL_205"
+    },
+    {
+      "index": 117,
+      "name": "Reno Demon Hunter #255 Legend – Unknown (Score: 22-11)",
+      "reason": "missing_cards",
+      "detail": [
+        106374,
+        90615
+      ]
+    },
+    {
+      "index": 118,
+      "name": "Renathal Token Demon Hunter #40 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        106591,
+        59606,
+        84232,
+        58452,
+        61939,
+        84244,
+        110767
+      ]
+    },
+    {
+      "index": 119,
+      "name": "Reno Demon Hunter #52 Legend – Unknown (Score: 16-7)",
+      "reason": "missing_cards",
+      "detail": [
+        106374,
+        90615,
+        102249
+      ]
+    },
+    {
+      "index": 120,
+      "name": "Token Demon Hunter #8 Legend – benfromwork",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        112049,
+        71239,
+        102170,
+        106591,
+        64688
+      ]
+    },
+    {
+      "index": 121,
+      "name": "Token Demon Hunter #147 Legend – Unknown (Score: 23-9)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239
+      ]
+    },
+    {
+      "index": 122,
+      "name": "Token Demon Hunter #77 Legend – Unknown (Score: 11-2)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239
+      ]
+    },
+    {
+      "index": 123,
+      "name": "Reno Demon Hunter #141 Legend – Unknown (Score: 14-10)",
+      "reason": "missing_cards",
+      "detail": [
+        60043,
+        90615,
+        104515,
+        102249,
+        114513
+      ]
+    },
+    {
+      "index": 124,
+      "name": "Token Demon Hunter #11 Legend – Unknown (Score: 24-12)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        112049,
+        71239,
+        102170,
+        64688
+      ]
+    },
+    {
+      "index": 125,
+      "name": "Token Demon Hunter #282 Legend – Darkrai (Score: 18-4)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239,
+        102170,
+        106591,
+        64688
+      ]
+    },
+    {
+      "index": 126,
+      "name": "Token Demon Hunter #6 Legend – Tinkady (Score: 17-7)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        112049,
+        102170,
+        64688
+      ]
+    },
+    {
+      "index": 127,
+      "name": "Pirate Demon Hunter #50 Legend – BenFromWork",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        106584,
+        78123,
+        72549
+      ]
+    },
+    {
+      "index": 128,
+      "name": "Token Demon Hunter #216 Legend – Unknown (Score: 7-4)",
+      "reason": "missing_cards",
+      "detail": [
+        106591,
+        84232,
+        58452
+      ]
+    },
+    {
+      "index": 129,
+      "name": "Renathal Reno Demon Hunter #56 Legend – Unknown (Score: 10-8)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        94822,
+        61950,
+        91511,
+        108431,
+        75070,
+        101033,
+        58243,
+        62845,
+        63397,
+        64710,
+        68061,
+        97003,
+        98344,
+        102799,
+        104521,
+        106618
+      ]
+    },
+    {
+      "index": 130,
+      "name": "Token Demon Hunter #7 Legend – Tinkady (Score: 29-12)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239,
+        102170,
+        64688
+      ]
+    },
+    {
+      "index": 131,
+      "name": "Token Demon Hunter #51 Legend – Unknown (Score: 24-12)",
+      "reason": "missing_cards",
+      "detail": [
+        106591,
+        98403,
+        59606,
+        84232,
+        61939
+      ]
+    },
+    {
+      "index": 132,
+      "name": "Renathal Reno Demon Hunter #22 Legend – Unknown (Score: 29-19)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        94822,
+        61950,
+        91511,
+        108431,
+        75070,
+        101033,
+        58243,
+        62845,
+        63397,
+        64710,
+        68061,
+        97003,
+        98344,
+        102799,
+        104521,
+        106618
+      ]
+    },
+    {
+      "index": 133,
+      "name": "Broxigar Demon Hunter #123 Legend – Unknown (Score: 16-13)",
+      "reason": "missing_cards",
+      "detail": [
+        106591,
+        98403,
+        59606
+      ]
+    },
+    {
+      "index": 134,
+      "name": "Token Demon Hunter #265 Legend – Unknown (Score: 14-4)",
+      "reason": "missing_cards",
+      "detail": [
+        106591,
+        98403,
+        59606,
+        84232
+      ]
+    },
+    {
+      "index": 135,
+      "name": "Token Demon Hunter #190 Legend – Jzyzo (Score: 15-3)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239,
+        102170,
+        64688
+      ]
+    },
+    {
+      "index": 136,
+      "name": "Token Demon Hunter #6 Legend – AntiFun (Score: 6-0)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        102170
+      ]
+    },
+    {
+      "index": 137,
+      "name": "Broxigar Demon Hunter #13 Legend – Unknown (Score: 12-9)",
+      "reason": "missing_cards",
+      "detail": [
+        106591,
+        98403,
+        104515,
+        64629
+      ]
+    },
+    {
+      "index": 138,
+      "name": "Naga Demon Hunter #88 Legend – Unknown (Score: 7-4)",
+      "reason": "missing_cards",
+      "detail": [
+        106591,
+        64688,
+        58452,
+        94820,
+        108950,
+        63467,
+        71944,
+        72984,
+        97477,
+        100358,
+        105559
+      ]
+    },
+    {
+      "index": 139,
+      "name": "Token Demon Hunter #26 Legend – UnnerfQuasar (Score: 15-6)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        71239,
+        102170
+      ]
+    },
+    {
+      "index": 140,
+      "name": "Renathal Reno Shudderwock Shaman #287 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        100019,
+        106715,
+        102172,
+        58790,
+        108964
+      ]
+    },
+    {
+      "index": 141,
+      "name": "Renathal Reno Shudderwock Shaman #111 Legend – Unknown (Score: 9-7)",
+      "reason": "missing_cards",
+      "detail": [
+        110440
+      ]
+    },
+    {
+      "index": 142,
+      "name": "Yogg Shaman #330 Legend – Xfighter",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        64214,
+        72508,
+        96628,
+        101482,
+        56467
+      ]
+    },
+    {
+      "index": 143,
+      "name": "Renathal Reno Shudderwock Shaman #53 Legend – Unknown (Score: 8-4)",
+      "reason": "missing_cards",
+      "detail": [
+        110443,
+        91252
+      ]
+    },
+    {
+      "index": 144,
+      "name": "Renathal Reno Shudderwock Shaman #478 Legend – NealBxforeMe",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        100019
+      ]
+    },
+    {
+      "index": 145,
+      "name": "Renathal Reno Shudderwock Shaman #498 Legend – Unknown (Score: 33-21)",
+      "reason": "missing_cards",
+      "detail": [
+        77033
+      ]
+    },
+    {
+      "index": 146,
+      "name": "Renathal Reno Shudderwock Shaman #20 Legend – Unknown (Score: 7-3)",
+      "reason": "missing_cards",
+      "detail": [
+        98403,
+        106715,
+        102172,
+        53985,
+        67751,
+        108964
+      ]
+    },
+    {
+      "index": 147,
+      "name": "Renathal Reno Shudderwock Shaman #177 Legend – Unknown (Score: 20-13)",
+      "reason": "missing_cards",
+      "detail": [
+        110443
+      ]
+    },
+    {
+      "index": 148,
+      "name": "Renathal Reno Shudderwock Shaman #203 Legend – Unknown (Score: 9-4)",
+      "reason": "missing_cards",
+      "detail": [
+        100019,
+        77033,
+        91511
+      ]
+    },
+    {
+      "index": 149,
+      "name": "Renathal Reno Shudderwock Shaman #457 Legend – Unknown (Score: 7-4)",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        100019,
+        61222,
+        110441
+      ]
+    },
+    {
+      "index": 150,
+      "name": "Renathal Reno Shudderwock Shaman #416 Legend – Unknown (Score: 17-12)",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        106715,
+        63272,
+        53985,
+        55432,
+        112530,
+        72416
+      ]
+    },
+    {
+      "index": 151,
+      "name": "Yogg Shaman #342 Legend – Unknown (Score: 14-11)",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        64214,
+        58790,
+        76981,
+        90781,
+        97729,
+        56412,
+        76970
+      ]
+    },
+    {
+      "index": 152,
+      "name": "Renathal Shudderwock Shaman #70 Legend – RenoJackson_HS",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        100019,
+        110968,
+        61970,
+        74652,
+        103233
+      ]
+    },
+    {
+      "index": 153,
+      "name": "Questline Mug Shaman #406 Legend – Farfreeze (Score: 39-11)",
+      "reason": "missing_cards",
+      "detail": [
+        110968,
+        58790,
+        59213,
+        61962,
+        64322,
+        64773
+      ]
+    },
+    {
+      "index": 154,
+      "name": "Big Shaman #496 Legend – Xfighter",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        110968,
+        64214,
+        72508,
+        96628,
+        101482,
+        102902
+      ]
+    },
+    {
+      "index": 155,
+      "name": "Renathal Reno Shudderwock Shaman #312 Legend – Unknown (Score: 7-4)",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        100019,
+        77033,
+        67751,
+        110441
+      ]
+    },
+    {
+      "index": 156,
+      "name": "Zee Shaman #73 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        94822,
+        63277,
+        64320,
+        67861,
+        100286,
+        100288,
+        102732,
+        108328,
+        98143
+      ]
+    },
+    {
+      "index": 157,
+      "name": "Renathal Reno Shudderwock Shaman #17 Legend – Unknown (Score: 15-7)",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        77033,
+        101093,
+        110444
+      ]
+    },
+    {
+      "index": 158,
+      "name": "Renathal Reno Shudderwock Shaman #296 Legend – Unknown (Score: 12-7)",
+      "reason": "missing_cards",
+      "detail": [
+        100019,
+        77033,
+        91252,
+        79784,
+        110445,
+        61676,
+        103549
+      ]
+    },
+    {
+      "index": 159,
+      "name": "Big Shaman #403 Legend – ataru56789",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        110968,
+        64214,
+        72508,
+        95350,
+        103238,
+        76981,
+        90781,
+        97729
+      ]
+    },
+    {
+      "index": 160,
+      "name": "Yogg Shaman #27 Legend – Unknown (Score: 7-4)",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        110968,
+        72508,
+        103238,
+        56467,
+        66288,
+        67932,
+        97354,
+        101097
+      ]
+    },
+    {
+      "index": 161,
+      "name": "Ohn’ahra Big Shaman #431 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        110968,
+        64214,
+        72508,
+        96628,
+        101482,
+        102902,
+        56292,
+        114348,
+        105473
+      ]
+    },
+    {
+      "index": 162,
+      "name": "Renathal Reno Shudderwock Shaman #397 Legend – Unknown (Score: 16-9)",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        77033,
+        110443,
+        100015
+      ]
+    },
+    {
+      "index": 163,
+      "name": "Renathal Reno Shudderwock Shaman #180 Legend – Unknown (Score: 13-10)",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        77033,
+        110443,
+        100015
+      ]
+    },
+    {
+      "index": 164,
+      "name": "Ohn’ahra Big Shaman #447 Legend – Morinmeth",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        110968,
+        64214,
+        72508,
+        96628,
+        101482,
+        102902,
+        56292,
+        103238,
+        114348,
+        105473
+      ]
+    },
+    {
+      "index": 165,
+      "name": "Renathal Reno Shudderwock Shaman #337 Legend – Unknown (Score: 20-10)",
+      "reason": "missing_cards",
+      "detail": [
+        106715,
+        103080
+      ]
+    },
+    {
+      "index": 166,
+      "name": "Renathal Reno Shudderwock Shaman #462 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        61222,
+        63272
+      ]
+    },
+    {
+      "index": 167,
+      "name": "Renathal Reno Shudderwock Shaman #352 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        78375,
+        61222,
+        63272
+      ]
+    },
+    {
+      "index": 168,
+      "name": "Zee Shaman #176 Legend – Unknown (Score: 16-9)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        94822,
+        63277,
+        64320,
+        67861,
+        100286,
+        100288,
+        102732,
+        108328,
+        55418
+      ]
+    },
+    {
+      "index": 169,
+      "name": "Ohn’ahra Big Shaman #145 Legend – Unknown (Score: 7-4)",
+      "reason": "missing_cards",
+      "detail": [
+        103332,
+        110968,
+        64214,
+        72508,
+        96628,
+        101482,
+        102902,
+        56292,
+        114348
+      ]
+    },
+    {
+      "index": 170,
+      "name": "Renathal Reno Shudderwock Shaman #100 Legend – Unknown (Score: 14-8)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        61222,
+        63272
+      ]
+    },
+    {
+      "index": 171,
+      "name": "Herald Shaman #443 Legend – Unknown (Score: 9-6)",
+      "reason": "missing_cards",
+      "detail": [
+        100019,
+        100291,
+        106636,
+        109323
+      ]
+    },
+    {
+      "index": 172,
+      "name": "Zee Shaman #182 Legend – Unknown (Score: 10-3)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        94822,
+        63277,
+        64320,
+        67861,
+        100286,
+        100288,
+        102732,
+        108328,
+        73906
+      ]
+    },
+    {
+      "index": 173,
+      "name": "Renathal Reno Shudderwock Shaman #404 Legend – Unknown (Score: 13-8)",
+      "reason": "missing_cards",
+      "detail": [
+        61222,
+        74652,
+        72021,
+        75589
+      ]
+    },
+    {
+      "index": 174,
+      "name": "Renathal Reno Igneous Warrior #36 Legend – Unknown (Score: 14-7)",
+      "reason": "missing_cards",
+      "detail": [
+        110440
+      ]
+    },
+    {
+      "index": 175,
+      "name": "Sul’thraze Warrior #336 Legend – Unknown (Score: 38-30)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        103098,
+        110783,
+        67194,
+        58549
+      ]
+    },
+    {
+      "index": 176,
+      "name": "Igneous Odyn Warrior #55 Legend – Unknown (Score: 20-10)",
+      "reason": "missing_cards",
+      "detail": [
+        79779
+      ]
+    },
+    {
+      "index": 177,
+      "name": "Pirate Warrior #39 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        103098
+      ]
+    },
+    {
+      "index": 178,
+      "name": "Renathal Reno ‘n’ Roll Warrior #5 Legend – Branvaz (Score: 44-19)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        56504,
+        65691,
+        98565
+      ]
+    },
+    {
+      "index": 179,
+      "name": "Renathal Reno ‘n’ Roll Warrior #8 Legend – Branvaz (Score: 40-19)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        56504,
+        65691,
+        98565,
+        110896
+      ]
+    },
+    {
+      "index": 180,
+      "name": "Renathal Reno ‘n’ Roll Warrior #15 Legend – Unknown (Score: 22-11)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        56504,
+        65691,
+        98565,
+        110896
+      ]
+    },
+    {
+      "index": 181,
+      "name": "Hand Buff Warrior #11 Legend – ko10rino082 (Score: 7-3)",
+      "reason": "missing_cards",
+      "detail": [
+        77311,
+        91888,
+        108950
+      ]
+    },
+    {
+      "index": 182,
+      "name": "ETC Warrior #25 Legend – Unknown (Score: 9-6)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        98403,
+        84623,
+        106232,
+        61262
+      ]
+    },
+    {
+      "index": 184,
+      "name": "Igneous Odyn Warrior #50 Legend – Unknown (Score: 17-13)",
+      "reason": "missing_cards",
+      "detail": [
+        84292,
+        79770
+      ]
+    },
+    {
+      "index": 185,
+      "name": "Sul’thraze Warrior #133 Legend – Unknown (Score: 48-34)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        103098,
+        110783,
+        56512
+      ]
+    },
+    {
+      "index": 186,
+      "name": "Renathal Reno Igneous Warrior #1 Legend – saxchoiHS (Score: 27-9)",
+      "reason": "missing_cards",
+      "detail": [
+        110443,
+        102172,
+        61970
+      ]
+    },
+    {
+      "index": 187,
+      "name": "Hand Buff Warrior #23 Legend – shogo1211_gbf",
+      "reason": "missing_cards",
+      "detail": [
+        96628,
+        77311,
+        63125,
+        106388
+      ]
+    },
+    {
+      "index": 188,
+      "name": "Sul’thraze Warrior #388 Legend – Unknown (Score: 11-9)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        103098,
+        110783,
+        58549
+      ]
+    },
+    {
+      "index": 189,
+      "name": "Renathal Reno Igneous Warrior #149 Legend – Unknown (Score: 11-3)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        56504,
+        103660,
+        78079
+      ]
+    },
+    {
+      "index": 190,
+      "name": "ETC Warrior #19 Legend – Unknown (Score: 24-14)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        78375,
+        98403,
+        84623,
+        106232,
+        61262
+      ]
+    },
+    {
+      "index": 191,
+      "name": "Golem Warrior #178 Legend – randal_22",
+      "reason": "missing_cards",
+      "detail": [
+        56504,
+        78262
+      ]
+    },
+    {
+      "index": 192,
+      "name": "Renathal Reno Igneous Warrior #255 Legend – Unknown (Score: 19-7)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        56504,
+        103660
+      ]
+    },
+    {
+      "index": 193,
+      "name": "Pirate Warrior #106 Legend – Unknown (Score: 11-2)",
+      "reason": "missing_cards",
+      "detail": [
+        77311,
+        63125,
+        104946
+      ]
+    },
+    {
+      "index": 194,
+      "name": "Renathal Reno Igneous Warrior #195 Legend – Unknown (Score: 19-13)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        56504,
+        67194,
+        103660
+      ]
+    },
+    {
+      "index": 195,
+      "name": "Pirate Warrior #211 Legend – Unknown (Score: 27-15)",
+      "reason": "missing_cards",
+      "detail": [
+        77311,
+        63125,
+        104946
+      ]
+    },
+    {
+      "index": 197,
+      "name": "Sul’thraze Warrior #402 Legend – Unknown (Score: 14-10)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        103098,
+        110783
+      ]
+    },
+    {
+      "index": 198,
+      "name": "Igneous Warrior #18 Legend – Unknown (Score: 9-2)",
+      "reason": "missing_cards",
+      "detail": [
+        79779,
+        67194,
+        84292
+      ]
+    },
+    {
+      "index": 199,
+      "name": "Renathal Odyn Warrior #28 Legend – anapcanin",
+      "reason": "missing_cards",
+      "detail": [
+        84623,
+        106232,
+        91888,
+        106697
+      ]
+    },
+    {
+      "index": 201,
+      "name": "Sul’thraze Warrior #499 Legend – Unknown (Score: 12-8)",
+      "reason": "missing_cards",
+      "detail": [
+        110783,
+        102172,
+        56512,
+        105795,
+        60023
+      ]
+    },
+    {
+      "index": 203,
+      "name": "ETC Warrior #495 Legend – Unknown (Score: 8-3)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        98403,
+        60043,
+        84623,
+        106232,
+        61262
+      ]
+    },
+    {
+      "index": 204,
+      "name": "ETC Warrior #467 Legend – Unknown (Score: 12-9)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        98403,
+        60043,
+        84623,
+        106232,
+        61262
+      ]
+    },
+    {
+      "index": 205,
+      "name": "Igneous Warrior #383 Legend – Aloe&Moo (Score: 15-10)",
+      "reason": "missing_cards",
+      "detail": [
+        84292
+      ]
+    },
+    {
+      "index": 206,
+      "name": "Renathal Reno Igneous Warrior #472 Legend – Aloe&Moo (Score: 32-17)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        56504,
+        67237
+      ]
+    },
+    {
+      "index": 207,
+      "name": "Renathal Reno Igneous Warrior #402 Legend – Unknown (Score: 27-12)",
+      "reason": "missing_cards",
+      "detail": [
+        79770,
+        110445
+      ]
+    },
+    {
+      "index": 208,
+      "name": "Pirate Warrior #137 Legend – Unknown (Score: 20-7)",
+      "reason": "missing_cards",
+      "detail": [
+        103098,
+        56512
+      ]
+    },
+    {
+      "index": 210,
+      "name": "Renathal Pirate Burn Warlock #111 Legend – Unknown (Score: 18-14)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        112049,
+        53885,
+        104858,
+        101272
+      ]
+    },
+    {
+      "index": 211,
+      "name": "Discard Warlock #168 Legend – Unknown (Score: 10-8)",
+      "reason": "missing_cards",
+      "detail": [
+        70241
+      ]
+    },
+    {
+      "index": 213,
+      "name": "Renathal Reno Warlock #50 Legend – Kleptomaniac (Score: 7-0)",
+      "reason": "missing_cards",
+      "detail": [
+        85810
+      ]
+    },
+    {
+      "index": 214,
+      "name": "Renathal Seed Warlock #190 Legend – Darkrai (Score: 123-81)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        54429,
+        79779,
+        64900,
+        111177,
+        97614,
+        102724,
+        105539,
+        59585,
+        102435
+      ]
+    },
+    {
+      "index": 215,
+      "name": "C’Thun Warlock #9 Legend – Unknown (Score: 10-5)",
+      "reason": "missing_cards",
+      "detail": [
+        54429,
+        67825,
+        84288
+      ]
+    },
+    {
+      "index": 216,
+      "name": "Renathal Reno Warlock #169 Legend – Mastero",
+      "reason": "missing_cards",
+      "detail": [
+        61971,
+        54891
+      ]
+    },
+    {
+      "index": 217,
+      "name": "Renathal Seed Warlock #190 Legend – Darkrai (Score: 123-81)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        54429,
+        79779,
+        64900,
+        111177,
+        97614,
+        102724,
+        105539,
+        59585,
+        102435
+      ]
+    },
+    {
+      "index": 218,
+      "name": "Renathal Deckless Warlock #295 Legend – Unknown (Score: 13-7)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        106374,
+        108346,
+        102434,
+        111981
+      ]
+    },
+    {
+      "index": 219,
+      "name": "Miracle Seed Warlock #1 Legend – saxchoiHS (Score: 17-6)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        105097,
+        64900,
+        111177,
+        63216,
+        95404
+      ]
+    },
+    {
+      "index": 220,
+      "name": "Renathal Burn Warlock #18 Legend – sinf3rn0",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        112049,
+        53885,
+        104858
+      ]
+    },
+    {
+      "index": 221,
+      "name": "Renathal Reno Warlock #190 Legend – NealBxforeMe",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        105097,
+        97530,
+        97397
+      ]
+    },
+    {
+      "index": 222,
+      "name": "Renathal Seed Warlock #5 Legend – kirayamatoXV (Score: 13-5)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        54429,
+        64900,
+        111177,
+        97614,
+        105539,
+        59585,
+        61971
+      ]
+    },
+    {
+      "index": 223,
+      "name": "Renathal Reno Warlock #17 Legend – SDET",
+      "reason": "missing_cards",
+      "detail": [
+        105097,
+        102724,
+        70107
+      ]
+    },
+    {
+      "index": 224,
+      "name": "Boar Warlock #75 Legend – Lyn",
+      "reason": "missing_cards",
+      "detail": [
+        63191
+      ]
+    },
+    {
+      "index": 225,
+      "name": "Elwynn Boar Warlock #44 Legend – Unknown (Score: 18-7)",
+      "reason": "missing_cards",
+      "detail": [
+        63191
+      ]
+    },
+    {
+      "index": 226,
+      "name": "Renathal Reno Warlock #266 Legend – Unknown (Score: 21-11)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        106374,
+        105097,
+        97530,
+        103664
+      ]
+    },
+    {
+      "index": 227,
+      "name": "Renathal Burn Warlock #30 Legend – Unknown (Score: 39-30)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        53885,
+        104858,
+        101272,
+        102434
+      ]
+    },
+    {
+      "index": 228,
+      "name": "Renathal Burn Warlock #179 Legend – Unknown (Score: 9-1)",
+      "reason": "missing_cards",
+      "detail": [
+        112049,
+        53885,
+        104858
+      ]
+    },
+    {
+      "index": 229,
+      "name": "Chad Seed Warlock #444 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        64900,
+        111177,
+        97614,
+        102724,
+        105539,
+        61971,
+        56523,
+        67756
+      ]
+    },
+    {
+      "index": 230,
+      "name": "Renathal Reno Warlock #225 Legend – Unknown (Score: 13-7)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        105097,
+        97530,
+        103664
+      ]
+    },
+    {
+      "index": 231,
+      "name": "Boar Warlock #30 Legend – therefore91 (Score: 59-21)",
+      "reason": "missing_cards",
+      "detail": [
+        63191
+      ]
+    },
+    {
+      "index": 232,
+      "name": "Renathal Seed Warlock #249 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        54429,
+        64900,
+        111177,
+        97614,
+        102724,
+        105539,
+        59585,
+        102435,
+        107815,
+        110761
+      ]
+    },
+    {
+      "index": 233,
+      "name": "Discard Warlock #500 Legend – Unknown (Score: 9-6)",
+      "reason": "missing_cards",
+      "detail": [
+        53885,
+        102427
+      ]
+    },
+    {
+      "index": 234,
+      "name": "Elwynn Boar Warlock #3 Legend – Unknown (Score: 11-3)",
+      "reason": "missing_cards",
+      "detail": [
+        63191,
+        57329
+      ]
+    },
+    {
+      "index": 235,
+      "name": "Renathal Discard Warlock #173 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        53885
+      ]
+    },
+    {
+      "index": 236,
+      "name": "Renathal Reno Warlock #1 Legend – MajorTomHS (Score: 42-13)",
+      "reason": "missing_cards",
+      "detail": [
+        54429,
+        105097,
+        54891
+      ]
+    },
+    {
+      "index": 237,
+      "name": "Boar Warlock #12 Legend – EXODIA (Score: 43-21)",
+      "reason": "missing_cards",
+      "detail": [
+        63191
+      ]
+    },
+    {
+      "index": 238,
+      "name": "Renathal Pirate Burn Warlock #225 Legend – Unknown (Score: 15-5)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        112049,
+        53885,
+        104858,
+        101272
+      ]
+    },
+    {
+      "index": 239,
+      "name": "C’Thun Warlock #76 Legend – Unknown (Score: 13-5)",
+      "reason": "missing_cards",
+      "detail": [
+        54429,
+        67825
+      ]
+    },
+    {
+      "index": 240,
+      "name": "Renathal Burn Warlock #36 Legend – Unknown (Score: 11-9)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        53885,
+        104858,
+        101272,
+        102434
+      ]
+    },
+    {
+      "index": 241,
+      "name": "Renathal Reno Warlock #1 Legend – MajorTomHS",
+      "reason": "missing_cards",
+      "detail": [
+        54429,
+        105097,
+        54891,
+        102638
+      ]
+    },
+    {
+      "index": 242,
+      "name": "Renathal Seed Warlock #14 Legend – Unknown (Score: 13-4)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        54429,
+        64900,
+        111177,
+        97614,
+        102724,
+        105539,
+        59585,
+        61971,
+        102435
+      ]
+    },
+    {
+      "index": 243,
+      "name": "Renathal Reno Warlock #66 Legend – Unknown (Score: 8-3)",
+      "reason": "missing_cards",
+      "detail": [
+        110443
+      ]
+    },
+    {
+      "index": 244,
+      "name": "C’Thun Warlock #249 Legend – Unknown (Score: 16-5)",
+      "reason": "missing_cards",
+      "detail": [
+        54429,
+        67825
+      ]
+    },
+    {
+      "index": 245,
+      "name": "Renathal Reno Hunter #140 Legend – Unknown (Score: 8-6)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        106374,
+        67803,
+        102547,
+        95336,
+        95967,
+        105564,
+        86567,
+        110869
+      ]
+    },
+    {
+      "index": 246,
+      "name": "Renathal Reno Hunter #6 Legend – Bernie (Score: 105-76)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        110440,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        95336,
+        105564,
+        110869
+      ]
+    },
+    {
+      "index": 247,
+      "name": "Renathal Reno Hunter #166 Legend – Unknown (Score: 19-13)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        106374,
+        67803,
+        102547,
+        95336,
+        95967,
+        105564,
+        86567,
+        110869
+      ]
+    },
+    {
+      "index": 248,
+      "name": "Renathal Reno Hunter #88 Legend – Domi2004 (Score: 28-18)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        65044,
+        100171,
+        102547,
+        110853,
+        102548
+      ]
+    },
+    {
+      "index": 249,
+      "name": "Renathal Reno Hunter #46 Legend – RogueTip1950",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        65044,
+        100171,
+        102547,
+        110853,
+        86570,
+        102548,
+        65603,
+        74672
+      ]
+    },
+    {
+      "index": 250,
+      "name": "Renathal Reno Hunter #171 Legend – Unknown (Score: 12-4)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        67803,
+        102547,
+        108346,
+        86570,
+        105564
+      ]
+    },
+    {
+      "index": 251,
+      "name": "Renathal Reno Hunter #267 Legend – Unknown (Score: 8-2)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        67803,
+        86570
+      ]
+    },
+    {
+      "index": 252,
+      "name": "Renathal Reno Hunter #10 Legend – Unknown (Score: 15-12)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        65044,
+        100171,
+        110853
+      ]
+    },
+    {
+      "index": 253,
+      "name": "Renathal Reno Hunter #15 Legend – Unknown (Score: 10-8)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        65044,
+        100171,
+        110853
+      ]
+    },
+    {
+      "index": 254,
+      "name": "Renathal Reno Hunter #54 Legend – Unknown (Score: 9-4)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        65044,
+        100171,
+        110853
+      ]
+    },
+    {
+      "index": 255,
+      "name": "Renathal Reno Hunter #52 Legend – Unknown (Score: 8-4)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        106374,
+        102547,
+        110853,
+        86567,
+        79784
+      ]
+    },
+    {
+      "index": 256,
+      "name": "Renathal Reno Hunter #32 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        67803,
+        102547,
+        61950,
+        105564,
+        103154,
+        97362
+      ]
+    },
+    {
+      "index": 257,
+      "name": "Renathal Leoroxx Hunter #265 Legend – Tokiniaina",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        111313,
+        95967,
+        86570,
+        97363,
+        56758,
+        108967,
+        112045,
+        53919,
+        61965,
+        63088
+      ]
+    },
+    {
+      "index": 258,
+      "name": "Renathal Reno Hunter #41 Legend – Acil",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        103153,
+        65044,
+        67803,
+        102547,
+        95967,
+        86570,
+        53926,
+        102548,
+        110869,
+        112045,
+        61839
+      ]
+    },
+    {
+      "index": 259,
+      "name": "Renathal Reno Hunter #129 Legend – DreadlashHS",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        67803,
+        95336,
+        108346,
+        107931
+      ]
+    },
+    {
+      "index": 260,
+      "name": "Renathal Reno Hunter #68 Legend – Unknown (Score: 15-11)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        67803,
+        102547,
+        95336,
+        95967,
+        86567,
+        91498,
+        67574
+      ]
+    },
+    {
+      "index": 261,
+      "name": "Renathal Reno Hunter #385 Legend – Unknown (Score: 8-3)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        67803,
+        102547,
+        95336,
+        95967,
+        86567,
+        91498,
+        67574
+      ]
+    },
+    {
+      "index": 262,
+      "name": "Renathal Reno Hunter #68 Legend – Unknown (Score: 10-5)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        106374,
+        102547,
+        110853,
+        53926
+      ]
+    },
+    {
+      "index": 263,
+      "name": "Renathal Reno Hunter #264 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        67803,
+        102547,
+        110853,
+        108346,
+        53926
+      ]
+    },
+    {
+      "index": 264,
+      "name": "Renathal Reno Hunter #90 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        67803,
+        110853,
+        60043,
+        97363,
+        91498,
+        53435
+      ]
+    },
+    {
+      "index": 265,
+      "name": "Renathal Reno Hunter #327 Legend – Unknown (Score: 9-6)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        110440,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        106374,
+        102547,
+        110853,
+        95967,
+        104946
+      ]
+    },
+    {
+      "index": 266,
+      "name": "Renathal Reno Hunter #283 Legend – Unknown (Score: 11-4)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        67803,
+        110853,
+        97363,
+        91498,
+        53435
+      ]
+    },
+    {
+      "index": 267,
+      "name": "Renathal Reno Hunter #214 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        106374,
+        67803,
+        95967,
+        65603
+      ]
+    },
+    {
+      "index": 268,
+      "name": "Renathal Reno Hunter #253 Legend – DreadlashHS",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        110853,
+        70241,
+        53926
+      ]
+    },
+    {
+      "index": 269,
+      "name": "Renathal Reno Hunter #17 Legend – LOTTERY",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        67803,
+        108346,
+        65603,
+        107931
+      ]
+    },
+    {
+      "index": 270,
+      "name": "Renathal Reno Hunter #101 Legend – Unknown (Score: 10-4)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        106374,
+        95967,
+        108346
+      ]
+    },
+    {
+      "index": 271,
+      "name": "Renathal Reno Hunter #72 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        67803,
+        102547,
+        110853,
+        108346,
+        53926
+      ]
+    },
+    {
+      "index": 272,
+      "name": "Renathal Reno Leoroxx Hunter #459 Legend – Unknown (Score: 8-5)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        106374,
+        94822,
+        97363,
+        56758,
+        59233
+      ]
+    },
+    {
+      "index": 273,
+      "name": "Odd Questline Hunter #438 Legend – Unknown (Score: 8-4)",
+      "reason": "missing_cards",
+      "detail": [
+        59449,
+        64637,
+        71709,
+        72897,
+        84250,
+        102158,
+        103146
+      ]
+    },
+    {
+      "index": 274,
+      "name": "Reno Hunter #25 Legend – LordTony",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        100180,
+        103153,
+        65044,
+        70241
+      ]
+    },
+    {
+      "index": 275,
+      "name": "Odd Questline Hunter #88 Legend – dillusion1979",
+      "reason": "missing_cards",
+      "detail": [
+        59449,
+        64637,
+        71709,
+        72897,
+        84250,
+        102158,
+        103146,
+        55301
+      ]
+    },
+    {
+      "index": 276,
+      "name": "Renathal Reno Leoroxx Hunter #272 Legend – Shuffle (Score: 24-12)",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        106374,
+        94822,
+        108346,
+        56758,
+        67574
+      ]
+    },
+    {
+      "index": 277,
+      "name": "Renathal Midrange Hunter #92 Legend – Daniil ZOG",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        78412,
+        78416,
+        111313,
+        103153,
+        67803,
+        102547,
+        86570,
+        102548,
+        103154
+      ]
+    },
+    {
+      "index": 278,
+      "name": "Renathal Reno Hunter #37 Legend – LOTTERY",
+      "reason": "missing_cards",
+      "detail": [
+        63334,
+        111074,
+        113351,
+        84400,
+        97047,
+        97096,
+        100124,
+        78412,
+        78416,
+        100180,
+        111313,
+        103153,
+        65044,
+        100171,
+        67803,
+        102547,
+        110853,
+        108346,
+        53926
+      ]
+    },
+    {
+      "index": 279,
+      "name": "Renathal Odd Questline Hunter #144 Legend – Unknown (Score: 9-6)",
+      "reason": "missing_cards",
+      "detail": [
+        106374,
+        102547,
+        59449,
+        64637,
+        71709,
+        72897,
+        84250,
+        102158,
+        103146
+      ]
+    },
+    {
+      "index": 280,
+      "name": "Odd Questline Hunter #106 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        59449,
+        64637,
+        71709,
+        72897,
+        84250,
+        102158,
+        103146
+      ]
+    },
+    {
+      "index": 281,
+      "name": "Combo Priest #212 Legend – Unknown (Score: 10-5)",
+      "reason": "missing_cards",
+      "detail": [
+        84132,
+        62872,
+        113163,
+        113176,
+        71945
+      ]
+    },
+    {
+      "index": 282,
+      "name": "Nazmani Priest #74 Legend – Unknown (Score: 50-33)",
+      "reason": "missing_cards",
+      "detail": [
+        84132,
+        71945,
+        61642,
+        106640,
+        61435
+      ]
+    },
+    {
+      "index": 283,
+      "name": "Thief Priest #22 Legend – Unknown (Score: 17-13)",
+      "reason": "missing_cards",
+      "detail": [
+        105566
+      ]
+    },
+    {
+      "index": 284,
+      "name": "Renathal Reno Questline Priest #385 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        64349,
+        82310
+      ]
+    },
+    {
+      "index": 285,
+      "name": "Shadow Priest #226 Legend – senshiwuafu",
+      "reason": "missing_cards",
+      "detail": [
+        102052
+      ]
+    },
+    {
+      "index": 287,
+      "name": "Shadow Priest #250 Legend – egrazHS",
+      "reason": "missing_cards",
+      "detail": [
+        102052
+      ]
+    },
+    {
+      "index": 289,
+      "name": "Renathal Shadow Priest #5 Legend – Unknown (Score: 14-5)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        82310,
+        102600,
+        105815,
+        106713
+      ]
+    },
+    {
+      "index": 290,
+      "name": "Big Questline Priest #415 Legend – Unknown (Score: 30-18)",
+      "reason": "missing_cards",
+      "detail": [
+        64349
+      ]
+    },
+    {
+      "index": 291,
+      "name": "Shadow Priest #195 Legend – armamenter",
+      "reason": "training",
+      "detail": "PRIEST/BE_012,BE_012,BE_221,BE_221,BE_223,BE_223,DS1_233,DS1_233,GDB_310,GDB_310,GVG_009,GVG_009,NX2_019,NX2_019,SCH_514,SW_012,SW_012,SW_444,SW_444,SW_446,SW_446,SW_448,TOY_381,TOY_381,VAC_419,VAC_419,WW_331,WW_331,YOD_032,YOD_032/"
+    },
+    {
+      "index": 292,
+      "name": "Thief Questline Priest #7 Legend – Branvaz (Score: 32-19)",
+      "reason": "missing_cards",
+      "detail": [
+        64349
+      ]
+    },
+    {
+      "index": 293,
+      "name": "Thief Priest #87 Legend – Unknown (Score: 9-5)",
+      "reason": "missing_cards",
+      "detail": [
+        105566
+      ]
+    },
+    {
+      "index": 294,
+      "name": "Nazmani Priest #139 Legend – Unknown (Score: 52-33)",
+      "reason": "missing_cards",
+      "detail": [
+        84132,
+        71945,
+        61642,
+        106640,
+        61435
+      ]
+    },
+    {
+      "index": 295,
+      "name": "Shadow Priest #1 Legend – MajorTomHS",
+      "reason": "missing_cards",
+      "detail": [
+        60043
+      ]
+    },
+    {
+      "index": 296,
+      "name": "Combo Priest #106 Legend – Grim_Blazer",
+      "reason": "missing_cards",
+      "detail": [
+        84132,
+        62872,
+        113163,
+        113176
+      ]
+    },
+    {
+      "index": 297,
+      "name": "C’thun Priest #159 Legend – Nagato",
+      "reason": "missing_cards",
+      "detail": [
+        64349
+      ]
+    },
+    {
+      "index": 298,
+      "name": "Combo Questline Priest #373 Legend – Unknown (Score: 21-15)",
+      "reason": "missing_cards",
+      "detail": [
+        64349,
+        84132,
+        62872,
+        113163,
+        113176
+      ]
+    },
+    {
+      "index": 299,
+      "name": "Shadow Priest #9 Legend – sinf3rn0 (Score: 9-1)",
+      "reason": "missing_cards",
+      "detail": [
+        102052
+      ]
+    },
+    {
+      "index": 300,
+      "name": "Renathal Shadow Priest #1 Legend – Virtuspro (Score: 27-16)",
+      "reason": "missing_cards",
+      "detail": [
+        82310,
+        102600,
+        105815,
+        102424
+      ]
+    },
+    {
+      "index": 301,
+      "name": "Thief Questline Priest #321 Legend – Unknown (Score: 9-4)",
+      "reason": "missing_cards",
+      "detail": [
+        64349,
+        105566
+      ]
+    },
+    {
+      "index": 302,
+      "name": "Big Questline Priest #59 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        64349
+      ]
+    },
+    {
+      "index": 303,
+      "name": "Reno Thief Priest #192 Legend – Unknown (Score: 13-3)",
+      "reason": "missing_cards",
+      "detail": [
+        82310,
+        70027,
+        77305
+      ]
+    },
+    {
+      "index": 304,
+      "name": "Shadow Priest #20 Legend – Haeilhs",
+      "reason": "missing_cards",
+      "detail": [
+        78375
+      ]
+    },
+    {
+      "index": 305,
+      "name": "Shadow Priest #472 Legend – cntryk_ (Score: 42-9)",
+      "reason": "missing_cards",
+      "detail": [
+        78375
+      ]
+    },
+    {
+      "index": 306,
+      "name": "Shadow Priest #1 Legend – EL7TE_",
+      "reason": "missing_cards",
+      "detail": [
+        102052
+      ]
+    },
+    {
+      "index": 307,
+      "name": "Big Quest Priest #146 Legend – Unknown (Score: 12-4)",
+      "reason": "missing_cards",
+      "detail": [
+        53932
+      ]
+    },
+    {
+      "index": 308,
+      "name": "Combo Priest #17 Legend – Unknown (Score: 37-20)",
+      "reason": "missing_cards",
+      "detail": [
+        84132,
+        62872,
+        113163,
+        113176
+      ]
+    },
+    {
+      "index": 309,
+      "name": "Renathal Shadow Priest #80 Legend – Unknown (Score: 10-3)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        82310,
+        102600,
+        105815,
+        106713
+      ]
+    },
+    {
+      "index": 310,
+      "name": "Nazmani Priest #115 Legend – Unknown (Score: 9-5)",
+      "reason": "missing_cards",
+      "detail": [
+        84132,
+        71945,
+        61642,
+        106640,
+        62873,
+        106521
+      ]
+    },
+    {
+      "index": 311,
+      "name": "Combo Priest #13 Legend – Haeilhs",
+      "reason": "missing_cards",
+      "detail": [
+        84132,
+        62872,
+        113163,
+        113176,
+        70026
+      ]
+    },
+    {
+      "index": 312,
+      "name": "Big Quest Priest #76 Legend – Unknown (Score: 18-5)",
+      "reason": "missing_cards",
+      "detail": [
+        53932
+      ]
+    },
+    {
+      "index": 313,
+      "name": "Thief Priest #152 Legend – Unknown (Score: 13-8)",
+      "reason": "missing_cards",
+      "detail": [
+        103654
+      ]
+    },
+    {
+      "index": 314,
+      "name": "Thief Questline Priest #27 Legend – Unknown (Score: 9-7)",
+      "reason": "missing_cards",
+      "detail": [
+        64349
+      ]
+    },
+    {
+      "index": 315,
+      "name": "Big Quest Priest #157 Legend – Unknown (Score: 36-19)",
+      "reason": "missing_cards",
+      "detail": [
+        53932
+      ]
+    },
+    {
+      "index": 317,
+      "name": "Clone Mech Paladin #98 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        110751
+      ]
+    },
+    {
+      "index": 318,
+      "name": "Renathal Aura CtA Paladin #139 Legend – Unknown (Score: 9-6)",
+      "reason": "missing_cards",
+      "detail": [
+        61969,
+        61187,
+        62926,
+        70264,
+        100284,
+        78144,
+        84923
+      ]
+    },
+    {
+      "index": 319,
+      "name": "Renathal Aura CtA Paladin #172 Legend – Unknown (Score: 8-3)",
+      "reason": "missing_cards",
+      "detail": [
+        61969,
+        61187,
+        62926,
+        70264,
+        100284,
+        78144,
+        84923
+      ]
+    },
+    {
+      "index": 320,
+      "name": "Clone Mech Paladin #54 Legend – Unknown (Score: 10-8)",
+      "reason": "missing_cards",
+      "detail": [
+        113855,
+        110751,
+        104524
+      ]
+    },
+    {
+      "index": 321,
+      "name": "Clone Mech Paladin #120 Legend – Unknown (Score: 10-3)",
+      "reason": "missing_cards",
+      "detail": [
+        113855,
+        110751,
+        104524
+      ]
+    },
+    {
+      "index": 324,
+      "name": "Renathal Reno Exodia Paladin #324 Legend – Pelthune (Score: 11-2)",
+      "reason": "missing_cards",
+      "detail": [
+        100124,
+        107762,
+        98061,
+        102580,
+        111918,
+        53379,
+        54919,
+        530,
+        84749,
+        106435,
+        61305,
+        98055,
+        104866
+      ]
+    },
+    {
+      "index": 325,
+      "name": "Clone Mech Paladin #162 Legend – Grim_Blazer",
+      "reason": "missing_cards",
+      "detail": [
+        113855
+      ]
+    },
+    {
+      "index": 326,
+      "name": "Lynessa Libram Paladin #191 Legend – Unknown (Score: 9-4)",
+      "reason": "missing_cards",
+      "detail": [
+        55418,
+        105556,
+        106433
+      ]
+    },
+    {
+      "index": 328,
+      "name": "Clone Mech Paladin #431 Legend – Unknown (Score: 9-4)",
+      "reason": "missing_cards",
+      "detail": [
+        113855,
+        110751
+      ]
+    },
+    {
+      "index": 329,
+      "name": "Clone Mech Paladin #183 Legend – Unknown (Score: 9-4)",
+      "reason": "missing_cards",
+      "detail": [
+        2075
+      ]
+    },
+    {
+      "index": 330,
+      "name": "Lynessa Libram Paladin #419 Legend – Unknown (Score: 9-5)",
+      "reason": "training",
+      "detail": "PALADIN/BAR_873,BOT_909,BOT_909,BT_020,BT_020,BT_025,BT_025,ETC_418,GDB_137,GDB_137,GDB_138,GDB_138,GDB_726,GDB_726,GDB_728,GDB_728,GIL_203,JAM_006,TID_077,TID_077,TID_098,TID_098,TOY_811,UNG_961,UNG_961,VAC_507,WW_051,WW_051,WW_336,WW_336/"
+    },
+    {
+      "index": 331,
+      "name": "CtA Paladin #482 Legend – Unknown (Score: 12-2)",
+      "reason": "missing_cards",
+      "detail": [
+        61969,
+        70241,
+        61187,
+        62926,
+        84740,
+        90689,
+        101966,
+        104870
+      ]
+    },
+    {
+      "index": 332,
+      "name": "Renathal CtA Paladin #197 Legend – Unknown (Score: 13-7)",
+      "reason": "missing_cards",
+      "detail": [
+        61969,
+        70241,
+        61187,
+        62926,
+        84740,
+        90689,
+        95350,
+        101966,
+        104870,
+        64372
+      ]
+    },
+    {
+      "index": 333,
+      "name": "CtA Paladin #62 Legend – Haeilhs (Score: 24-11)",
+      "reason": "missing_cards",
+      "detail": [
+        61969,
+        70241,
+        61187,
+        62926,
+        84740,
+        90689
+      ]
+    },
+    {
+      "index": 334,
+      "name": "Renathal Infinity Paladin #237 Legend – Aggressive",
+      "reason": "missing_cards",
+      "detail": [
+        530,
+        105556
+      ]
+    },
+    {
+      "index": 336,
+      "name": "Renathal CtA Paladin #259 Legend – Unknown (Score: 11-7)",
+      "reason": "missing_cards",
+      "detail": [
+        61969,
+        61187,
+        62926,
+        84740,
+        100284,
+        73434
+      ]
+    },
+    {
+      "index": 337,
+      "name": "Clone Mech Paladin #228 Legend – Unknown (Score: 10-8)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        113855,
+        110751
+      ]
+    },
+    {
+      "index": 338,
+      "name": "Renathal CtA Paladin #310 Legend – Unknown (Score: 20-15)",
+      "reason": "missing_cards",
+      "detail": [
+        61969,
+        61187,
+        62926,
+        84740,
+        100284,
+        73434
+      ]
+    },
+    {
+      "index": 340,
+      "name": "Clone Mech Paladin #364 Legend – senshiwuafu",
+      "reason": "missing_cards",
+      "detail": [
+        113855,
+        112530
+      ]
+    },
+    {
+      "index": 341,
+      "name": "Renathal Reno Aura Paladin #51 Legend – Unknown (Score: 12-7)",
+      "reason": "missing_cards",
+      "detail": [
+        100124,
+        61969,
+        98061,
+        102580,
+        102576,
+        64523,
+        67040,
+        102418,
+        111918,
+        53379,
+        84399
+      ]
+    },
+    {
+      "index": 342,
+      "name": "Clone Mech Paladin #31 Legend – Unknown (Score: 19-8)",
+      "reason": "training",
+      "detail": "PALADIN/AV_343,BE_999,BE_999,BOT_021,BOT_021,BOT_563,BOT_563,DRG_225,DRG_225,ETC_106,ETC_106,JAIL_397,KAR_061,LEG_TTN_908,LEG_TTN_908,NX2_022,NX2_022,SC_405,SC_405,TLC_438,TLC_438,TOY_330,TSC_059,TSC_059,TSC_079,TSC_079,TSC_928,TSC_928,TTN_860,TTN_860/JAIL_397:BOT_907,TOY_330:TOY_330t11,TOY_330:TOY_330t95,TOY_330:TOY_330t98"
+    },
+    {
+      "index": 343,
+      "name": "Renathal Reno Aura Paladin #51 Legend – Unknown (Score: 15-6)",
+      "reason": "missing_cards",
+      "detail": [
+        100124,
+        61969,
+        110853,
+        70241,
+        98061,
+        102580,
+        102576,
+        64523,
+        67040,
+        111918,
+        103629
+      ]
+    },
+    {
+      "index": 344,
+      "name": "Renathal Reno Aura Paladin #194 Legend – Unknown (Score: 7-4)",
+      "reason": "missing_cards",
+      "detail": [
+        100124,
+        78375,
+        61969,
+        98061,
+        102580,
+        102576,
+        64523,
+        67040,
+        102418,
+        111918,
+        53379,
+        103629
+      ]
+    },
+    {
+      "index": 345,
+      "name": "Clone Mech Paladin #258 Legend – syubun1486 (Score: 32-3)",
+      "reason": "missing_cards",
+      "detail": [
+        110440
+      ]
+    },
+    {
+      "index": 346,
+      "name": "Renathal Reno Aura Paladin #69 Legend – Unknown (Score: 8-4)",
+      "reason": "missing_cards",
+      "detail": [
+        100124,
+        61969,
+        98061,
+        102580,
+        102576,
+        64523,
+        67040,
+        102418,
+        111918,
+        53379,
+        103629
+      ]
+    },
+    {
+      "index": 348,
+      "name": "Renathal Reno Aura Paladin #289 Legend – Unknown (Score: 16-6)",
+      "reason": "missing_cards",
+      "detail": [
+        100124,
+        61969,
+        98061,
+        102580,
+        102576,
+        64523,
+        67040,
+        102418,
+        111918,
+        103629
+      ]
+    },
+    {
+      "index": 349,
+      "name": "Yogg Paladin #46 Legend – Jraffe (Score: 23-10)",
+      "reason": "missing_cards",
+      "detail": [
+        64523,
+        70264,
+        67211
+      ]
+    },
+    {
+      "index": 350,
+      "name": "Renathal Reno Aura Paladin #40 Legend – Acil (Score: 9-2)",
+      "reason": "missing_cards",
+      "detail": [
+        100124,
+        98061,
+        102580,
+        102576,
+        67040,
+        103629,
+        54919,
+        91252,
+        103630,
+        106435,
+        62587,
+        100195
+      ]
+    },
+    {
+      "index": 351,
+      "name": "CtA Paladin #37 Legend – Unknown (Score: 9-5)",
+      "reason": "missing_cards",
+      "detail": [
+        61969,
+        70241,
+        61187,
+        62926,
+        84740,
+        90689,
+        101966
+      ]
+    },
+    {
+      "index": 352,
+      "name": "Renathal Reno Aura Paladin #317 Legend – Unknown (Score: 8-3)",
+      "reason": "missing_cards",
+      "detail": [
+        100124,
+        61969,
+        98061,
+        102580,
+        102576,
+        53379,
+        61950,
+        54919,
+        95350,
+        84749,
+        103630
+      ]
+    },
+    {
+      "index": 353,
+      "name": "Renathal Yogg Druid #322 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        110440
+      ]
+    },
+    {
+      "index": 355,
+      "name": "Barnes Druid #136 Legend – Unknown (Score: 8-4)",
+      "reason": "missing_cards",
+      "detail": [
+        56622,
+        104596,
+        104665
+      ]
+    },
+    {
+      "index": 356,
+      "name": "Champions Druid #161 Legend – Unknown (Score: 12-6)",
+      "reason": "missing_cards",
+      "detail": [
+        61503
+      ]
+    },
+    {
+      "index": 357,
+      "name": "Renathal Mill Druid #12 Legend – Unknown (Score: 8-3)",
+      "reason": "missing_cards",
+      "detail": [
+        108337,
+        106369,
+        79748,
+        101566
+      ]
+    },
+    {
+      "index": 358,
+      "name": "Astral Druid #282 Legend – Unknown (Score: 9-5)",
+      "reason": "missing_cards",
+      "detail": [
+        105795,
+        56678
+      ]
+    },
+    {
+      "index": 359,
+      "name": "Renathal Reno Druid #66 Legend – Unknown (Score: 21-17)",
+      "reason": "missing_cards",
+      "detail": [
+        67237,
+        91511
+      ]
+    },
+    {
+      "index": 360,
+      "name": "C’Thun Druid #246 Legend – Unknown (Score: 36-20)",
+      "reason": "missing_cards",
+      "detail": [
+        79779,
+        94205,
+        56189
+      ]
+    },
+    {
+      "index": 361,
+      "name": "Renathal Beetle Druid #156 Legend – Unknown (Score: 10-6)",
+      "reason": "missing_cards",
+      "detail": [
+        79779,
+        94205,
+        113184,
+        56189,
+        106673
+      ]
+    },
+    {
+      "index": 362,
+      "name": "Dragon Druid #201 Legend – Unknown (Score: 20-14)",
+      "reason": "missing_cards",
+      "detail": [
+        79779,
+        97629
+      ]
+    },
+    {
+      "index": 363,
+      "name": "Mecha’thun Druid #469 Legend – Unknown (Score: 13-9)",
+      "reason": "missing_cards",
+      "detail": [
+        56678,
+        56677,
+        59555,
+        63332
+      ]
+    },
+    {
+      "index": 364,
+      "name": "C’Thun Druid #425 Legend – Unknown (Score: 35-25)",
+      "reason": "missing_cards",
+      "detail": [
+        79779,
+        94205,
+        56189
+      ]
+    },
+    {
+      "index": 366,
+      "name": "Renathal Dragon Druid #120 Legend – Unknown (Score: 36-25)",
+      "reason": "missing_cards",
+      "detail": [
+        61950,
+        94205,
+        113184,
+        104583
+      ]
+    },
+    {
+      "index": 367,
+      "name": "Barnes Druid #239 Legend – Unknown (Score: 15-9)",
+      "reason": "missing_cards",
+      "detail": [
+        56622,
+        104596,
+        104665
+      ]
+    },
+    {
+      "index": 369,
+      "name": "Renathal Dungar Druid #213 Legend – Unknown (Score: 18-6)",
+      "reason": "missing_cards",
+      "detail": [
+        110859
+      ]
+    },
+    {
+      "index": 370,
+      "name": "Renathal Reno Druid #47 Legend – Unknown (Score: 16-7)",
+      "reason": "missing_cards",
+      "detail": [
+        67237
+      ]
+    },
+    {
+      "index": 371,
+      "name": "Barnes Druid #215 Legend – Unknown (Score: 9-4)",
+      "reason": "missing_cards",
+      "detail": [
+        56622,
+        104596,
+        104665
+      ]
+    },
+    {
+      "index": 372,
+      "name": "Renathal Malygos Druid #22 Legend – DruidDrug",
+      "reason": "missing_cards",
+      "detail": [
+        105795
+      ]
+    },
+    {
+      "index": 374,
+      "name": "Renathal Dragon Druid #95 Legend – Unknown (Score: 11-6)",
+      "reason": "missing_cards",
+      "detail": [
+        94205,
+        113184,
+        101566
+      ]
+    },
+    {
+      "index": 379,
+      "name": "Mecha’thun Druid #86 Legend – Unknown (Score: 24-5)",
+      "reason": "missing_cards",
+      "detail": [
+        56678,
+        56677,
+        59555,
+        63332
+      ]
+    },
+    {
+      "index": 380,
+      "name": "Renathal Reno Druid #64 Legend – Unknown (Score: 17-6)",
+      "reason": "missing_cards",
+      "detail": [
+        67237,
+        55432
+      ]
+    },
+    {
+      "index": 381,
+      "name": "Renathal Quest Druid #200 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        94822,
+        2042,
+        60916,
+        80084,
+        80537,
+        85053,
+        94251,
+        101975,
+        120580
+      ]
+    },
+    {
+      "index": 382,
+      "name": "Renathal Mill Druid #119 Legend – Unknown (Score: 18-13)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        108337,
+        79748
+      ]
+    },
+    {
+      "index": 383,
+      "name": "Mecha’thun Druid #149 Legend – Unknown (Score: 49-19)",
+      "reason": "missing_cards",
+      "detail": [
+        56678,
+        56677,
+        59555,
+        63332
+      ]
+    },
+    {
+      "index": 384,
+      "name": "Renathal Deios Druid #90 Legend – Unknown (Score: 32-21)",
+      "reason": "missing_cards",
+      "detail": [
+        59029,
+        113183
+      ]
+    },
+    {
+      "index": 385,
+      "name": "Renathal Dragon Druid #74 Legend – Unknown (Score: 14-10)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        94205,
+        113184
+      ]
+    },
+    {
+      "index": 386,
+      "name": "Renathal Yogg Druid #24 Legend – Unknown (Score: 8-2)",
+      "reason": "missing_cards",
+      "detail": [
+        110440,
+        105797,
+        108337
+      ]
+    },
+    {
+      "index": 387,
+      "name": "Mecha’thun Druid #120 Legend – Unknown (Score: 8-6)",
+      "reason": "missing_cards",
+      "detail": [
+        56678,
+        56677,
+        59555,
+        63332
+      ]
+    },
+    {
+      "index": 389,
+      "name": "Renathal Secret Mage #87 Legend – Unknown (Score: 13-6)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        78397,
+        84426,
+        106369,
+        96903,
+        103654,
+        56389,
+        84736,
+        107878
+      ]
+    },
+    {
+      "index": 390,
+      "name": "Hostage Mage #182 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        95336,
+        77609,
+        113178,
+        59621,
+        103354,
+        65682,
+        103350,
+        106375,
+        101874,
+        63062
+      ]
+    },
+    {
+      "index": 391,
+      "name": "Renathal Reno Big Spell Mage #269 Legend – Unknown (Score: 12-6)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        95336,
+        110965,
+        103354,
+        103350,
+        105797,
+        106375,
+        110757,
+        101876,
+        61179,
+        67874,
+        101879,
+        96627,
+        53823,
+        84356,
+        67873
+      ]
+    },
+    {
+      "index": 392,
+      "name": "Quest Mage #485 Legend – Unknown (Score: 8-4)",
+      "reason": "missing_cards",
+      "detail": [
+        97360,
+        101874,
+        84426,
+        61957,
+        65140,
+        110795
+      ]
+    },
+    {
+      "index": 394,
+      "name": "Renathal Secret Mage #449 Legend – Unknown (Score: 9-6)",
+      "reason": "missing_cards",
+      "detail": [
+        95336,
+        78397,
+        101033,
+        53823,
+        70011,
+        79486,
+        53822,
+        56386,
+        61584,
+        61585,
+        61589,
+        63553,
+        78371,
+        84351,
+        97406
+      ]
+    },
+    {
+      "index": 395,
+      "name": "Renathal Reno Big Spell Mage #137 Legend – revshion (Score: 14-1)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        95336,
+        110965,
+        103354,
+        103350,
+        105797,
+        106375,
+        110757,
+        101876,
+        61179,
+        67874,
+        101879,
+        96627,
+        53823,
+        84356,
+        67873
+      ]
+    },
+    {
+      "index": 397,
+      "name": "Renathal LPG Mage #157 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        77609,
+        113178,
+        59621,
+        97360,
+        63673,
+        111981
+      ]
+    },
+    {
+      "index": 398,
+      "name": "Renathal Reno Big Spell Mage #50 Legend – Unknown (Score: 13-1)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        106374,
+        107762,
+        95336,
+        77609,
+        113178,
+        110965,
+        103354,
+        65682,
+        103350,
+        105797,
+        106375,
+        101876,
+        61179,
+        67874,
+        96627,
+        67224
+      ]
+    },
+    {
+      "index": 399,
+      "name": "Renathal Hostage Mage #399 Legend – Unknown (Score: 6-4)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        107762,
+        95336,
+        77609,
+        113178,
+        59621,
+        110965,
+        103354,
+        65682,
+        103350,
+        101874,
+        63062,
+        100553
+      ]
+    },
+    {
+      "index": 401,
+      "name": "Renathal Reno Exodia Mage #34 Legend – Unknown (Score: 18-14)",
+      "reason": "missing_cards",
+      "detail": [
+        64430
+      ]
+    },
+    {
+      "index": 402,
+      "name": "Renathal LPG Mage #85 Legend – Unknown (Score: 13-6)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        107762,
+        77609,
+        113178,
+        59621,
+        110965,
+        79779,
+        97360,
+        63673,
+        86317
+      ]
+    },
+    {
+      "index": 404,
+      "name": "Renathal Quest Mage #56 Legend – Unknown (Score: 7-3)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        77609,
+        113178,
+        59621,
+        97360
+      ]
+    },
+    {
+      "index": 406,
+      "name": "Renathal Exodia Mage #158 Legend – Unknown (Score: 10-3)",
+      "reason": "missing_cards",
+      "detail": [
+        78375,
+        66848,
+        77609,
+        113178,
+        59621,
+        97360
+      ]
+    },
+    {
+      "index": 408,
+      "name": "Renathal Secret Mage #21 Legend – Unknown (Score: 8-5)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        95336,
+        110965,
+        103354,
+        105797,
+        106375,
+        101876,
+        107753,
+        108431,
+        78397,
+        70011,
+        70204,
+        79486,
+        96903,
+        61672,
+        72938,
+        108515
+      ]
+    },
+    {
+      "index": 411,
+      "name": "Renathal Quest Mage #222 Legend – Unknown (Score: 12-3)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        107762,
+        77609,
+        113178,
+        59621,
+        110965,
+        97360
+      ]
+    },
+    {
+      "index": 413,
+      "name": "Renathal Reno Exodia Mage #494 Legend – 無形楼 (Score: 37-14)",
+      "reason": "missing_cards",
+      "detail": [
+        108337,
+        106369
+      ]
+    },
+    {
+      "index": 414,
+      "name": "Renathal Secret Mage #12 Legend – Unknown (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        95336,
+        110965,
+        103354,
+        105797,
+        106375,
+        101876,
+        107753,
+        108431,
+        78397,
+        70011,
+        70204,
+        79486,
+        96903,
+        61672,
+        72938,
+        108515
+      ]
+    },
+    {
+      "index": 416,
+      "name": "Renathal Reno Big Spell Mage #182 Legend – Acil",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        95336,
+        110965,
+        103354,
+        65682,
+        103350,
+        105797,
+        106375,
+        110757,
+        101876,
+        106715,
+        61179,
+        67874,
+        101879,
+        108431,
+        70204
+      ]
+    },
+    {
+      "index": 418,
+      "name": "Renathal Quest Mage #40 Legend – Unknown (Score: 8-3)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        77609,
+        113178,
+        59621,
+        97360
+      ]
+    },
+    {
+      "index": 419,
+      "name": "Renathal Reno Big Spell Mage #476 Legend – Acil",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        110965,
+        103354,
+        65682,
+        105797,
+        106375,
+        110757,
+        101876,
+        61179,
+        67874,
+        101879,
+        107753,
+        96627,
+        84356,
+        90671
+      ]
+    },
+    {
+      "index": 421,
+      "name": "Renathal Quest Mage #421 Legend – Unknown (Score: 37-17)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        107762,
+        77609,
+        113178,
+        59621,
+        110965,
+        79779,
+        97360
+      ]
+    },
+    {
+      "index": 423,
+      "name": "Renathal Reno Hostage Mage #309 Legend – Unknown (Score: 7-5)",
+      "reason": "missing_cards",
+      "detail": [
+        66848,
+        107762,
+        95336,
+        77609,
+        113178,
+        59621,
+        110965,
+        103354,
+        65682,
+        103350,
+        110757,
+        101879,
+        107753,
+        110442
+      ]
+    },
+    {
+      "index": 424,
+      "name": "Flamewaker Mage #465 Legend – _valvenya (Score: 33-9)",
+      "reason": "missing_cards",
+      "detail": [
+        101874,
+        84426,
+        61957,
+        65140,
+        110795
+      ]
+    },
+    {
+      "index": 425,
+      "name": "Pirate Rogue #200 Legend – Unknown (Score: 7-3)",
+      "reason": "missing_cards",
+      "detail": [
+        107764,
+        74890,
+        86487,
+        103164,
+        107815,
+        77210,
+        107114
+      ]
+    },
+    {
+      "index": 427,
+      "name": "Illusionist Rogue #233 Legend – kwareon (Score: 10-0)",
+      "reason": "missing_cards",
+      "detail": [
+        61154
+      ]
+    },
+    {
+      "index": 430,
+      "name": "Pirate Rogue #232 Legend – Unknown (Score: 29-22)",
+      "reason": "missing_cards",
+      "detail": [
+        107764,
+        74890,
+        86487,
+        103164,
+        107815,
+        77210,
+        107114
+      ]
+    },
+    {
+      "index": 431,
+      "name": "JtU Quest Rogue #380 Legend – Grim_Blazer",
+      "reason": "missing_cards",
+      "detail": [
+        86092,
+        55103,
+        58794,
+        97638
+      ]
+    },
+    {
+      "index": 434,
+      "name": "Renathal Velarok Rogue #375 Legend – Unknown (Score: 22-17)",
+      "reason": "missing_cards",
+      "detail": [
+        107764,
+        66939,
+        55095,
+        59556,
+        70202,
+        71289,
+        90583,
+        97640,
+        101134,
+        103433,
+        109463
+      ]
+    },
+    {
+      "index": 435,
+      "name": "Yogg Rogue #433 Legend – Unknown (Score: 7-4)",
+      "reason": "missing_cards",
+      "detail": [
+        104864,
+        60043,
+        86092
+      ]
+    },
+    {
+      "index": 436,
+      "name": "Miracle Rogue #382 Legend – Morinmeth",
+      "reason": "missing_cards",
+      "detail": [
+        104864
+      ]
+    },
+    {
+      "index": 437,
+      "name": "Miracle Rogue #97 Legend – spite (Score: 33-11)",
+      "reason": "missing_cards",
+      "detail": [
+        104864
+      ]
+    },
+    {
+      "index": 438,
+      "name": "Miracle Rogue #115 Legend – spite (Score: 20-7)",
+      "reason": "missing_cards",
+      "detail": [
+        104864
+      ]
+    },
+    {
+      "index": 439,
+      "name": "N’Zoth Rogue #2 Legend – branvaz (Score: 26-13)",
+      "reason": "missing_cards",
+      "detail": [
+        86092
+      ]
+    },
+    {
+      "index": 441,
+      "name": "Yogg Rogue #265 Legend – Unknown (Score: 10-3)",
+      "reason": "missing_cards",
+      "detail": [
+        104864
+      ]
+    },
+    {
+      "index": 443,
+      "name": "Miracle Rogue #1 Legend – 天翔丨小司机 (Score: 212-129)",
+      "reason": "missing_cards",
+      "detail": [
+        104864
+      ]
+    },
+    {
+      "index": 444,
+      "name": "Miracle Rogue #211 Legend – Piotrasz (Score: 13-9)",
+      "reason": "missing_cards",
+      "detail": [
+        104864
+      ]
+    },
+    {
+      "index": 446,
+      "name": "Illusionist Rogue #24 Legend – Unknown (Score: 10-8)",
+      "reason": "missing_cards",
+      "detail": [
+        107762
+      ]
+    },
+    {
+      "index": 448,
+      "name": "Miracle Rogue #22 Legend – Unknown (Score: 22-11)",
+      "reason": "missing_cards",
+      "detail": [
+        104864,
+        98377
+      ]
+    },
+    {
+      "index": 450,
+      "name": "Yogg Rogue #67 Legend – sinf3rn0 (Score: 43-25)",
+      "reason": "missing_cards",
+      "detail": [
+        104864
+      ]
+    },
+    {
+      "index": 451,
+      "name": "Illusionist Rogue #37 Legend – AntiFun (Score: 9-3)",
+      "reason": "missing_cards",
+      "detail": [
+        107762,
+        107753,
+        90356
+      ]
+    },
+    {
+      "index": 452,
+      "name": "Yogg Rogue #18 Legend – Unknown (Score: 16-12)",
+      "reason": "missing_cards",
+      "detail": [
+        74890,
+        86487,
+        103164
+      ]
+    },
+    {
+      "index": 454,
+      "name": "Miracle Rogue #238 Legend – ZeddyHS (Score: 19-3)",
+      "reason": "missing_cards",
+      "detail": [
+        104864
+      ]
+    },
+    {
+      "index": 455,
+      "name": "Renathal Reno Rogue #310 Legend – Unknown (Score: 15-11)",
+      "reason": "missing_cards",
+      "detail": [
+        106374,
+        107762,
+        110757,
+        86092,
+        107764,
+        66939,
+        54426,
+        61635,
+        63381,
+        105142,
+        108967
+      ]
+    },
+    {
+      "index": 456,
+      "name": "Renathal Reno Rogue #448 Legend – Unknown (Score: 11-4)",
+      "reason": "missing_cards",
+      "detail": [
+        106374,
+        107762,
+        110757,
+        86092,
+        107764,
+        66939,
+        54426,
+        61635,
+        63381,
+        105142
+      ]
+    },
+    {
+      "index": 457,
+      "name": "Miracle Rogue #1 Legend – 大神丨香椎",
+      "reason": "missing_cards",
+      "detail": [
+        104864
+      ]
+    },
+    {
+      "index": 458,
+      "name": "Illusionist Rogue #29 Legend – UnnerfQuasar (Score: 8-2)",
+      "reason": "missing_cards",
+      "detail": [
+        107762
+      ]
+    },
+    {
+      "index": 459,
+      "name": "Illusionist Rogue #18 Legend – NoMercy (Score: 25-13)",
+      "reason": "missing_cards",
+      "detail": [
+        107762
+      ]
+    },
+    {
+      "index": 460,
+      "name": "Miracle Rogue #1 Legend – Karasu (Score: 34-11)",
+      "reason": "missing_cards",
+      "detail": [
+        104864,
+        98377
+      ]
+    }
+  ],
+  "shortfall": 0,
+  "models": {
+    "wild-exit-v1": "bded2451b29186f6230030ade1eb83d1d5d618b26ada37a102d82f29c8a01b09",
+    "wild-exit-v2": "d382c67fd1301f2633a7f1a75d4e7b8c2f6b18f4c0e12b05f0ba0f8f5df25cf8"
+  },
+  "sources_sha256": "4258494fbc14d515ff1d0aba57032baa11961c7bc16477614897d5c07b25b01d",
+  "opponents_sha256": "ef1ec37735a12072bf1124824ff55a172a676b6e253f645f298b62d5108d044b",
+  "decks_sha256": "f0a542d1023b8132b960cc976391ae542fe9f9f6b050e9119b74da52cabece7c",
+  "baseline_sha256": "ca3829ec567d5f950278cafd29d837e7c7588f5a110d0fdf0c35044494f67ff2",
+  "weights_verified": true,
+  "sealed_manifest_sha256": "9bebf613f5565201d82e7784bcc717770ef5f6ee075bf2140c677d7900ff3c89"
+}
