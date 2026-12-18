@@ -203,6 +203,25 @@ export interface ApiResult {
   [key: string]: unknown;
 }
 
+export type WildModel = {
+  id: string;
+  version: string;
+  kind: 'general' | 'specialist';
+  deck_code?: string;
+  schema: number;
+  card_build: string;
+  vocab_size: number;
+  vocab_sha256: string;
+  sha256: string;
+  training: { games: number; epochs: number };
+  evaluation: Record<string, unknown> | null;
+};
+
+export type WildModelAction = File | { action: 'list' } | { action: 'select'; id: string };
+export type WildModelResult =
+  | { ok: true; selected_id: string | null; models: (WildModel | { id: string; error: string })[] }
+  | { ok: false; error: string };
+
 export interface WildDeck {
   id: string;
   name: string;
@@ -299,6 +318,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ match_mode }),
     }),
+
+  wildModels: (body: WildModelAction) =>
+    requestJson<WildModelResult>('/api/advisor/models', body instanceof File
+      ? { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body }
+      : { method: 'POST', body: JSON.stringify(body) }, 120000),
 
   wildDecks: (body: WildDeckAction) =>
     requestJson<WildDeckResult>('/api/advisor/decks', {
