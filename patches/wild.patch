@@ -1514,7 +1514,7 @@ index 25fae14..235a393 100644
      };
  
 diff --git a/exp/AutoStoneWorker.cs b/exp/AutoStoneWorker.cs
-index 1a47f3f..d685148 100644
+index 1a47f3f..e836af8 100644
 --- a/exp/AutoStoneWorker.cs
 +++ b/exp/AutoStoneWorker.cs
 @@ -3,6 +3,7 @@ using System.Globalization;
@@ -1696,16 +1696,21 @@ index 1a47f3f..d685148 100644
                  Interlocked.Increment(ref games);
                  Interlocked.Add(ref steps, trace.Steps.Count);
                  Interlocked.Add(ref turnsSeat1, trace.TurnsSeat1);
-@@ -2635,7 +2665,7 @@ internal static partial class TurnValueExperiment
+@@ -2633,9 +2663,11 @@ internal static partial class TurnValueExperiment
+             }
+             catch (Exception error) when (error is not OutOfMemoryException)
              {
-                 Console.Error.WriteLine($"seed {seed} seat {seat} group {group}: {error.GetType().Name}: {error.Message}");
+-                Console.Error.WriteLine($"seed {seed} seat {seat} group {group}: {error.GetType().Name}: {error.Message}");
++                var message = $"seed {seed} seat {seat} group {group}: {error.GetType().Name}: {error.Message}";
++                if (mode == GenerationFormat.Wild) message += Environment.NewLine + error.StackTrace;
++                Console.Error.WriteLine(message);
              }
 -        });
 +        }, seedStep);
          int errors = run.Games * groups - games;
          Console.WriteLine(JsonSerializer.Serialize(new { games, errors, steps, mull_draws = mullDraws,
              TurnsSeat1 = turnsSeat1, TurnsSeat2 = turnsSeat2,
-@@ -2649,7 +2679,18 @@ internal static partial class TurnValueExperiment
+@@ -2649,7 +2681,18 @@ internal static partial class TurnValueExperiment
          [property: JsonIgnore] long DecisionTicks, double? MaxDecisionMs = null, double? MaxTurnMs = null,
          double? AvgTurnMs = null, int? TimedTurns = null,
          [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string Error = null,
@@ -1725,7 +1730,7 @@ index 1a47f3f..d685148 100644
  
      public static int AutoStoneDuel(string[] args) => AutoStoneDuelCore(args, mineHpProbe: false);
  
-@@ -2679,7 +2720,45 @@ internal static partial class TurnValueExperiment
+@@ -2679,7 +2722,45 @@ internal static partial class TurnValueExperiment
              if (logTurns) AutopsyCheckOutputPaths(turnLogPath, search.EvDiagLog);
              if (search.ExplainLog.Length > 0) AutopsyCheckOutputPaths(search.ExplainLog, search.EvDiagLog);
          }
@@ -1772,7 +1777,7 @@ index 1a47f3f..d685148 100644
          var v63 = AutoV63Context.Create(search, run.Brain);
          var truncOpp = AutoTruncOppContext.Create(search, options, run);
          int lethalMs = V7Int(options, "lethal_ms", 15);
-@@ -2702,11 +2781,33 @@ internal static partial class TurnValueExperiment
+@@ -2702,11 +2783,33 @@ internal static partial class TurnValueExperiment
          var writers = logTurns ? AutopsyOpenOutputs(outPath, turnLogPath) : (V7Output(outPath), null);
          using var output = writers.Item1;
          using var turnOutput = writers.Item2;
@@ -1808,7 +1813,7 @@ index 1a47f3f..d685148 100644
              var (deck1, deck2) = seat == 1 ? (primary, opponent) : (opponent, primary);
              var trace = new AutoMatchTrace(seed, deck1, deck2, run.Brain, captureOpening: false, privileged: false);
              var learner = new AutoStoneSeatPolicy(model, seed, seat, primary, 0, lethalMs, search, trace, group: 0, mullDraws,
-@@ -2715,9 +2816,10 @@ internal static partial class TurnValueExperiment
+@@ -2715,9 +2818,10 @@ internal static partial class TurnValueExperiment
                  trace, learner, lethalCap, defenseCap);
              int winner = -1, turns = 0;
              string errorMessage = null;
@@ -1820,7 +1825,7 @@ index 1a47f3f..d685148 100644
                      opponentModel, seed, 3 - seat, opponent, 0, lethalMs, opponentSearch, trace,
                      group: 0, mullDraws, v63, truncOpp: truncOpp);
                  (winner, turns) = AutoPlayMatch(run, seed, seat, primary, opponent, trace, learner, adversary, settings,
-@@ -2734,7 +2836,15 @@ internal static partial class TurnValueExperiment
+@@ -2734,7 +2838,15 @@ internal static partial class TurnValueExperiment
                  AutoLatency(learner.MaxDecisionTicks, learner.DecisionCount > 0 ? 1 : 0),
                  AutoLatency(learner.MaxTurnTicks, learner.TimedTurns > 0 ? 1 : 0),
                  AutoLatency(learner.DecisionTicks, learner.TimedTurns), learner.TimedTurns, errorMessage,
@@ -1837,7 +1842,7 @@ index 1a47f3f..d685148 100644
              results[index] = result;
              if (!mineHpProbe) AutoWrite(output, result);
              if (winner >= 0 && autopsy != null)
-@@ -2765,7 +2875,7 @@ internal static partial class TurnValueExperiment
+@@ -2765,7 +2877,7 @@ internal static partial class TurnValueExperiment
          var stats = Count(valid);
          Console.WriteLine(JsonSerializer.Serialize(new
          {
@@ -1846,7 +1851,7 @@ index 1a47f3f..d685148 100644
              S1 = SeatStats(1), S2 = SeatStats(2),
              avgDecisionMs = AutoLatency(valid.Sum(g => g.DecisionTicks), valid.Sum(g => (long)g.Steps)),
              avgSteps = valid.Length == 0 ? (double?)null : valid.Average(g => g.Steps),
-@@ -2777,7 +2887,7 @@ internal static partial class TurnValueExperiment
+@@ -2777,7 +2889,7 @@ internal static partial class TurnValueExperiment
              MissedFreeDamageSeat2 = valid.Sum(g => g.MissedFreeDamageSeat2),
              seconds = timer.Elapsed.TotalSeconds
          }));
@@ -1855,7 +1860,7 @@ index 1a47f3f..d685148 100644
  
          static (int games, int wins, int draws, double? winrate) Count(AutoDuelGame[] games)
          {
-@@ -2875,7 +2985,7 @@ internal static partial class TurnValueExperiment
+@@ -2875,7 +2987,7 @@ internal static partial class TurnValueExperiment
                  if (ev.EventType == AutoPlay + 1 && (TryCard(ev.SourceCardId)?.IsSecret == true ||
                      ev.SourceCardId == "UNKNOWN_SECRET" && !string.IsNullOrEmpty(ev.TargetCardId)))
                      secretLeaks++;
@@ -1864,7 +1869,7 @@ index 1a47f3f..d685148 100644
                      (!string.IsNullOrEmpty(ev.SourceCardId) || !string.IsNullOrEmpty(ev.TargetCardId)))
                      hiddenChooseLeaks++;
              }
-@@ -2896,7 +3006,7 @@ internal static partial class TurnValueExperiment
+@@ -2896,7 +3008,7 @@ internal static partial class TurnValueExperiment
                          a.TargetIsOwnHero, a.TargetIsEnemyHero)).Count() < step.Actions.Length)
                      duplicate++;
                  if (step.Actions.Any(a => a.SourceTokenIdx < 1 &&
