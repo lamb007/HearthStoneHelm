@@ -23,7 +23,7 @@ def describe(path, evaluation):
         entries = checkpoint.infolist()
         if (sum(e.file_size for e in entries) > MAX_PACKAGE
                 or any(e.filename.endswith("/constants.pkl") for e in entries)):
-            raise ValueError("仅支持 wild_train 导出的权重文件。")
+            raise ValueError("仅支持狂野训练程序导出的权重文件。")
     try:
         data = load_wild(path)
     except ValueError as exc:
@@ -36,8 +36,15 @@ def describe(path, evaluation):
         raise ValueError("评测报告的 candidate 必须与模型版本一致。")
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    if evaluation and evaluation.get("candidate_sha256", digest) != digest:
-        raise ValueError("评测报告的 candidate_sha256 与模型权重不符。")
+    if evaluation:
+        # Older packages could include a version-only summary.
+        required = "native" in evaluation or info["training"].get("method") == "exit"
+        if (required or "candidate_sha256" in evaluation) and evaluation.get("candidate_sha256") != digest:
+            raise ValueError("评测报告的 candidate_sha256 缺失或与模型权重不符。")
+        if "native" in evaluation:
+            for field in ("match_mode", "card_build"):
+                if evaluation.get(field) != info[field]:
+                    raise ValueError(f"评测报告的 {field} 必须与模型一致。")
     return {**info, "sha256": digest, "vocab_sha256": VOCAB_SHA256,
             "vocab_size": len(data["vocab"]), "evaluation": evaluation}
 

@@ -36,6 +36,8 @@ def package(tmp_path_factory):
     info = torch.load(MODEL, map_location="cpu", weights_only=True)["wild"]
     folder = tmp_path_factory.mktemp("transfer")
     report = {"candidate": info["version"], "baseline": "first", "games": 2}
+    if info["training"].get("method") == "exit":
+        report["candidate_sha256"] = hashlib.sha256(MODEL.read_bytes()).hexdigest()
     evaluation = folder / "eval.json"
     evaluation.write_text(json.dumps(report))
     if supplied := os.getenv("HELM_WILD_REPORT"):
@@ -109,12 +111,24 @@ def test_broken_imports_preserve_the_active_model(package, windows):
     with zipfile.ZipFile(buf, "w") as archive:
         archive.writestr("manifest.json", manifest)
     reject(buf.getvalue(), "model.pt")
-    for reason in ("词表", "260747"):
+    for field, value in [("card_build", "old"), ("match_mode", "standard"),
+                         ("candidate", "different"), ("candidate_sha256", "0" * 64)]:
+        modified = json.loads(manifest)
+        report = modified["evaluation"]
+        report.update(native=report.get("native", {}), card_build="260747", match_mode="wild",
+                      candidate_sha256=modified["sha256"])
+        report[field] = value
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as archive:
+            archive.writestr("manifest.json", json.dumps(modified))
+            archive.write(MODEL, "model.pt")
+        reject(buf.getvalue(), field)
+    for field, reason in [("vocab", "词表"), ("schema", "260747"), ("card_build", "260747")]:
         data = torch.load(MODEL, map_location="cpu", weights_only=True)
-        if reason == "词表":
+        if field == "vocab":
             data["vocab"].popitem()
         else:
-            data["wild"]["schema"] = 2
+            data["wild"][field] = "old"
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as archive:
             archive.writestr("manifest.json", manifest)
@@ -153,13 +167,14 @@ def specialist(tmp_path_factory):
 
 def test_switch_restart_and_roll_back_with_offline_models(windows, package, specialist):
     target, _, report = package
-    general, = windows({"action": "import", "package": target.read_bytes()})["models"]
+    previous, = windows({"action": "import", "package": specialist.read_bytes()})["models"]
+    assert previous["deck_code"] in previous["training"]["decks"]
+    assert windows({"action": "select", "id": previous["id"]})["ok"]
+    library = windows({"action": "import", "package": target.read_bytes()})
+    assert library["selected_id"] == previous["id"]
+    general, = [model for model in library["models"] if model["kind"] == "general"]
+    assert general["evaluation"] == report
     assert windows({"action": "select", "id": general["id"]})["ok"]
-    library = windows({"action": "import", "package": specialist.read_bytes()})
-    assert library["selected_id"] == general["id"]
-    other, = [model for model in library["models"] if model["kind"] == "specialist"]
-    assert other["deck_code"] in other["training"]["decks"]
-    assert windows({"action": "select", "id": other["id"]})["ok"]
 
     # A fresh process has only the Windows client configuration and installed packages.
     result = subprocess.run([sys.executable, "-c", """
@@ -175,13 +190,13 @@ web_ui.sys.platform = "win32"
 before = web_ui.api_wild_models({"action": "list"})
 after = web_ui.api_wild_models({"action": "rollback", "id": sys.argv[3]})
 print(json.dumps([before, after]))
-""", config.CONFIG_PATH, web_ui.WILD_MODELS_DIR, general["id"]],
+""", config.CONFIG_PATH, web_ui.WILD_MODELS_DIR, previous["id"]],
                             cwd=ROOT, capture_output=True, timeout=120)
     assert result.returncode == 0, result.stderr
     before, after = json.loads(result.stdout.splitlines()[-1])
-    assert before["selected_id"] == other["id"]
+    assert before["selected_id"] == general["id"]
     assert after["ok"], after
-    assert after["selected_id"] == general["id"] and after["previous_id"] == other["id"]
+    assert after["selected_id"] == previous["id"] and after["previous_id"] == general["id"]
     assert windows({"action": "list"}) == after
     assert next(m for m in after["models"] if m["id"] == general["id"])["evaluation"] == report
 
@@ -347,3 +362,16 @@ def test_activation_rejects_invalid_training_opponents(package, tmp_path, window
     result = windows({"action": "select", "id": model["id"]})
     assert not result["ok"] and "broken" in result["error"]
     assert windows({"action": "list"})["selected_id"] is None
+
+
+def test_native_report_requires_weight_digest(tmp_path, package):
+    _, info, report = package
+    evaluation = tmp_path / "eval.json"
+    native = dict(report, candidate=info["version"], native=report.get("native", {}),
+                  card_build="260747", match_mode="wild")
+    native.pop("candidate_sha256", None)
+    evaluation.write_text(json.dumps(native))
+    target = tmp_path / "transfer.hsm"
+    result = export(MODEL, target, "--report", evaluation)
+    assert result.returncode == 2 and "candidate_sha256" in result.stderr
+    assert not target.exists()
