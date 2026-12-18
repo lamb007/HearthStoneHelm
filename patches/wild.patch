@@ -1418,7 +1418,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..2eceb9b 100644
+index e6a49a1..b47dbcc 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1429,7 +1429,7 @@ index e6a49a1..2eceb9b 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,44 @@ internal static class Experiment
+@@ -28,6 +29,45 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1466,6 +1466,7 @@ index e6a49a1..2eceb9b 100644
 +        if (args.FirstOrDefault() == "wild-priest-copy-verify") return PriestCopyProof.Run();
 +        if (args.FirstOrDefault() == "wild-dirty-priest-verify") return DirtyPriestProof.Run();
 +        if (args.FirstOrDefault() == "wild-druid-copy-verify") return DruidCopyProof.Run();
++        if (args.FirstOrDefault() == "wild-highlander-druid-verify") return HighlanderDruidProof.Run();
 +        if (args.FirstOrDefault() == "wild-dragon-druid-verify") return DragonDruidProof.Run();
 +        if (args.FirstOrDefault() == "wild-highlander-priest-verify") return TurnValueExperiment.VerifyHighlanderPriest();
 +        if (args.FirstOrDefault() == "wild-cthun-priest-verify") return CthunPriestProof.Run();
@@ -1474,7 +1475,7 @@ index e6a49a1..2eceb9b 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +75,7 @@ internal static class Experiment
+@@ -36,6 +76,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1482,7 +1483,7 @@ index e6a49a1..2eceb9b 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +90,7 @@ internal static class Experiment
+@@ -50,6 +91,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1490,7 +1491,7 @@ index e6a49a1..2eceb9b 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +197,7 @@ internal static class Experiment
+@@ -156,7 +198,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1499,7 +1500,7 @@ index e6a49a1..2eceb9b 100644
              return 2;
          }
          try
-@@ -214,7 +255,7 @@ internal static class Experiment
+@@ -214,7 +256,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1508,7 +1509,7 @@ index e6a49a1..2eceb9b 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +304,13 @@ internal static class Experiment
+@@ -263,9 +305,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1525,7 +1526,7 @@ index e6a49a1..2eceb9b 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +324,7 @@ internal static class Experiment
+@@ -279,7 +325,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1534,7 +1535,7 @@ index e6a49a1..2eceb9b 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +338,7 @@ internal static class Experiment
+@@ -293,7 +339,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -3447,6 +3448,107 @@ index 0000000..6411f68
 +    private static void Check(bool ok, string message)
 +    {
 +        if (!ok) throw new InvalidDataException(message);
++    }
++}
+diff --git a/exp/tests/HighlanderDruidProof.cs b/exp/tests/HighlanderDruidProof.cs
+new file mode 100644
+index 0000000..7030c34
+--- /dev/null
++++ b/exp/tests/HighlanderDruidProof.cs
+@@ -0,0 +1,95 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++using static WarlockFixture;
++
++internal static class HighlanderDruidProof
++{
++    public static int Run()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var config = new GameConfig {
++            Player1Deck = Enumerable.Repeat(Cards.FromId("TTN_930"), 30).ToList(),
++            Player2Deck = Enumerable.Repeat(Cards.FromId("TTN_930"), 30).ToList(),
++            StartPlayer = 1, SkipMulligan = true, History = true, RandomSeed = 42,
++            FormatType = FormatType.FT_WILD, PoolFormat = GenerationFormat.Wild
++        };
++        ExperimentMeta.UseManifest(config, meta.Manifest);
++        var opening = new Game(config);
++        opening.StartGame();
++        var p = opening.Player1;
++        p.BaseMana = 10;
++        int initialHand = p.HandZone.Count;
++        for (int turns = 0; turns <= 3; turns++)
++        {
++            var branch = p.Game.CloneExact(history: true).Player1;
++            var lotus = branch.HandZone.First();
++            int draws = turns == 3 ? 2 : 1;
++            Check(lotus.Cost == 3 && (turns == 3 ? lotus.Card.Id == "TTN_930t" :
++                lotus.Card.Id == "TTN_930" && lotus[GameTag.TAG_SCRIPT_DATA_NUM_1] == 3 - turns),
++                "Lotus growth after " + turns + " turns");
++            int before = branch.DeckZone.Count;
++            Check(branch.Game.Process(PlayCardTask.Any(branch, lotus)) && branch.Hero.Armor == draws * 5 &&
++                branch.DeckZone.Count == before - draws && branch.HandZone.Count == initialHand + turns - 1 + draws,
++                "Lotus draw and armor after " + turns + " turns");
++            Check(p.HandZone.Last()[GameTag.TAG_SCRIPT_DATA_NUM_1] == 3, "Fresh draws start at three");
++            if (turns == 3) break;
++            Check(p.Game.Process(EndTurnTask.Any(p)) && p.HandZone.First()[GameTag.TAG_SCRIPT_DATA_NUM_1] == 3 - turns &&
++                p.Opponent.HandZone.First()[GameTag.TAG_SCRIPT_DATA_NUM_1] == 3 - turns &&
++                p.Game.Process(EndTurnTask.Any(p.Opponent)), "Only count the next owner turn");
++        }
++
++        const string Code = "AAEBAZICKF/kCIoO+g7DFoUXoM4Cj/YC9fwC/KMD6LoDr4AEiYsE5bAEx7IErsAEuNkEl+8E4qQF/cQFrekFn/MFyPgF2/oFv5UGl6AGmqAGg6EGiaEGx6QGr6gG76kGpLsGrsAG88oGr4cH25cHqq8HmbEHvrIHAAABBpegBv3EBfWzBsekBvezBsekBu7eBsekBsqrB/3EBcOLCP3EBQAA";
++        var deck = ImportedDeck.Parse("Highlander Druid", Code, meta);
++        Check(deck.Format == FormatType.FT_WILD && deck.Hero.Id == "HERO_06" &&
++            deck.Main.Length == 40 && deck.Main.Select(c => c.Identity).Distinct().Count() == 40 &&
++            deck.Main.Count(c => c.Id == "DEEP_025") == 1 && deck.Sideboards.Count == 2 &&
++            deck.Sideboards["ETC_080"].SequenceEqual(["DEEP_025", "TIME_024", "BE_009"]) &&
++            deck.Sideboards["TOY_330"].SequenceEqual(["TOY_330t97", "TOY_330t99", "TOY_330t11"]),
++            "Forty unique main cards, separate Shattered Reflections and Zilliax parts");
++        foreach (string id in new[] { "TTN_930", "VAC_518" })
++            Check(!meta.IsStandard(Cards.FromId(id)), id + " entered Standard");
++        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++        Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
++            Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligans");
++        p = game.Player1;
++        foreach (var card in p.HandZone.ToArray()) p.DeckZone.Add(p.HandZone.Remove(card));
++        p.BaseMana = 10;
++
++        var band = game.CloneExact(history: true).Player1;
++        Play(band, "ETC_080");
++        Check(Offers(band).Select(c => c.Card.Id).SequenceEqual(["DEEP_025", "TIME_024", "BE_009"]),
++            "No Zilliax modules or cosmetic in the band");
++        var highlander = game.CloneExact(history: true).Player1;
++        Play(highlander, "WW_824");
++        Check(highlander.BoardZone.Any(c => c.Card.Id == "WW_824t"), "Band copies do not disable Rheastrasza");
++
++        var traveler = p.DeckZone.OfType<Minion>().Single(m => m.Card.Id == "VAC_518");
++        Generic.AddHandPhase(p, p.DeckZone.Remove(traveler));
++        Check(Simulation.Process(game, PlayCardTask.Any(p, traveler)), "Play Traveler");
++        Check(traveler.HasTaunt && p.HandZone.IsEmpty, "Traveler waits for death");
++        foreach (var card in p.DeckZone.OfType<Minion>().Where(m => m.HasTaunt && m.Card.Id != "TOY_330").ToArray())
++            p.SetasideZone.Add(p.DeckZone.Remove(card));
++        var zilliax = p.DeckZone.Single(c => c.Card.Id == "TOY_330");
++        var none = game.CloneExact(history: true).Player1;
++        none.SetasideZone.Add(none.DeckZone.Remove(none.DeckZone.Single(c => c.Id == zilliax.Id)));
++        int count = none.DeckZone.Count;
++        none.BoardZone.Single().Destroy();
++        none.Game.DeathProcessingAndAuraUpdate();
++        Check(none.HandZone.IsEmpty && none.DeckZone.Count == count, "No draw without a Taunt minion");
++        traveler.Destroy();
++        game.DeathProcessingAndAuraUpdate();
++        Check(p.HandZone.Single() == zilliax && zilliax.Cost == 7 && p.DeckZone.Count == count &&
++            Simulation.Process(game, PlayCardTask.Any(p, zilliax)) && p.RemainingMana == 0 &&
++            p.BoardZone.Count == 2 && p.BoardZone.All(m => m.HasTaunt),
++            "Draw the configured Taunt and spend seven mana on both copies");
++
++        Console.WriteLine("PASS Highlander Druid");
++        return 0;
 +    }
 +}
 diff --git a/exp/tests/HighlanderPriestProof.cs b/exp/tests/HighlanderPriestProof.cs
@@ -7594,10 +7696,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..7570335
+index 0000000..95dc511
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,5837 @@
+@@ -0,0 +1,5903 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -13434,6 +13536,72 @@ index 0000000..7570335
 +    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
 +    <ReferencedTag enumID="339" name="SILENCE" type="Int" value="1" />
 +  </Entity>
++  <Entity CardID="TTN_930" CardTextBuilderType="7" ID="97627" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Frost Lotus Seedling</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw 1 card.
++Gain 5 Armor.
++&lt;i&gt;(Blossoms in @ |4(turn, turns).)&lt;/i&gt;</enUS>
++    </Tag>
++    <Tag enumID="2" name="TAG_SCRIPT_DATA_NUM_1" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1858" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1452" name="COLLECTION_RELATED_CARD_DATABASE_ID" type="Int" value="97628" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="TTN_930t" ID="97628" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Frost Lotus Blossom</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw 2 cards.
++Gain 10 Armor.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1858" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="VAC_518" ID="105892" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Tortollan Traveler</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Taunt&lt;/b&gt;
++&lt;b&gt;Deathrattle:&lt;/b&gt; Draw another
++&lt;b&gt;Taunt&lt;/b&gt; minion. Reduce
++its Cost by (2).</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="5" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="190" name="TAUNT" type="Int" value="1" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="217" name="DEATHRATTLE" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_518e" ID="111933" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Travelling</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (2) less</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
 new file mode 100644
@@ -15958,10 +16126,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..6385b49 100644
+index 9f5e67a..2543b8d 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,53 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,54 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -15982,6 +16150,7 @@ index 9f5e67a..6385b49 100644
 +            Sets.WildTourist.Apply(Register);
 +            Sets.DirtyPriest.Apply(Register);
 +            Sets.DruidCopies.Apply(Register);
++            Sets.HighlanderDruid.Apply(Register);
 +            Sets.DragonDruid.Apply(Register);
 +            Sets.HighlanderPriest.Apply(Register);
 +            Sets.WildCounters.Apply(Register);
@@ -16995,6 +17164,63 @@ index 0000000..068d4dd
 +                if (entry?.EntryKind is HistoryHandEntryKind.Draw or HistoryHandEntryKind.TurnStartDraw)
 +                    Generic.AddEnchantmentBlock(g, Cards.FromId("SW_039te"), quest, held);
 +            }
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDruid.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDruid.cs
+new file mode 100644
+index 0000000..7e21d30
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDruid.cs
+@@ -0,0 +1,51 @@
++using System;
++using SabberStoneCore.Actions;
++using SabberStoneCore.EffectSystem;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Triggers;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class HighlanderDruid
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++            });
++
++            Define(97627, "TTN_930", new Power {
++                Trigger = new Trigger(TriggerType.TURN_START) {
++                    TriggerActivation = TriggerActivation.HAND,
++                    SingleTask = new CustomTask((g, c, s, t, stack) => {
++                        // Keeping the seedling through the mulligan does not advance it on turn one.
++                        if (g.Turn > 2 && s.Zone == c.HandZone && --s[GameTag.TAG_SCRIPT_DATA_NUM_1] == 0)
++                            Generic.ChangeEntityBlock(c, (IPlayable)s, Cards.FromId("TTN_930t"), false);
++                    })
++                },
++                PowerTask = ComplexTask.Create(new DrawTask(), new ArmorTask(5))
++            });
++            Define(97628, "TTN_930t", new Power {
++                PowerTask = ComplexTask.Create(new DrawTask(2), new ArmorTask(10))
++            });
++
++            Define(111933, "VAC_518e", new Power { Enchant = new Enchant(Effects.ReduceCost(2)) });
++            Define(105892, "VAC_518", new Power {
++                DeathrattleTask = new CustomTask((g, c, s, t, stack) => {
++                    var drawn = new EffectContext(g, c.Id, s.Id)
++                        .DrawWhere(card => card is Minion { HasTaunt: true } && card.Id != s.Id);
++                    if (drawn != null && drawn.Zone == c.HandZone)
++                        Generic.AddEnchantmentBlock(g, Cards.FromId("VAC_518e"), (IPlayable)s, drawn);
++                })
++            });
 +        }
 +    }
 +}
