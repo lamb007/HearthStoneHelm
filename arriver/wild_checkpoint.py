@@ -17,7 +17,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def load_wild(path):
+def load_wild(path, *, initial=False):
     """Return the weights-only checkpoint after checking its model and training metadata."""
     import torch
 
@@ -28,12 +28,17 @@ def load_wild(path):
                 or meta.get("card_build") != BUILD or not meta.get("version", "").strip()
                 or meta.get("kind") not in ("general", "specialist")):
             raise ValueError(f"Expected Wild model schema 1, card build {BUILD}")
-        training = meta["training"]
-        decks = training["decks"]
-        if (not isinstance(decks, list) or not decks or not all(isinstance(c, str) and c for c in decks)
-                or training["games"] < 1 or training["epochs"] < 1 or not math.isfinite(training["loss"])
-                or (meta["kind"] == "specialist" and meta.get("deck_code") not in decks)):
-            raise ValueError("Invalid Wild training metadata")
+        if initial:
+            if (meta.get("stage") != "initial" or meta["kind"] != "general" or "training" in meta
+                    or meta.get("vocab_sha256") != VOCAB_SHA256):
+                raise ValueError("Expected an untrained Wild initial model with compatible vocabulary")
+        else:
+            training = meta["training"]
+            decks = training["decks"]
+            if (not isinstance(decks, list) or not decks or not all(isinstance(c, str) and c for c in decks)
+                    or training["games"] < 1 or training["epochs"] < 1 or not math.isfinite(training["loss"])
+                    or (meta["kind"] == "specialist" and meta.get("deck_code") not in decks)):
+                raise ValueError("Invalid Wild training metadata")
         if data.get("unknown_card_id_start") is not None or digest(data["vocab"]) != VOCAB_SHA256:
             raise ValueError(f"Incompatible Wild vocabulary for build {BUILD}")
         if digest(data["config"]) != CONFIG_SHA256:
