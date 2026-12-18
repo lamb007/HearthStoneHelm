@@ -49,3 +49,11 @@ python scripts/wild_train.py --init hearthpilot/checkpoints/hearthpilot-r12a-eot
 ## 模型评测
 
 按[狂野模型配对评测](wild-evaluation.md)使用固定集和独立留出集比较两个版本，保存 JSON 报告供导出时选用。
+
+## 单独评测卡牌向量的变化
+
+若完整微调后决策质量下降，可以在独立版本中只保留模型学到的卡牌向量偏移量（`card_delta.weight`）。命令会核对官方标准权重、狂野通用模型、扩展词表索引和训练牌表，恢复标准模型的共享网络并保留狂野卡牌偏移量。对照版本沿用来源模型的训练记录，记录中的 loss 只描述原训练过程。它的实际效果需[重新配对评测](wild-evaluation.md)，不得直接复用来源模型的评测报告。
+
+```sh
+python scripts/wild_card_transfer.py --init standard.pt --trained wild-260747-gpu-v1.pt --version wild-260747-cards-v2 --out wild-260747-cards-v2.pt
+```

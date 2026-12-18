@@ -200,3 +200,28 @@ def test_initial_training_rejects_malformed_deck_codes(cpu_run, tmp_path):
     result = train("--init", STANDARD, "--games", games, "--out", target, "--version", "broken")
     assert result.returncode == 2 and "Invalid deck broken" in result.stderr
     assert not target.exists()
+
+
+def test_card_only_transfer_keeps_the_pretrained_decision_network(cpu_run, tmp_path):
+    import torch
+
+    _, _, _, trained, _ = cpu_run
+    target = tmp_path / "card-only.pt"
+    args = [sys.executable, ROOT / "scripts/wild_card_transfer.py", "--init", STANDARD,
+            "--trained", trained, "--version", "card-only", "--out", target]
+    subprocess.run(args, check=True, timeout=120)
+    result = torch.load(target, weights_only=True, map_location="cpu")
+    source = torch.load(trained, weights_only=True, map_location="cpu")
+    original = torch.load(STANDARD, weights_only=True, map_location="cpu")
+    assert result["vocab"] == source["vocab"]
+    assert result["wild"]["version"] == "card-only"
+    assert result["wild"]["training"]["decks"] == source["wild"]["training"]["decks"]
+    for name, tensor in result["state_dict"].items():
+        if name == "card_delta.weight":
+            assert torch.equal(tensor, source["state_dict"][name])
+        else:
+            reference = original["state_dict"][name]
+            assert torch.equal(tensor[:len(reference)] if tensor.ndim else tensor, reference)
+    digest = hashlib.sha256(target.read_bytes()).digest()
+    assert subprocess.run(args, timeout=120).returncode != 0
+    assert hashlib.sha256(target.read_bytes()).digest() == digest
