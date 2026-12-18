@@ -203,6 +203,29 @@ export interface ApiResult {
   [key: string]: unknown;
 }
 
+export interface WildDeck {
+  id: string;
+  name: string;
+  code: string;
+  format: 1 | 2;
+}
+
+export type WildDeckAction =
+  | { action: 'list' }
+  | { action: 'save'; id?: string; name: string; code: string }
+  | { action: 'select' | 'delete'; id: string };
+
+export type WildDeckResult =
+  | { ok: true; selected_id: string | null; decks: WildDeck[] }
+  | {
+      ok: false;
+      error: string;
+      main?: number[];
+      side?: number[];
+      owners?: number[];
+      missing?: { name: string; dbf_id: number; card_id: string; status: string; text: string }[];
+    };
+
 export const api = {
   getStatus: () => requestJson<StatusSnapshot>('/api/status', undefined, 3500),
 
@@ -276,6 +299,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ match_mode }),
     }),
+
+  wildDecks: (body: WildDeckAction) =>
+    requestJson<WildDeckResult>('/api/advisor/decks', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }, 120000),
 
   setAdvisor: (enabled: boolean, strategy: string) =>
     requestJson<ApiResult>('/api/advisor', {
