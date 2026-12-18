@@ -21,7 +21,7 @@ from __future__ import annotations
 # 这样 click.py / FSM_action.py 里的 `from hslegend...` 也能导入（等价 pip install -e .）。
 import _srcpath  # noqa: F401
 import hs_logging
-from web_runtime import resident as _web_resident
+from web_runtime import resident as _web_resident, wild_decks
 
 import re
 import sys
@@ -1386,6 +1386,33 @@ def _automation_blocker():
     if sys.platform == "win32" and _match_mode(load_config()) != "standard":
         return "狂野仅支持只读推荐，请先选择标准对局模式。"
     return None
+
+
+def selected_wild_deck():
+    return wild_decks.selected_deck(CONFIG_PATH.with_name("wild_decks.json"))
+
+
+def api_wild_decks(body):
+    """Validate before taking CTRL.lock, then recheck mode and session at commit."""
+    if not isinstance(body, dict) or _match_mode(load_config()) != "wild":
+        return {"ok": False, "error": "请先在 Windows 切换到狂野模式。"}
+    try:
+        validated = None
+        if body.get("action") == "save":
+            validated = wild_decks.validate(body)
+            if not validated["ok"]:
+                return validated
+        with CTRL.lock:
+            if _match_mode(load_config()) != "wild":
+                return {"ok": False, "error": "请先切换到狂野模式。"}
+            if CTRL.advisor is not None and body.get("action") != "list":
+                return {"ok": False, "error": _CLOSE_ADVISOR}
+            data = wild_decks.update(CONFIG_PATH.with_name("wild_decks.json"), body, validated)
+            return {"ok": True, **data}
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": f"狂野套牌操作失败，请检查 .NET SDK 和文件权限。{exc}"}
 
 
 def api_advisor(body):
@@ -7203,6 +7230,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(api_save_config(body))
             elif path == "/api/start":
                 self._json(api_start(body))
+            elif path == "/api/advisor/decks":
+                self._json(api_wild_decks(body))
             elif path == "/api/advisor":
                 self._json(api_advisor(body))
             elif path == "/api/prepare":

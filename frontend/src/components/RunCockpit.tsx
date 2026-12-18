@@ -38,6 +38,7 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { api, detectHostPlatform, forceStopAutomation } from '../api';
+import { WildDeckLibrary } from './WildDeckLibrary';
 import { parseLatestStrategy, type matchView } from '../matchView';
 import {
   HS_CLASSES,
@@ -670,7 +671,9 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
             {invalidMode ? (
               <Alert type="error" showIcon message="对局模式无效，请重新选择标准或狂野。" />
             ) : wild ? (
-              <Alert type="info" showIcon message="请先选择个人套牌并启用狂野模型。" />
+              <>
+                <WildDeckLibrary disabled={!connected || advising || isRunning || Boolean(busyAction)} />
+              </>
             ) : boxSelected ? (
               <div
                 style={{
