@@ -29,3 +29,7 @@ python scripts/wild_train.py --init hearthpilot/checkpoints/hearthpilot-r12a-eot
 ```
 
 没有可用 CUDA 设备时命令提示可用 CPU 及所需依赖并退出。此次验证环境仅有 CPU，未实测 GPU 训练。一次运行会将完整 JSONL 读入主存，扩大数据量时请按可用内存分批准备。每个批次按整局组装张量，显存占用随最长对局和合法动作数量变化。
+
+## 模型评测
+
+按[狂野模型配对评测](wild-evaluation.md)使用固定集和独立留出集比较两个版本，保存 JSON 报告供导出时选用。
