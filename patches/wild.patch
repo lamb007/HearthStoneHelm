@@ -1418,7 +1418,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..c030c81 100644
+index e6a49a1..6ef976d 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1429,7 +1429,7 @@ index e6a49a1..c030c81 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,39 @@ internal static class Experiment
+@@ -28,6 +29,40 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1460,6 +1460,7 @@ index e6a49a1..c030c81 100644
 +        if (args.FirstOrDefault() == "wild-reno-verify") return TurnValueExperiment.VerifyReno();
 +        if (args.FirstOrDefault() == "wild-titan-verify") return TurnValueExperiment.VerifyTitan();
 +        if (args.FirstOrDefault() == "wild-ramp-verify") return RampProof.Run();
++        if (args.FirstOrDefault() == "wild-miracle-druid-verify") return MiracleDruidProof.Run();
 +        if (args.FirstOrDefault() == "wild-priest-copy-verify") return PriestCopyProof.Run();
 +        if (args.FirstOrDefault() == "wild-dirty-priest-verify") return DirtyPriestProof.Run();
 +        if (args.FirstOrDefault() == "wild-highlander-priest-verify") return TurnValueExperiment.VerifyHighlanderPriest();
@@ -1469,7 +1470,7 @@ index e6a49a1..c030c81 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +70,7 @@ internal static class Experiment
+@@ -36,6 +71,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1477,7 +1478,7 @@ index e6a49a1..c030c81 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +85,7 @@ internal static class Experiment
+@@ -50,6 +86,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1485,7 +1486,7 @@ index e6a49a1..c030c81 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +192,7 @@ internal static class Experiment
+@@ -156,7 +193,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1494,7 +1495,7 @@ index e6a49a1..c030c81 100644
              return 2;
          }
          try
-@@ -214,7 +250,7 @@ internal static class Experiment
+@@ -214,7 +251,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1503,7 +1504,7 @@ index e6a49a1..c030c81 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +299,13 @@ internal static class Experiment
+@@ -263,9 +300,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1520,7 +1521,7 @@ index e6a49a1..c030c81 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +319,7 @@ internal static class Experiment
+@@ -279,7 +320,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1529,7 +1530,7 @@ index e6a49a1..c030c81 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +333,7 @@ internal static class Experiment
+@@ -293,7 +334,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -3974,6 +3975,157 @@ index 0000000..be44b53
 +        WarlockFixture.Check(live.Process(EndTurnTask.Any(p)) && live.Process(EndTurnTask.Any(p.Opponent)) &&
 +            p.BoardZone.Single().IsDormant && live.Process(p.Options().Single(t => t.Source?.Card.Id == "SC_999t")) &&
 +            p.BoardZone.Single() is { Health: 2, IsDormant: false }, "Live Starship waits for an explicit launch");
++    }
++}
+diff --git a/exp/tests/MiracleDruidProof.cs b/exp/tests/MiracleDruidProof.cs
+new file mode 100644
+index 0000000..b1ccd54
+--- /dev/null
++++ b/exp/tests/MiracleDruidProof.cs
+@@ -0,0 +1,145 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++using static WarlockFixture;
++
++internal static class MiracleDruidProof
++{
++    public static int Run()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var p = Start(meta).Player1;
++        var ally = Summon(p, "CS2_182");
++        var enemy = Summon(p.Opponent, "CS2_182");
++        Cast(p, "BT_724", ally);
++        Check(ally.Health == 4 && p.CurrentSpellPower == 1, "Augmerchant hits and grants Spell Damage");
++        Cast(p, "VAC_428", ally);
++        Cast(p, "VAC_428", enemy);
++        Check(!ally.IsFrozen && enemy.IsFrozen && p.CurrentSpellPower == 2 && p.Opponent.CurrentSpellPower == 0, "Go with the Flow");
++        Cast(p, "TID_001", p.Opponent.Hero);
++        Check(p.Opponent.Hero.Damage == 6, "Moonbeam benefits from both bonuses twice");
++
++        p = Start(meta).Player1;
++        var left = Summon(p, "CS2_182");
++        var middle = Summon(p, "CS2_182");
++        var right = Summon(p, "CS2_182");
++        var outside = Summon(p, "CS2_182");
++        left.Damage = 3;
++        middle.Damage = 1;
++        outside.Damage = 2;
++        p.UsedMana = 5;
++        Cast(p, "JAM_025", middle);
++        Check(left.Health == 5 && middle.Health == 5 && right.Health == 5 && outside.Health == 3 &&
++              p.RemainingMana == 5, "Only the partial and full-health targets overheal");
++        Cast(p, "SCH_427");
++        Check(p.RemainingMana == 7 && p.OverloadOwed == 2 && p.TemporaryMana == 0, "Bloom refreshes two");
++        NextTurn(p);
++        Check(p.OverloadLocked == 2 && p.RemainingMana == 8, "Overload next turn");
++        Cast(p, "SCH_427");
++        Check(p.RemainingMana == 8, "Bloom cannot exceed unlocked mana");
++
++        p = Start(meta).Player1;
++        p.DeckZone.Add(Entity.FromCard(p, Cards.FromId("TID_001")));
++        var high = p.Game.CloneExact(history: true).Player1;
++        Cast(p, "AV_295", choice: 1);
++        Cast(high, "AV_295", choice: 2);
++        Check(p.HandZone.Single().Card.Id == "TID_001" && high.HandZone.Single().Card.Id == "CS2_182",
++            "Coldtooth Mine low vs high");
++        var croc = Give(p, "CS2_120");
++        var nature = p.Game.CloneExact(history: true).Player1;
++        Cast(p, "TTN_955", choice: 2);
++        Cast(nature, "TTN_955", choice: 1);
++        Check(p.HandZone[0].Cost == 0 && croc.Cost == 2 && Give(p, "TID_001").Cost == 1, "Discount only spells already in hand");
++        Check(nature.HandZone.Count == 4 && nature.HandZone.Skip(2).All(c => c is Spell &&
++              OfflineCardPools.Candidates(nature.Game, nature.HeroClass,
++                  OfflinePoolFilter.Random(type: CardType.SPELL, spellSchool: 4), 100093).Contains(c.Card)),
++              "Two Wild Nature spells");
++
++        p = Start(meta).Player1;
++        var zealot = Give(p, "SC_751t");
++        var cannon = Give(p, "SC_753");
++        var survivor = Summon(p.Opponent, "CS2_182");
++        Cast(p, "SC_753", survivor);
++        Check(survivor.Health == 2 && zealot.Cost == 3, "Nonlethal cannon");
++        Cast(p, "SC_755");
++        Cast(p, "TID_001", p.Opponent.Hero);
++        Check(zealot.Cost == 1 && cannon.Cost == 0, "Pylons reserved for Protoss");
++        var expire = p.Game.CloneExact(history: true).Player1;
++        NextTurn(expire);
++        Check(expire.HandZone[0].Cost == 3 && expire.HandZone[1].Cost == 2, "Pylons expires unspent");
++        Cast(p, "SC_753", survivor);
++        Check(zealot.Cost == 2 && cannon.Cost == 2 && p.RemainingMana == 7, "Free cannon kills, only minions discounted");
++        NextTurn(p);
++        var fresh = Give(p, "SC_751t");
++        var opposing = Give(p.Opponent, "SC_751t");
++        p.Game.DeathProcessingAndAuraUpdate();
++        Check(fresh.Cost == 2 && opposing.Cost == 3, "Permanent friendly discount");
++
++        const string code = "AAEBAZICAv2NBqW7Bg7TA4/2AuC+A/DUA66fBLClBK7ABNXSBIHUBKLpBYDKBpD0BpX0BoLaBwAA";
++        var deck = ImportedDeck.Parse("Miracle Druid", code, meta);
++        Check(deck.Main.Count(c => c.Id == "VAC_428") == 2 && deck.Main.Any(c => c.Id == "VAC_519"), "Mage Tourist");
++        try
++        {
++            ImportedDeck.Parse("No Tourist", "AAEBAZICAv2NBvUMDtMDj/YC4L4D8NQDrp8EsKUErsAE1dIEgdQEoukFgMoGkPQGlfQGgtoHAAA=", meta);
++            throw new InvalidDataException("Go with the Flow needs a Tourist");
++        }
++        catch (ArgumentException error) when (error.Message.Contains("VAC_428")) { }
++
++        p = Start(meta).Player1;
++        Cast(p, "TID_001", p.Opponent.Hero);
++        Cast(p, "VAC_519");
++        var vistah = p.BoardZone.Single();
++        Cast(p, "VAC_428", vistah);
++        Cast(p, "TID_001", p.Opponent.Hero);
++        vistah.Destroy();
++        p.Game.DeathProcessingAndAuraUpdate();
++        Check(Simulation.Process(p.Game, EndTurnTask.Any(p)), "End owner turn");
++        Cast(p.Opponent, "TID_001", p.Hero);
++        Check(Simulation.Process(p.Game, EndTurnTask.Any(p.Opponent)), "Next owner turn");
++        Cast(p, "TID_001", p.Opponent.Hero);
++        NextTurn(p);
++        Check(p.Opponent.Hero.Damage == 8 && p.Hero.Damage == 2, "No early replay");
++        var clone = p.Game.CloneExact(history: true).Player1;
++        Cast(clone, "TID_001", clone.Opponent.Hero);
++        NextTurn(clone);
++        NextTurn(p);
++        Check(p.Opponent.Hero.Damage == 12 && clone.Opponent.Hero.Damage == 16 && p.Hero.Damage == 2,
++            "Third owner turn replays only own in-window spells despite no remaining minion target");
++        Cast(p, "TID_001", p.Opponent.Hero);
++        NextTurn(p);
++        Check(p.Opponent.Hero.Damage == 14, "Objective expires after a single replay");
++
++        p = Start(meta).Player1;
++        Cast(p, "VAC_519");
++        Cast(p, "TSC_654");
++        var pick = Simulation.Legal(p.Game).OfType<ChooseTask>().First();
++        Check(Simulation.Process(p.Game, pick), "Resolve initial Dredge");
++        Cast(p, "AV_295", choice: 1);
++        NextTurn(p);
++        NextTurn(p);
++        NextTurn(p);
++        Check(p.Choice == null && p.HandZone.Count == 7, "Replay Dredge and Choose One inline");
++
++        Console.WriteLine("PASS wild-miracle-druid");
++        return 0;
++    }
++
++    private static void NextTurn(Controller p)
++    {
++        Check(Simulation.Process(p.Game, EndTurnTask.Any(p)) && Simulation.Process(p.Game, EndTurnTask.Any(p.Opponent)),
++            "Round trip");
++    }
++
++    private static void Cast(Controller p, string id, ICharacter target = null, int choice = -1)
++    {
++        var card = Give(p, id);
++        p.Game.DeathProcessingAndAuraUpdate();
++        var actions = Simulation.Legal(p.Game).OfType<PlayCardTask>().Where(t => t.Source == card);
++        Check(Simulation.Process(p.Game, actions.First(t => t.ActionTarget == target && t.ChooseOne == choice)), "Play " + id);
 +    }
 +}
 diff --git a/exp/tests/MiracleRogueProof.cs b/exp/tests/MiracleRogueProof.cs
@@ -6781,10 +6933,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..4fe3a93
+index 0000000..3ea0cd8
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,4817 @@
+@@ -0,0 +1,5144 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -11601,6 +11753,333 @@ index 0000000..4fe3a93
 +    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
 +    <Tag enumID="402" name="HIDE_STATS" type="Int" value="1" />
 +  </Entity>
++  <Entity CardID="BT_724" ID="57184" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Ethereal Augmerchant</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Battlecry:&lt;/b&gt; Deal 1 damage to a minion and give it &lt;b&gt;Spell Damage +1&lt;/b&gt;.</enUS>
++    </Tag>
++    <Tag enumID="325" name="TARGETING_ARROW_TEXT" type="LocString">
++      <enUS>Deal 1 damage and give &lt;b&gt;Spell Damage +1&lt;/b&gt;.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="1" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1414" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <ReferencedTag enumID="192" name="SPELLPOWER" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="BT_724e" ID="59718" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Ethereal Augment</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Spell Damage +1&lt;/b&gt;.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1414" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="TID_001" ID="76117" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Moonbeam</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Deal $1 damage to an enemy, twice.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="201" name="FACTION" type="Int" value="3" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_428" ID="107776" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Go with the Flow</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Choose a minion.
++If it's an enemy, &lt;b&gt;Freeze&lt;/b&gt; it. If it's friendly, give it &lt;b&gt;Spell Damage +1&lt;/b&gt;.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="4" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="4" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <ReferencedTag enumID="192" name="SPELLPOWER" type="Int" value="1" />
++    <ReferencedTag enumID="208" name="FREEZE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_428e" ID="116919" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Going with the Flow</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Spell Damage +1&lt;/b&gt;</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="JAM_025" ID="95394" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Funnel Cake</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Restore #3 Health to a
++ minion and its neighbors.
++For each one &lt;b&gt;Overhealed&lt;/b&gt;,
++refresh a Mana Crystal.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1809" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="34" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++    <ReferencedTag enumID="2821" name="OVERHEAL" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SCH_427" ID="60016" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Lightning Bloom</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Refresh 2 Mana Crystals.
++&lt;b&gt;Overload:&lt;/b&gt; (2)</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="215" name="OVERLOAD" type="Int" value="2" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="130" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="AV_295" ID="70320" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Capture Coldtooth Mine</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Choose One -&lt;/b&gt; Draw your lowest Cost card;
++or Draw your highest
++Cost card.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="4" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="443" name="CHOOSE_ONE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="AV_295a" ID="70321" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>More Resources</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw your lowest Cost card.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++  </Entity>
++  <Entity CardID="AV_295b" ID="70322" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>More Supplies</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw your highest Cost card.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++  </Entity>
++  <Entity CardID="TTN_955" ID="100093" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Lifebinder's Gift</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Choose One -&lt;/b&gt; Get 2 random Nature spells; or Reduce the Cost of spells in your hand by (1).</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1858" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="443" name="CHOOSE_ONE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="TTN_955A" ID="100094" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Lifebinder's Bloom</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Get 2 random
++Nature spells.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1858" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="TTN_955B" ID="100095" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Lifebinder's Growth</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Reduce the Cost
++of spells in your
++hand by (1).</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1858" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="TTN_955Be" ID="101995" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Lifebinder's Growth</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (1) less</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1858" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="SC_751t" ID="113732" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Zealot</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Charge&lt;/b&gt;</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="197" name="CHARGE" type="Int" value="1" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="106" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++    <Tag enumID="3469" name="PROTOSS" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SC_753" ID="113168" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Photon Cannon</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Deal $3 damage.
++If this kills a minion, your Protoss minions cost (1) less this game.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="106" />
++    <Tag enumID="1724" name="1" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++    <Tag enumID="3469" name="PROTOSS" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SC_755" ID="113173" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Construct Pylons</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your next Protoss card this turn costs (2) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1724" name="1" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++    <Tag enumID="3469" name="PROTOSS" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SC_755e" ID="113235" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Psionic Power</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your Protoss minions cost (1) less this game.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="SC_755e2" ID="118197" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Psionic Matrix</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your next Protoss card this turn costs (2) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="338" name="TAG_ONE_TURN_EFFECT" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_519" ID="105893" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Mistah Vistah</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Mage Tourist&lt;/b&gt;
++&lt;b&gt;Battlecry:&lt;/b&gt; In 3 turns, replay
++every spell you've cast
++__between now and then.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="5" />
++    <Tag enumID="47" name="ATK" type="Int" value="5" />
++    <Tag enumID="48" name="COST" type="Int" value="5" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1724" name="1" type="Int" value="1" />
++    <Tag enumID="2589" name="HAS_SIGNATURE_QUALITY" type="Int" value="1" />
++    <Tag enumID="2936" name="1" type="Int" value="1" />
++    <Tag enumID="3228" name="TOURIST" type="Int" value="4" />
++    <Tag enumID="3606" name="MAGE_TOURIST" type="Int" value="1" />
++    <Tag enumID="4357" name="1" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_519t3" ID="107900" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Scenic Vista</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>In 3 turns, recast every spell you played while this was in play.</enUS>
++    </Tag>
++    <Tag enumID="3" name="TAG_SCRIPT_DATA_NUM_2" type="Int" value="9239875" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="2" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="402" name="HIDE_STATS" type="Int" value="1" />
++    <Tag enumID="535" name="QUEST_PROGRESS_TOTAL" type="Int" value="3" />
++    <Tag enumID="2311" name="OBJECTIVE" type="Int" value="1" />
++  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
 new file mode 100644
@@ -13596,6 +14075,37 @@ index 151d4ed..cd84317 100644
          {
              var raw = tags.Select(p => new Tag(p.Key, p.Value)).Concat(new[] {
                  new Tag(GameTag.CARDNAME, template.Name), new Tag(GameTag.CARDTEXT, text)
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/HealingRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/HealingRules.cs
+index 8524a76..2d21e69 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/HealingRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/HealingRules.cs
+@@ -49,11 +49,12 @@ namespace SabberStoneCore.Actions
+         public static int Bonus(Controller owner) => owner[GameTag.OUTGOING_HEALING_ADJUSTMENT]
+             + 2 * (owner.AppliedEnchantments?.Count(e => e.Card.Id == "CATA_216e") ?? 0);
+ 
+-        public static void Heal(IPlayable source, IEnumerable<ICharacter> targets, int amount, bool full = false,
++        public static int Heal(IPlayable source, IEnumerable<ICharacter> targets, int amount, bool full = false,
+             Controller modifiers = null, bool alreadyScaled = false)
+         {
+             var recipients = targets.Where(t => t != null).ToArray();
+-            if (recipients.Length == 0) return;
++            if (recipients.Length == 0) return 0;
++            int overhealed = 0;
+             var owner = modifiers ?? source.Controller;
+             var grants = owner.AppliedEnchantments?.Where(e => e.Card.Id == "CATA_301e").ToArray()
+                 ?? Array.Empty<Enchantment>();
+@@ -87,9 +88,11 @@ namespace SabberStoneCore.Actions
+                         || target is Minion m && m.Zone.Type != Zone.PLAY) continue;
+                 }
+                 if (SpellDamageRules.PreventsHealing(target)) continue;
++                if (heal > target.Damage) overhealed++;
+                 RecordHealing(source,target,Math.Min(target.Damage,heal));
+                 ((Character)target).ApplyHeal(source, heal);
+             }
++            return overhealed;
+         }
+ 
+         public static int Amount(IPlayable source, int amount, Controller modifiers = null)
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/LocationRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/LocationRules.cs
 index 38cae4f..4de3170 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/LocationRules.cs
@@ -14066,10 +14576,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..6c16f5b 100644
+index 9f5e67a..6ffa6a9 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,48 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,49 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -14110,6 +14620,7 @@ index 9f5e67a..6c16f5b 100644
 +            Sets.Eonar.Apply(Register);
 +            Sets.AmanThul.Apply(Register);
 +            Sets.RampDruid.Apply(Register);
++            Sets.MiracleDruid.Apply(Register);
 +            Sets.PriestCopies.Apply(Register);
 +            Sets.CthunPriest.Apply(Register);
 +            Sets.Kiljaeden.Apply(Register);
@@ -15342,6 +15853,151 @@ index 0000000..8e8e660
 +            Define(112866, "SC_405", new Power { PowerTask = new CustomTask((g,c,s,t,k) =>
 +                StarshipRules.Boost((Minion)s, 1)) });
 +            Define(114363, "SC_999t", new Power());
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MiracleDruid.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MiracleDruid.cs
+new file mode 100644
+index 0000000..aaa08eb
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MiracleDruid.cs
+@@ -0,0 +1,139 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Auras;
++using SabberStoneCore.Conditions;
++using SabberStoneCore.EffectSystem;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Triggers;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class MiracleDruid
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power, params PlayReq[] requirements) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                var playReqs = new Dictionary<PlayReq, int>();
++                foreach (var req in requirements) playReqs.Add(req, 0);
++                card.SetPlayRequirements(playReqs);
++                card.Power = power;
++            });
++
++            Power SpellDamage() => new Power { Enchant = new Enchant(new Effect(GameTag.SPELLPOWER, EffectOperator.ADD, 1)) };
++            Define(59718, "BT_724e", SpellDamage());
++            Define(57184, "BT_724", new Power {
++                PowerTask = ComplexTask.Create(new DamageTask(1, EntityType.TARGET),
++                    new AddEnchantmentTask("BT_724e", EntityType.TARGET))
++            }, PlayReq.REQ_TARGET_IF_AVAILABLE, PlayReq.REQ_MINION_TARGET);
++
++            Define(116919, "VAC_428e", SpellDamage());
++            Define(107776, "VAC_428", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                if (!(t is Minion m)) return;
++                if (m.Controller == c) Generic.AddEnchantmentBlock(g, Cards.FromId("VAC_428e"), (IPlayable)s, m);
++                else m.IsFrozen = true;
++            }) }, PlayReq.REQ_TARGET_TO_PLAY, PlayReq.REQ_MINION_TARGET);
++            Define(76117, "TID_001", new Power { PowerTask = ComplexTask.Create(
++                new DamageTask(1, EntityType.TARGET, true), new DamageTask(1, EntityType.TARGET, true))
++            }, PlayReq.REQ_TARGET_TO_PLAY, PlayReq.REQ_ENEMY_TARGET);
++
++            Define(95394, "JAM_025", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                if (!(t is Minion m)) return;
++                var targets = new[] { m }.Concat(m.GetAdjacentMinions().Where(n => !n.Untouchable));
++                int overhealed = HealingRules.Heal((IPlayable)s, targets, 3);
++                if (overhealed > 0) new EffectContext(g, c.Id, s.Id).RefreshMana(overhealed);
++            }) }, PlayReq.REQ_TARGET_TO_PLAY, PlayReq.REQ_MINION_TARGET);
++            Define(60016, "SCH_427", new Power { PowerTask = EffectContext.Task(ctx => ctx.RefreshMana(2)) });
++
++            Power Mine(bool lowest) => new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                if (c.DeckZone.Count == 0) return;
++                int cost = lowest ? c.DeckZone.Min(x => x.Cost) : c.DeckZone.Max(x => x.Cost);
++                var group = c.DeckZone.Where(x => x.Cost == cost).ToArray();
++                if (group.Length > 1) g.OnRandomHappened(true);
++                Generic.Draw(c, group[group.Length == 1 ? 0 : g.Random.Next(group.Length)]);
++            }) };
++            Define(70320, "AV_295", new Power());
++            Define(70321, "AV_295a", Mine(true));
++            Define(70322, "AV_295b", Mine(false));
++
++            Define(100093, "TTN_955", new Power());
++            Define(100094, "TTN_955A", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                var filter = OfflinePoolFilter.Random(type: CardType.SPELL, spellSchool: 4);
++                for (int i = 0; i < 2; i++) {
++                    var card = OfflineCardPools.Pick(g, filter, c.HeroClass, 100093);
++                    if (card != null) Generic.AddHandPhase(c, Entity.FromCard(c, card, creator: (IPlayable)s));
++                }
++            }) });
++            Define(101995, "TTN_955Be", new Power { Enchant = new Enchant(Effects.ReduceCost(1)) });
++            Define(100095, "TTN_955B", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                foreach (var spell in c.HandZone.OfType<Spell>().ToArray())
++                    Generic.AddEnchantmentBlock(g, Cards.FromId("TTN_955Be"), (IPlayable)s, spell);
++            }) });
++
++            const GameTag protoss = (GameTag)3469;
++            Define(113732, "SC_751t", new Power());
++            Define(113235, "SC_755e", new Power {
++                Aura = new Aura(AuraType.HAND, Effects.ReduceCost(1)) {
++                    Condition = new SelfCondition(p => p is Minion && p.Card[protoss] == 1)
++                }
++            });
++            Define(113168, "SC_753", new Power { PowerTask = ComplexTask.Create(
++                new DamageTask(3, EntityType.TARGET, true),
++                new CustomTask((g, c, s, t, stack) => {
++                    if (t is Minion m && m.IsDead)
++                        Generic.AddEnchantmentBlock(g, Cards.FromId("SC_755e"), (IPlayable)s, c);
++                }))
++            }, PlayReq.REQ_TARGET_TO_PLAY);
++
++            var isProtoss = new SelfCondition(p => p.Card[protoss] == 1);
++            Define(118197, "SC_755e2", new Power {
++                Aura = new Aura(AuraType.HAND, Effects.ReduceCost(2)) { Condition = isProtoss },
++                Trigger = new Trigger(TriggerType.PLAY_CARD) {
++                    TriggerSource = TriggerSource.FRIENDLY, Condition = isProtoss, SingleTask = RemoveEnchantmentTask.Task
++                }
++            });
++            Define(113173, "SC_755", new Power { PowerTask = new AddEnchantmentTask("SC_755e2", EntityType.CONTROLLER) });
++
++            Define(105893, "VAC_519", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                var vista = (Spell)Entity.FromCard(c, Cards.FromId("VAC_519t3"), creator: (IPlayable)s);
++                vista[GameTag.TAG_SCRIPT_DATA_NUM_2] = g.HistoryFacts.Count;
++                ObjectiveRules.Install(vista);
++            }) });
++            register(107900, "VAC_519t3", card => {
++                card.ConsumesHistory = true;
++                ObjectiveRules.Declare(card, 3, new CustomTask((g, c, s, t, stack) => Replay(c, (Spell)s)));
++            });
++        }
++
++        private static void Replay(Controller c, Spell vista)
++        {
++            var game = c.Game;
++            var context = new EffectContext(game, c.Id, vista.Id);
++            // Freeze the completed casts before resolving any of them. Multiple Vistas keep separate windows.
++            var spells = game.HistoryFacts.Query.Casts()
++                .Where(cast => cast.Sequence > vista[GameTag.TAG_SCRIPT_DATA_NUM_2] && cast.ControllerId == c.Id &&
++                    cast.CasterKind == HistoryCastKind.Player && cast.Outcome == HistoryCastOutcome.Completed && cast.DefinitionKnown)
++                .OrderBy(cast => cast.Sequence).ToArray();
++            foreach (var cast in spells)
++            {
++                if (game.State == State.COMPLETE || c.Hero.IsDead || c.Opponent.Hero.IsDead) break;
++                var spell = (Spell)Entity.FromCard(c, cast.Definition.ReadDefinition(), creator: vista);
++                int mode = spell.ChooseOne ? 1 + game.Random.Next(spell.ChooseOnePlayables.Length) : 0;
++                var profile = Generic.SpellTargetingProfile(spell, mode);
++                int? target = profile.Card.TargetingType == TargetingType.None ? null : context.RandomLegalTarget(profile.Id);
++                if (mode != 0 || target.HasValue) game.OnRandomHappened(true);
++                context.CastSpell(spell.Id, HistoryCastKind.Repeat, target, mode);
++                game.DeathProcessingAndAuraUpdate();
++            }
 +        }
 +    }
 +}
@@ -17208,15 +17864,16 @@ index 9a68769..a97d109 100644
  
  		// Private tools and tests still build cards from the XML; the engine itself does not.
 diff --git a/fasterstone/engine/SabberStoneCore/src/Loader/ChooseOneOptions.cs b/fasterstone/engine/SabberStoneCore/src/Loader/ChooseOneOptions.cs
-index 3c2d703..d40d51b 100644
+index 3c2d703..a0fbac5 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Loader/ChooseOneOptions.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Loader/ChooseOneOptions.cs
-@@ -36,6 +36,8 @@ namespace SabberStoneCore.Loader
+@@ -36,6 +36,9 @@ namespace SabberStoneCore.Loader
                  case "CORE_ONY_018": return new[] { Cards.FromId("ONY_018t"), Cards.FromId("ONY_018t2") };
                  case "CORE_TSC_650": return new[] { Cards.FromId("TSC_650a"), Cards.FromId("TSC_650d") };
                  case "Core_LOE_115": return new[] { Cards.FromId("LOE_115a"), Cards.FromId("LOE_115b") };
 +                case "AV_205p": return new[] { Cards.FromId("AV_205pb"), Cards.FromId("AV_205a") };
 +                case "WON_014": return new[] { Cards.FromId("WON_014s"), Cards.FromId("WON_014s2") };
++                case "TTN_955": return new[] { Cards.FromId("TTN_955A"), Cards.FromId("TTN_955B") };
                  case "EDR_525": return new[] { Cards.FromId("EDR_525A"), Cards.FromId("EDR_525B") };
                  case "EDR_570": return new[] { Cards.FromId("EDR_570A"), Cards.FromId("EDR_570B") };
                  case "EDR_872": return new[] { Cards.FromId("EDR_872A"), Cards.FromId("EDR_872B") };
