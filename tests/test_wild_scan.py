@@ -28,7 +28,7 @@ class WildScanTests(unittest.TestCase):
         data = json.loads((self.root / "diagnostics.json").read_bytes())
         samples = ws.read_decks(ws.ROOT / "docs/kykz_info.md")
         self.assertEqual(len(data["decks"]), 25)
-        self.assertEqual(wild_verify.acceptance_errors(data), [])
+        self.assertEqual(wild_verify.acceptance_errors(data, samples), [])
         bands = [row for row in data["decks"].values() if 90749 in row["main"]]
         self.assertEqual(len(bands), 11)
         for row in bands:
