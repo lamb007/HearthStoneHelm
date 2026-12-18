@@ -1,0 +1,21 @@
+# 狂野模型配对评测
+
+按[训练说明](wild-training.md)准备两个狂野模型。以下命令使用增量训练示例的通用模型与前一版本比较，固定集沿用训练时的两套牌，留出集使用换掉一对牌的防战。
+
+```sh
+python -c "import json,pathlib; pathlib.Path('holdout.json').write_text(json.dumps({'warrior': 'AAECAeP5AwzRngap9QbDgwe2lAfUlweEnQfQsgey2Afd8QeP9web9wfDiwgJj7EHjtQEx4cH/K8HsMEHnMIHxdcHlvcHh/wHAAA='}))"
+python scripts/wild_eval.py --candidate runs/cpu-v2.pt --baseline runs/cpu-v1.pt --fixed train.json --holdout holdout.json --first 42 --seeds 1 --device cpu --out runs/eval.json
+```
+
+两个牌表文件都用 UTF-8 JSON 对象，名称对应完整套牌代码。固定集和留出集都至少有一套，名称与构筑不可重复。留出集还排除两个模型的 `training.decks`（含上游狂野训练和对手）及随附的 52 套标准预设。导入器按职业、主牌、备牌、数量和备牌归属比对，忽略顺序、套牌格式、名称和英雄外观。此检查依赖模型的训练记录，无法排除记录以外的预训练样本或相近构筑。
+
+每套牌独立做镜像对局。双方使用同一构筑，对从 `--first` 开始的每个连续种子交换先后手。每套共打 `2 × seeds` 局。单线程对局使用策略模型（`rollout_k=1`、`lethal_ms=0`），耗时受硬件与负载影响。每套限时默认 14400 秒，可用 `--timeout` 调整。
+
+## 阅读报告
+
+- `overall`、`fixed`、`holdout` 与 `decks` 分别给出整体、固定集、留出集和逐套结果。每局保留种子、候选席位和胜者，未完成局标记为 `Winner=-1`，原因见 `Error`。
+- `games` 是计划局数，`completed` 是完成局数。异常率为未完成局数除以计划局数。完整配对数为 `pairs`，计分局数 `scored` 为其两倍。双方各自的胜率为计分局中获胜局数除以计分局数。平局仍计入分母。没有完整配对时胜率为 `null`。
+- `inference` 分模型列出服务端请求次数和最近最多一万次成功请求耗时的均值、P95（毫秒）。操作码 1 为单局面策略推理，2 为批量价值推理。包括服务端排队和编解码。
+- 完成全部对局时退出码为 0。含未完成局时仍保留报告，退出码为 1。输入、构建或服务启动失败时为 2。已有报告不会被覆盖。
+
+小样本仅用于验证流程。报告保留双方版本和 SHA-256，评测不会更改当前模型。导出候选模型时可传入 `--report runs/eval.json`。设置环境变量 `HELM_WILD_CANDIDATE`、`HELM_WILD_BASELINE` 指向上述两个模型文件后，运行 `python -m pytest tests/test_wild_eval.py` 可复验 CPU 对局、留出集检查和超时统计。
