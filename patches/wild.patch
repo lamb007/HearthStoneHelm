@@ -1343,7 +1343,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..9ed1975 100644
+index e6a49a1..2710f81 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1354,7 +1354,7 @@ index e6a49a1..9ed1975 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,24 @@ internal static class Experiment
+@@ -28,6 +29,25 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1367,6 +1367,7 @@ index e6a49a1..9ed1975 100644
 +        if (args.FirstOrDefault() == "wild-tourist-verify") return TouristProof.Run();
 +        if (args.FirstOrDefault() == "wild-zephrys-verify") return ZephrysProof.Run();
 +        if (args.FirstOrDefault() == "wild-counter-verify") return CounterProof.Run();
++        if (args.FirstOrDefault() == "wild-rogue-draw-verify") return RogueDrawProof.Run();
 +        if (args.FirstOrDefault() == "warrior-draw-verify") return WarriorDrawProof.Run();
 +        if (args.FirstOrDefault() == "wild-hammer-verify") return HammerProof.Run();
 +        if (args.FirstOrDefault() == "warrior-odyn-verify") return TurnValueExperiment.VerifyOdyn();
@@ -1379,7 +1380,7 @@ index e6a49a1..9ed1975 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +55,7 @@ internal static class Experiment
+@@ -36,6 +56,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1387,7 +1388,7 @@ index e6a49a1..9ed1975 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +70,7 @@ internal static class Experiment
+@@ -50,6 +71,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1395,7 +1396,7 @@ index e6a49a1..9ed1975 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +177,7 @@ internal static class Experiment
+@@ -156,7 +178,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1404,7 +1405,7 @@ index e6a49a1..9ed1975 100644
              return 2;
          }
          try
-@@ -214,7 +235,7 @@ internal static class Experiment
+@@ -214,7 +236,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1413,7 +1414,7 @@ index e6a49a1..9ed1975 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +284,13 @@ internal static class Experiment
+@@ -263,9 +285,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1430,7 +1431,7 @@ index e6a49a1..9ed1975 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +304,7 @@ internal static class Experiment
+@@ -279,7 +305,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1439,7 +1440,7 @@ index e6a49a1..9ed1975 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +318,7 @@ internal static class Experiment
+@@ -293,7 +319,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -2732,6 +2733,231 @@ index 0000000..783eb62
 +        {
 +            if (!value) throw new InvalidDataException(message);
 +        }
++    }
++}
+diff --git a/exp/tests/RogueDrawProof.cs b/exp/tests/RogueDrawProof.cs
+new file mode 100644
+index 0000000..64e8997
+--- /dev/null
++++ b/exp/tests/RogueDrawProof.cs
+@@ -0,0 +1,219 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class RogueDrawProof
++{
++    public static int Run()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        const string code = "AAEBAaIHAA/n3QO3swS9gATungatpwb/7gP5CqECnglD7gTTAqAF1AW0AgAA";
++        var deck = ImportedDeck.Parse("Rogue", code, meta);
++        foreach (string id in new[] { "DMF_515", "TSC_916", "DED_004", "DEEP_014", "TOY_510", "WC_017" })
++            Check(deck.Main.Count(c => c.Id == id) == 2 && !meta.IsStandard(Cards.FromId(id)), "Wild Rogue " + id);
++        var demonHunter = ImportedDeck.Parse("Demon Hunter",
++            "AAEBAea5AwAP7p4G8wz1DNoK2Qpa+QqhAp4JQ+4E0wKgBdQFtAIAAA==", meta);
++        Check(demonHunter.Main.Count(c => c.Id == "DEEP_014") == 2, "Quick Pick dual class");
++        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++        Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
++            Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligans");
++        foreach (var p in new[] { game.Player1, game.Player2 })
++        {
++            p.BaseMana = 10;
++            foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
++            foreach (var card in p.DeckZone.ToArray()) p.SetasideZone.Add(p.DeckZone.Remove(card));
++        }
++        Swindle(Clone(game.Player1));
++        Fishing(Clone(game.Player1));
++        Weapons(Clone(game.Player1));
++        Treasure(Clone(game.Player1));
++        Delight(Clone(game.Player1));
++        Console.WriteLine("PASS Wild Rogue draw and weapons");
++        return 0;
++    }
++
++    private static void Swindle(Controller p)
++    {
++        var combo = Clone(p);
++        Play(combo, "CS2_120");
++        var noSpell = Clone(combo);
++        AddDeck(noSpell, "CS2_182");
++        Play(noSpell, "DMF_515");
++        Check(noSpell.HandZone.Single().Card.Id == "CS2_182", "Combo draws even when no spell remains");
++
++        foreach (var player in new[] { p, combo })
++        {
++            AddDeck(player, "CORE_DS1_185");
++            AddDeck(player, "CS2_182");
++            Play(player, "DMF_515");
++        }
++        Check(p.HandZone.Single().Card.Id == "CORE_DS1_185" && p.DeckZone.Single().Card.Id == "CS2_182",
++            "Without Combo draw only a spell");
++        Check(combo.HandZone.Select(c => c.Card.Id).SequenceEqual(["CORE_DS1_185", "CS2_182"]),
++            "Combo draws spell then minion");
++        Play(combo, "DMF_515");
++        Check(combo.HandZone.Count == 2 && combo.Hero.Damage == 0, "No fatigue for an empty filtered draw");
++    }
++
++    private static void Fishing(Controller p)
++    {
++        var empty = Clone(p);
++        Play(empty, "TSC_916");
++        Check(empty.Choice == null && empty.Hero.Damage == 0, "No choice without a deck");
++        Play(empty, "TSC_916");
++        Check(empty.Choice == null && empty.Hero.Damage == 1, "Combo still draws into fatigue");
++
++        foreach (string id in new[] { "CS2_182", "CS2_120", "CS2_182", "CS2_146" }) AddDeck(p, id);
++        var combo = Clone(p);
++        Play(p, "TSC_916");
++        Pick(p, 1);
++        Check(p.DeckZone.TopCard.Card.Id == "CS2_120" && p.HandZone.Count == 0, "Without Combo only Dredge");
++
++        Play(combo, "CS2_120");
++        var original = combo.DeckZone.Select(c => c.Id).ToArray();
++        Play(combo, "TSC_916");
++        Check(combo.HandZone.Count == 0 && combo.Choice.Choices.Select(id => combo.Game.IdEntityDic[id].Card.Id)
++            .SequenceEqual(["CS2_182", "CS2_120", "CS2_182"]), "Dredge bottom three before draw");
++        var copy = Clone(combo);
++        Pick(combo, 0);
++        Pick(copy, 2);
++        Check(combo.HandZone.Single().Id == original[0] && copy.HandZone.Single().Id == original[2] &&
++            combo.DeckZone.TopCard.Id == original[3] && copy.DeckZone.TopCard.Id == original[3],
++            "Independent choices draw the selected duplicate");
++    }
++
++    private static void Pick(Controller p, int index)
++    {
++        int id = p.Choice.Choices[index];
++        var action = Simulation.Legal(p.Game).OfType<ChooseTask>().Single(t => t.Choices.Single() == id);
++        Check(Simulation.Process(p.Game, action) && p.Choice == null, "Dredge choice");
++    }
++
++    private static void Weapons(Controller p)
++    {
++        var equip = Clone(p);
++        var spell = Give(equip, "DMF_515");
++        Play(equip, "DED_004");
++        Check(spell.Cost == 2 && equip.Hero.Weapon.Durability == 2 && equip.Hero.AttackDamage == 2,
++            "Equipping Cutlass does not give a discount");
++
++        var minion = Give(p, "CS2_120");
++        var weapon = Give(p, "DED_004");
++        Check(!Simulation.Legal(p.Game).OfType<TradeCardTask>().Any(), "No Trade on empty deck");
++        var noSpell = Clone(p);
++        AddDeck(noSpell, "CS2_182");
++        Trade(noSpell);
++        Check(noSpell.HandZone.Select(c => c.Cost).SequenceEqual([2, 4]), "No spell to discount");
++        AddDeck(p, "DMF_515");
++        Trade(p);
++        Check(p.DeckZone.Single() == weapon && p.RemainingMana == 9 && p.Hero.Weapon == null &&
++            minion.Cost == 2 && p.HandZone.Last().Card.Id == "DMF_515" && p.HandZone.Last().Cost == 1,
++            "Trade for one mana discounts even the newly drawn spell");
++
++        Play(p, "DEEP_014");
++        AddDeck(p, "CS2_182");
++        Play(p, "CS2_124");
++        var attack = Simulation.Legal(p.Game).OfType<MinionAttackTask>().Single(t => t.Target == p.Opponent.Hero);
++        Check(Simulation.Process(p.Game, attack) && p.DeckZone.Count == 2, "Minion attack does not draw");
++        Attack(p);
++        Check(p.HandZone.Last().Card.Id == "CS2_182" && p.Hero.Weapon.Durability == 1, "Hero attack draws one");
++        Check(Simulation.Process(p.Game, EndTurnTask.Any(p)) &&
++            Simulation.Process(p.Game, EndTurnTask.Any(p.Opponent)), "Next turn");
++        AddDeck(p, "CS2_120");
++        Attack(p);
++        Check(p.HandZone.Last().Card.Id == "CS2_120" && p.Hero.Weapon == null, "Final swing also draws");
++    }
++
++    private static void Trade(Controller p)
++    {
++        var task = Simulation.Legal(p.Game).OfType<TradeCardTask>().Single();
++        Check(Simulation.Process(p.Game, task), "Trade");
++    }
++
++    private static void Attack(Controller p)
++    {
++        var action = Simulation.Legal(p.Game).OfType<HeroAttackTask>().Single(t => t.Target == p.Opponent.Hero);
++        Check(Simulation.Process(p.Game, action), "Hero attack");
++    }
++
++    private static void Treasure(Controller p)
++    {
++        AddDeck(p, "DMF_515");
++        var pirate = Clone(p);
++        var yeti = Clone(p);
++        Play(p, "TOY_510");
++        Check(p.HandZone.Count == 0 && p.DeckZone.Count == 1, "No minion, no Coin");
++        AddDeck(yeti, "CS2_182");
++        Give(yeti, "CS2_146");
++        Play(yeti, "TOY_510");
++        Check(yeti.HandZone.Select(c => c.Card.Id).SequenceEqual(["CS2_146", "CS2_182"]),
++            "Holding a Pirate does not reward a non-Pirate draw");
++        AddDeck(pirate, "CS2_146");
++        Play(pirate, "TOY_510");
++        Check(pirate.HandZone.Select(c => c.Card.Id).SequenceEqual(["CS2_146", "GAME_005"]) &&
++            pirate.DeckZone.Single().Card.Id == "DMF_515", "Draw a Pirate and get a Coin");
++    }
++
++    private static void Delight(Controller p)
++    {
++        Give(p, "DMF_515");
++        Give(p.Opponent, "CS2_182");
++        var oneSide = Clone(p);
++        Play(oneSide, "WC_017");
++        Check(oneSide.HandZone.Single().Card.Id == "DMF_515" &&
++            oneSide.Opponent.HandZone.Single().Card.Id != "CS2_182", "No friendly target still transforms enemy");
++
++        Give(p, "CS2_182");
++        Give(p, "CS2_120");
++        Give(p.Opponent, "CS2_120");
++        Give(p.Opponent, "DED_004");
++        bool pirateOnly = false, stealthOnly = false;
++        for (int seed = 1; seed <= 16; seed++)
++        {
++            var copy = p.Game.CloneForSimulation(seed).Player1;
++            Play(copy, "WC_017");
++            Check(copy.HandZone.First().Card.Id == "DMF_515" &&
++                copy.Opponent.HandZone.Last().Card.Id == "DED_004", "Spell and weapon untouched");
++            foreach (var owner in new[] { copy, copy.Opponent })
++            {
++                var minions = owner.HandZone.OfType<Minion>().ToArray();
++                var card = minions.Single(m => m.Card.Id != "CS2_182" && m.Card.Id != "CS2_120").Card;
++                bool pirate = card.IsRace(Race.PIRATE), stealth = card[GameTag.STEALTH] > 0;
++                Check(minions.Length == 2 && card.Collectible && (pirate || stealth),
++                    "Exactly one random Pirate or Stealth minion per hand");
++                pirateOnly |= pirate && !stealth;
++                stealthOnly |= stealth && !pirate;
++            }
++        }
++        Check(pirateOnly && stealthOnly, "Both pools represented");
++    }
++
++    private static Controller Clone(Controller p) => p.Game.CloneExact(history: true).Player1;
++
++    private static void AddDeck(Controller p, string id) => p.DeckZone.Add(Entity.FromCard(p, Cards.FromId(id)));
++
++    private static IPlayable Give(Controller p, string id)
++    {
++        var card = Entity.FromCard(p, Cards.FromId(id));
++        Generic.AddHandPhase(p, card);
++        return card;
++    }
++
++    private static void Play(Controller p, string id)
++    {
++        var card = Give(p, id);
++        var actions = Simulation.Legal(p.Game).OfType<PlayCardTask>().Where(t => t.Source == card).ToArray();
++        Check(actions.Length > 0 && actions.All(t => t.ActionTarget == null) &&
++            Simulation.Process(p.Game, actions[0]), "Untargeted play " + id);
++    }
++
++    private static void Check(bool ok, string message)
++    {
++        if (!ok) throw new InvalidDataException(message);
 +    }
 +}
 diff --git a/exp/tests/TitanProof.cs b/exp/tests/TitanProof.cs
@@ -4198,10 +4424,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..4ff2eef
+index 0000000..e3c347e
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,1811 @@
+@@ -0,0 +1,1929 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -6011,6 +6237,124 @@ index 0000000..4ff2eef
 +    <Tag enumID="199" name="CLASS" type="Int" value="2" />
 +    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
 +    <Tag enumID="2871" name="1" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="DMF_515" ID="61159" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Swindle</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw a spell.
++&lt;b&gt;Combo:&lt;/b&gt; And a minion.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1466" />
++    <Tag enumID="199" name="CLASS" type="Int" value="7" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="220" name="COMBO" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="DED_004" ID="65597" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Blackwater Cutlass</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Tradeable&lt;/b&gt;
++After you &lt;b&gt;Trade&lt;/b&gt; this,
++reduce the Cost of a spell
++in your hand by (1).</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="2" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="7" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="7" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1720" name="TRADEABLE" type="Int" value="1" />
++    <Tag enumID="1743" name="DECK_ACTION_COST" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="DED_004e" ID="71166" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Blackwater Treasure</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (1) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="7" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="DEEP_014" ID="102254" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Quick Pick</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>After your hero attacks, draw a card.</enUS>
++    </Tag>
++    <Tag enumID="32" name="TRIGGER_VISUAL" type="Int" value="1" />
++    <Tag enumID="45" name="HEALTH" type="Int" value="2" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="7" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="7" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="8256" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TOY_510" ID="103341" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Dig for Treasure</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw a minion. If it's a Pirate, get a Coin.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="7" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TSC_916" ID="72119" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Gone Fishin'</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Dredge&lt;/b&gt;.
++&lt;b&gt;Combo:&lt;/b&gt; Draw a card.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
++    <Tag enumID="199" name="CLASS" type="Int" value="7" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="220" name="COMBO" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="2332" name="DREDGE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="WC_017" ID="63359" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Savory Deviate Delight</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Transform a minion in
++both players' hands into a
++Pirate or &lt;b&gt;Stealth&lt;/b&gt; minion.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1525" />
++    <Tag enumID="199" name="CLASS" type="Int" value="7" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++    <ReferencedTag enumID="191" name="STEALTH" type="Int" value="1" />
 +  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
@@ -8048,10 +8392,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..0b6cfe7 100644
+index 9f5e67a..8adc2c1 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,31 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,32 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -8071,6 +8415,7 @@ index 9f5e67a..0b6cfe7 100644
 +            Sets.WarriorDepths.Apply(Register);
 +            Sets.WildTourist.Apply(Register);
 +            Sets.WildCounters.Apply(Register);
++            Sets.RogueDraw.Apply(Register);
 +            Register(53756, "ULD_003", Sets.WildZephrys.Configure);
 +            Sets.WarriorDraw.Apply(Register);
 +            Sets.BlacksmithingWarrior.Apply(Register);
@@ -8410,6 +8755,96 @@ index 0000000..7eed355
 +                    .Select(m => SpiritOfTheMountain.TypeMask(m.Card.Races)).ToArray();
 +                new DrawTask(1 + SpiritOfTheMountain.DistinctTypeCount(masks)).Process(g, c, s, t, stack);
 +            }) });
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RogueDraw.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RogueDraw.cs
+new file mode 100644
+index 0000000..3354476
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RogueDraw.cs
+@@ -0,0 +1,84 @@
++using System;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Triggers;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class RogueDraw
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++            });
++
++            Define(61159, "DMF_515", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => Draw(c, CardType.SPELL)),
++                ComboTask = new CustomTask((g, c, s, t, stack) => {
++                    Draw(c, CardType.SPELL);
++                    Draw(c, CardType.MINION);
++                })
++            });
++
++            Define(72119, "TSC_916", new Power {
++                PowerTask = StateTaskList.Suspendable("client/TSC_916/v1",
++                    DredgeRules.Choose(), DredgeRules.PutOnTop()),
++                ComboTask = StateTaskList.Suspendable("client/TSC_916/combo/v1",
++                    DredgeRules.Choose(), DredgeRules.PutOnTop(), new DrawTask())
++            });
++
++            Define(71166, "DED_004e", new Power { Enchant = new Enchant(Effects.ReduceCost(1)) });
++            Define(65597, "DED_004", new Power {
++                AfterTradeTask = new CustomTask((g, c, s, t, stack) => {
++                    var spells = c.HandZone.OfType<Spell>().ToArray();
++                    if (spells.Length > 0)
++                        Generic.AddEnchantmentBlock(g, Cards.FromId("DED_004e"), (IPlayable)s, spells.Choose(g.Random));
++                })
++            });
++
++            Define(102254, "DEEP_014", new Power { Trigger = new Trigger(TriggerType.AFTER_ATTACK) {
++                TriggerSource = TriggerSource.HERO,
++                SingleTask = new DrawTask()
++            } });
++
++            Define(103341, "TOY_510", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    if (Draw(c, CardType.MINION)?.Card.IsRace(Race.PIRATE) == true)
++                        new AddCardTo("GAME_005", EntityType.HAND).Process(g, c, s, t, stack);
++                })
++            });
++
++            var replacements = OfflinePoolFilter.Union(
++                OfflinePoolFilter.Random(CardType.MINION, race: Race.PIRATE),
++                OfflinePoolFilter.Random(CardType.MINION, keyword: GameTag.STEALTH));
++            Define(63359, "WC_017", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    foreach (var owner in new[] { c, c.Opponent })
++                    {
++                        var hand = owner.HandZone.OfType<Minion>().ToArray();
++                        if (hand.Length == 0) continue;
++                        var target = hand.Choose(g.Random);
++                        var card = OfflineCardPools.Pick(g, replacements, c.BaseClass, 63359);
++                        if (card != null) Generic.ChangeEntityBlock(owner, target, card, true);
++                    }
++                })
++            });
++        }
++
++        private static IPlayable Draw(Controller c, CardType type)
++        {
++            var cards = c.DeckZone.Where(p => p.Card.Type == type).ToArray();
++            return cards.Length == 0 ? null : Generic.Draw(c, cards.Choose(c.Game.Random));
 +        }
 +    }
 +}
