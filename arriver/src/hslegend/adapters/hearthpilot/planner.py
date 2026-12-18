@@ -678,11 +678,20 @@ class HearthPilotPlanner:
         return self._tracker.active_card_ids(_hero_portraits()) - self._implemented
 
     def approximation_warning(self) -> str | None:
-        affected = self.unsupported_cards()
-        if not affected:
+        if not self._wild:
             return None
-        names = "、".join(_safe_card_name(cid) for cid in sorted(affected))
-        return f"近似推演 · {names} 的效果未实现，仅参考已知属性。胜率和斩杀判断已隐藏。"
+        warnings = []
+        affected = self.unsupported_cards()
+        if affected:
+            names = "、".join(_safe_card_name(cid) for cid in sorted(affected))
+            warnings.append(f"近似推演 · {names} 的效果未实现，仅参考已知属性。胜率和斩杀判断已隐藏。")
+        choice = self._tracker.pending_choice or {}
+        if choice.get("source_card_id") == "ULD_003" or any(
+            e.card_id == "ULD_003" and e.tag("ZONE") == "HAND" and e.itag("CONTROLLER") == self._tracker.local_player_id
+            for e in self._tracker.entities.values()
+        ):
+            warnings.append("杰弗里斯的模拟候选可能与客户端不同。许愿时以实际显示的选项为准。")
+        return " ".join(warnings) or None
 
     def _resolve_deck_profile(
         self,
