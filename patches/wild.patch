@@ -1343,7 +1343,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..63359c4 100644
+index e6a49a1..cbf5d77 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1354,7 +1354,7 @@ index e6a49a1..63359c4 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,28 @@ internal static class Experiment
+@@ -28,6 +29,29 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1377,13 +1377,14 @@ index e6a49a1..63359c4 100644
 +        if (args.FirstOrDefault() == "wild-forge-verify") return TurnValueExperiment.VerifyForge();
 +        if (args.FirstOrDefault() == "wild-reno-verify") return TurnValueExperiment.VerifyReno();
 +        if (args.FirstOrDefault() == "wild-titan-verify") return TurnValueExperiment.VerifyTitan();
++        if (args.FirstOrDefault() == "wild-priest-copy-verify") return PriestCopyProof.Run();
 +        if (args.FirstOrDefault() == "wild-cthun-priest-verify") return CthunPriestProof.Run();
 +        if (args.FirstOrDefault() == "wild-discard-verify") return DiscardProof.Run();
 +        if (args.FirstOrDefault() == "band-manager-verify") return TurnValueExperiment.VerifyBandManager(args[1], args[2]);
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +59,7 @@ internal static class Experiment
+@@ -36,6 +60,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1391,7 +1392,7 @@ index e6a49a1..63359c4 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +74,7 @@ internal static class Experiment
+@@ -50,6 +75,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1399,7 +1400,7 @@ index e6a49a1..63359c4 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +181,7 @@ internal static class Experiment
+@@ -156,7 +182,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1408,7 +1409,7 @@ index e6a49a1..63359c4 100644
              return 2;
          }
          try
-@@ -214,7 +239,7 @@ internal static class Experiment
+@@ -214,7 +240,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1417,7 +1418,7 @@ index e6a49a1..63359c4 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +288,13 @@ internal static class Experiment
+@@ -263,9 +289,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1434,7 +1435,7 @@ index e6a49a1..63359c4 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +308,7 @@ internal static class Experiment
+@@ -279,7 +309,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1443,7 +1444,7 @@ index e6a49a1..63359c4 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +322,7 @@ internal static class Experiment
+@@ -293,7 +323,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -2844,6 +2845,194 @@ index 0000000..e0de395
 +    private static void Check(bool value, string message)
 +    {
 +        if (!value) throw new InvalidDataException(message);
++    }
++}
+diff --git a/exp/tests/PriestCopyProof.cs b/exp/tests/PriestCopyProof.cs
+new file mode 100644
+index 0000000..f11f0e6
+--- /dev/null
++++ b/exp/tests/PriestCopyProof.cs
+@@ -0,0 +1,182 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class PriestCopyProof
++{
++    public static int Run()
++    {
++        const string Code = "AAEBAa0GAvvRA8XkBA5DWrMBvwHYAaEC0wK9A/sEiAWgBZ4J8tsEuNwEAAA=";
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var deck = ImportedDeck.Parse("Copies", Code, meta);
++        foreach (var id in new[] { "REV_011", "REV_246", "REV_253", "SCH_159" })
++            Check(!meta.IsStandard(deck.Main.First(c => c.Id == id)), id + " entered Standard");
++        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++        Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
++              Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligans");
++        foreach (var player in new[] { game.Player1, game.Player2 })
++        {
++            foreach (var card in player.HandZone.ToArray()) player.SetasideZone.Add(player.HandZone.Remove(card));
++            foreach (var card in player.DeckZone.ToArray()) player.SetasideZone.Add(player.DeckZone.Remove(card));
++        }
++        game.Player1.BaseMana = 10;
++        Controller Setup() => game.CloneExact(history: true).Player1;
++
++        var p = Setup();
++        var first = Give(p.Opponent, "CS2_182");
++        first.Cost = 3;
++        var second = Give(p.Opponent, "CS2_182");
++        foreach (var id in new[] { "GAME_005", "CS2_120" })
++            p.Opponent.DeckZone.Add(Entity.FromCard(p.Opponent, Cards.FromId(id)));
++        Play(p, "REV_253");
++        var other = Clone(p);
++        Pick(p, 3);
++        Pick(other, 4);
++        var alternate = Clone(p);
++        Pick(p, 2);
++        Pick(alternate, 0);
++        Pick(other, 0);
++        Check(p.HandZone.Select(c => c.Cost).SequenceEqual([3, 2]) &&
++              alternate.HandZone.Select(c => c.Cost).SequenceEqual([3, 0]) &&
++              other.HandZone.Select(c => c.Cost).SequenceEqual([4, 0]) &&
++              p.Opponent.HandZone.Contains(first) && p.Opponent.HandZone.Contains(second) &&
++              p.Opponent.DeckZone.Count == 2, "Identity Theft copies each choice independently without moving originals");
++
++        var discount = Clone(p);
++        var own = Give(discount, "CS2_182");
++        var opponent = discount.Opponent.HandZone.Last();
++        var copiedIntoDeck = Generic.Copy(discount, own, opponent, Zone.DECK);
++        var ownDeck = Generic.Copy(discount, own, own, Zone.DECK);
++        Play(discount, "REV_246");
++        Check(discount.HandZone.Select(c => c.Cost).SequenceEqual([1, 0, 4]) &&
++              copiedIntoDeck.Cost == 2 && ownDeck.Cost == 4 && opponent.Cost == 4 &&
++              Generic.Copy(discount, own, opponent, Zone.HAND).Cost == 4,
++              "Visitor reduces existing enemy copies in hand and deck only");
++
++        var gone = Clone(p);
++        var board = Clone(p);
++        var originalDeckCard = p.Opponent.DeckZone.Single(card => card.Card.Id == "CS2_120");
++        Play(p, "REV_011");
++        Play(p, "CS2_182");
++        Check(first.Controller == p && first.Cost == 3 && p.HandZone.Contains(first) &&
++              p.Opponent.HandZone.Single() == second, "Steal only the matching original, preserving its cost");
++        p.UsedMana = 0;
++        Play(p, "CS2_120");
++        Check(p.HandZone.Contains(originalDeckCard) && p.Opponent.DeckZone.Single().Card.Id == "GAME_005",
++              "Steal from the deck into hand");
++        Play(p, "CS2_182");
++        Check(p.Opponent.HandZone.Single() == second, "Playing the stolen original cannot steal the other copy");
++
++        Generic.DiscardBlock(gone.Opponent, gone.Opponent.HandZone.First());
++        Play(gone, "REV_011");
++        Play(gone, "CS2_182");
++        Check(gone.Opponent.HandZone.Single().Id == second.Id && gone.HandZone.Count == 1,
++              "An absent original cannot be replaced by another same-name card");
++        var summoned = (Minion)board.Opponent.HandZone.Remove(board.Opponent.HandZone.First());
++        Generic.SummonBlock(board.Game, summoned, -1, null);
++        Play(board, "REV_011");
++        Play(board, "CS2_182");
++        Check(board.BoardZone.Contains(summoned) && board.Opponent.BoardZone.IsEmpty,
++              "Follow the original onto the battlefield");
++
++        foreach (var id in new[] { "WON_103", "CS2_106", "CORE_EX1_287" })
++        {
++            var thief = Setup();
++            var victim = thief.Opponent;
++            var original = Give(victim, id);
++            Play(thief, "REV_253");
++            Pick(thief, original.Cost);
++            victim.HandZone.Remove(original);
++            if (original is BoardObject location) victim.BoardZone.Add(location);
++            if (original is Weapon weapon) victim.Hero.AddWeapon(weapon);
++            if (original is Spell secret) victim.SecretZone.Add(secret);
++            Play(thief, "REV_011");
++            Play(thief, id);
++            Check(original.Controller == thief && (original.Zone == thief.BoardZone ||
++                original == thief.Hero.Weapon || original.Zone == thief.SecretZone),
++                "Follow the original into play " + id);
++        }
++
++        var empty = Setup();
++        Play(empty, "REV_253");
++        Check(empty.HandZone.IsEmpty && empty.Choice == null, "No cards to copy");
++        empty.Opponent.DeckZone.Add(Entity.FromCard(empty.Opponent, Cards.FromId("CS2_120")));
++        Play(empty, "REV_253");
++        Pick(empty, 2);
++        Check(empty.HandZone.Single().Card.Id == "CS2_120", "Empty hand still permits deck discovery");
++
++        var swap = Setup();
++        var saved = Give(swap, "CS2_182");
++        saved.Cost = 1;
++        var savedTwo = Give(swap, "CS2_120");
++        var hand = new[] { Give(swap.Opponent, "CS2_182"), Give(swap.Opponent, "CS2_120") };
++        hand[0].Cost = 3;
++        Play(swap, "SCH_159");
++        Check(swap.HandZone.Select(c => c.Cost).SequenceEqual([3, 2]) &&
++              swap.Opponent.HandZone.SequenceEqual(hand), "Illucia copies the enemy hand and leaves originals in place");
++        var branch = Clone(swap);
++        Play(swap, "CS2_120");
++        Play(branch, "CS2_182");
++        var drawn = Give(branch, "GAME_005");
++        End(swap);
++        Check(swap.HandZone.SequenceEqual([saved, savedTwo]) && saved.Cost == 1 &&
++              branch.HandZone.Count == 2 && branch.HandZone.First().Card.Id == "CS2_120",
++              "Restore exact hand in order without ending the other branch");
++        End(branch);
++        Check(branch.HandZone.Contains(drawn) && branch.HandZone.Any(c => c.Id == saved.Id && c.Cost == 1) &&
++              branch.HandZone.Count == 3 && branch.BoardZone.Any(m => m.Card.Id == "CS2_182") &&
++              swap.BoardZone.Any(m => m.Card.Id == "CS2_120"), "Each branch keeps its plays and new cards");
++
++        var masked = Setup();
++        Give(masked.Opponent, "CS2_182");
++        var source = Give(masked, "SCH_159");
++        var fair = FairBotState.Create(masked.Game, masked.PlayerId, 42, DeckStyle.Control);
++        Check(fair.Apply(fair.Actions.First(t => t.Source == source.Id)).Facts.Own.Hand.Single().Unknown,
++              "Projected Illucia cannot reveal a hidden card");
++
++        var alone = Setup();
++        var kept = Give(alone, "CS2_182");
++        Play(alone, "SCH_159");
++        Check(alone.HandZone.IsEmpty, "Empty enemy hand replaces the old hand");
++        End(alone);
++        Check(alone.HandZone.Single() == kept, "Empty replacement still restores the old hand");
++
++        Console.WriteLine("PASS Priest Copies");
++        return 0;
++    }
++
++    static void End(Controller p) => Check(Simulation.Process(p.Game, EndTurnTask.Any(p)), "End turn");
++
++    static Controller Clone(Controller p) => p.Game.CloneExact(history: true).Player1;
++
++    static IPlayable Give(Controller p, string id)
++    {
++        var card = Entity.FromCard(p, Cards.FromId(id));
++        Generic.AddHandPhase(p, card);
++        return card;
++    }
++
++    static void Play(Controller p, string id)
++    {
++        var card = p.HandZone.FirstOrDefault(c => c.Card.Id == id) ?? Give(p, id);
++        var task = Simulation.Legal(p.Game).OfType<PlayCardTask>().First(t => t.Source == card && t.ActionTarget == null);
++        Check(Simulation.Process(p.Game, task), "Play " + id);
++    }
++
++    static void Pick(Controller p, int cost)
++    {
++        var task = Simulation.Legal(p.Game).OfType<ChooseTask>()
++            .Single(t => p.Game.IdEntityDic[t.Choices.Single()].Cost == cost);
++        Check(Simulation.Process(p.Game, task), "Pick cost " + cost);
++    }
++
++    static void Check(bool condition, string message)
++    {
++        if (!condition) throw new InvalidDataException(message);
 +    }
 +}
 diff --git a/exp/tests/RenathalProof.cs b/exp/tests/RenathalProof.cs
@@ -4846,10 +5035,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..ba3dead
+index 0000000..bd94300
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,2308 @@
+@@ -0,0 +1,2400 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -7157,6 +7346,98 @@ index 0000000..ba3dead
 +    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
 +    <Tag enumID="791" name="RUSH" type="Int" value="1" />
 +  </Entity>
++  <Entity CardID="REV_253" CardTextBuilderType="7" ID="77368" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Identity Theft</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Discover&lt;/b&gt; a copy of a card from your opponent's hand and deck.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="415" name="DISCOVER" type="Int" value="1" />
++    <Tag enumID="1342" name="USE_DISCOVER_VISUALS" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="REV_246" ID="77298" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Mysterious Visitor</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Battlecry:&lt;/b&gt; Reduce the Cost of cards copied from your opponent by (2).</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="4" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="REV_246e2" ID="78404" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Mind Read</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (2) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="REV_011" ID="78405" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>The Harvester of Envy</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>After you play a card copied from the opponent, steal the original.</enUS>
++    </Tag>
++    <Tag enumID="32" name="TRIGGER_VISUAL" type="Int" value="1" />
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="47" name="ATK" type="Int" value="4" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SCH_159" ID="59643" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Mindrender Illucia</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Battlecry:&lt;/b&gt; Replace
++your hand with a copy of
++your opponent's until
++end of turn.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SCH_159e2" ID="79991" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Mind Swapped</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
 new file mode 100644
@@ -8933,7 +9214,7 @@ index bfbd2fa..a57c39f 100644
                  if (selected == null || selected[PayloadRules.Value] != 0) continue;
                  selected[PayloadRules.Value] = 1;
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs
-index 7e7716a..9516449 100644
+index 7e7716a..45e29d5 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs
 @@ -7,7 +7,7 @@ using SabberStoneCore.Model.Entities;
@@ -8975,7 +9256,7 @@ index 7e7716a..9516449 100644
              var offers = candidates.Select(p => Proxy(chooser, source, p.Card, p.Bound, p.Correct, p.Display)).ToList();
              Generic.CreateChoice(chooser, source, ChoiceType.GENERAL, ChoiceAction.STACK, offers.Select(p => p.Id).ToList());
 -            if (origin == DiscoverEntitySource.Deck || origin == DiscoverEntitySource.EnemyDeckMinions || origin == DiscoverEntitySource.EnemyDeck)
-+            if (origin is DiscoverEntitySource.Deck or DiscoverEntitySource.DeckMinions or DiscoverEntitySource.DeckSpells
++            if (source.Card.Id == "REV_253" || origin is DiscoverEntitySource.Deck or DiscoverEntitySource.DeckMinions or DiscoverEntitySource.DeckSpells
 +                or DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.EnemyDeck)
                  game.Facts.MarkDiscover(chooser.Choice);
              return true;
@@ -9133,6 +9414,30 @@ index 4f1a3d9..b6b95c4 100644
          }
  
      }
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/PayloadRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/PayloadRules.cs
+index 016466a..0ab209c 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/PayloadRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/PayloadRules.cs
+@@ -89,10 +89,17 @@ namespace SabberStoneCore.Actions
+         public static bool CopiedFromOpponent(IPlayable card) => card[CopySourceController] == card.Controller.Opponent.PlayerId;
+         private const int PlayEligibilityTagBase = 0x60000000;
+         public static bool HeldOpponentCopy(IPlayable card) => card[HeldCopyPlayed] != 0;
+-        public static void MarkCopy(IPlayable source, IPlayable copy) => MarkCopy(source.Controller, copy);
++        // Keep entity identity private, including when an original changes zones or leaves play.
++        internal const GameTag OriginalEntity = (GameTag)32312;
++        public static void MarkCopy(IPlayable source, IPlayable copy)
++        {
++            MarkCopy(source.Controller, copy);
++            if (copy.Game.PoolFormat == Config.GenerationFormat.Wild && source.Controller != copy.Controller)
++                copy[OriginalEntity] = source.Id;
++        }
+         public static void MarkCopy(Controller sourceController, IPlayable copy)
+         {
+-            if ((copy.Game[Tracking] & 2) != 0) copy[CopySourceController] = sourceController.PlayerId;
++            if ((copy.Game[Tracking] & 2) != 0 || copy.Game.PoolFormat == Config.GenerationFormat.Wild) copy[CopySourceController] = sourceController.PlayerId;
+         }
+         internal static void CaptureTracking(Game game)
+         {
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/PlayCard.cs b/fasterstone/engine/SabberStoneCore/src/Actions/PlayCard.cs
 index ee98213..3eca1a5 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/PlayCard.cs
@@ -9187,7 +9492,7 @@ index ee98213..3eca1a5 100644
  				{
  					OutcastRules.Clear(spell);
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/SwapRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/SwapRules.cs
-index c34bf8c..05e4283 100644
+index c34bf8c..008c7c5 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/SwapRules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Actions/SwapRules.cs
 @@ -107,6 +107,12 @@ namespace SabberStoneCore.Actions
@@ -9203,6 +9508,104 @@ index c34bf8c..05e4283 100644
              var transfers = outgoing.Concat(incoming).ToArray();
              var ownAuras = transfers.Where(card => card.OngoingEffect != null).ToArray();
              using var first = owner.HandZone.BeginCardStateMutation();
+@@ -136,7 +142,7 @@ namespace SabberStoneCore.Actions
+                 if (hand.Any(card => card.Card.Shatter != null)) ShatterRules.StabilizeHand(hand.Controller);
+         }
+ 
+-        private static void TransferController(IPlayable card, Controller receiver)
++        internal static void TransferController(IPlayable card, Controller receiver)
+         {
+             card.Controller = receiver;
+             card[GameTag.CONTROLLER] = receiver.PlayerId;
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/TemporaryRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/TemporaryRules.cs
+index 72c29c3..9043045 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/TemporaryRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/TemporaryRules.cs
+@@ -18,7 +18,7 @@ namespace SabberStoneCore.Actions
+         public static bool IsPrivateTag(GameTag tag) => (int)tag >= 32020 && (int)tag <= 32025 || (int)tag >= 32810 && (int)tag <= 32819;
+         private const GameTag PendingMana = (GameTag)32810, GrantedMana = (GameTag)32811,
+             PreviousOwner = (GameTag)32812, AttackBanTurn = (GameTag)32813,
+-            FinsCopy = (GameTag)32814, SavedOrder = (GameTag)32815;
++            ReplacementCopy = (GameTag)32814, SavedOrder = (GameTag)32815;
+ 
+         public static void NextTurnMana(Controller owner) => owner[PendingMana]++;
+         internal static void ControllerStart(Controller owner)
+@@ -66,10 +66,33 @@ namespace SabberStoneCore.Actions
+             if (target.Game.History) target.Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(target.Id,GameTag.CANT_ATTACK,target[GameTag.CANT_ATTACK]));
+         }
+ 
+-        public static void SwapStartingHand(IPlayable source)
++        public static void SwapStartingHand(IPlayable source) => SwapHand(source, "TIME_706e3", actor =>
+         {
+-            var owner=source.Controller;
+-            var actor=Enchantment.GetInstance(owner,source,owner,Cards.FromId("TIME_706e3"));
++            var owner = source.Controller;
++            foreach (var card in TurnQueueRules.StartingHand(owner))
++            {
++                var copy = Entity.FromCard(owner, card, new EntityData { [ReplacementCopy] = actor.Id, [GameTag.CREATOR] = source.Id });
++                CardStateBoundary.EnrollAttachments(copy);
++                Generic.AddHandPhase(owner, copy);
++            }
++        });
++
++        internal static void CopyOpponentHand(IPlayable source) => SwapHand(source, "SCH_159e2", actor =>
++        {
++            var owner = source.Controller;
++            foreach (var original in owner.Opponent.HandZone.ToArray())
++                Generic.Copy(owner, source, original, Zone.HAND, initialize: copy =>
++                {
++                    copy[ReplacementCopy] = actor.Id;
++                    CardStateBoundary.EnrollAttachments(copy);
++                });
++        });
++
++        private const int SavedHand = 120774;
++        private static void SwapHand(IPlayable source, string enchantment, Action<Enchantment> replace)
++        {
++            var owner = source.Controller;
++            var actor = Enchantment.GetInstance(owner, source, owner, Cards.FromId(enchantment));
+             using (owner.HandZone.BeginCardStateMutation())
+             {
+                 int order=0;
+@@ -77,15 +100,10 @@ namespace SabberStoneCore.Actions
+                 {
+                     CardStateBoundary.EnrollAttachments(card);
+                     owner.HandZone.DetachForEscrow(card);
+-                    PayloadRules.Retain(actor,120774,card);card[SavedOrder]=++order;
++                    PayloadRules.Retain(actor,SavedHand,card);card[SavedOrder]=++order;
+                     owner.SetasideZone.Add(card);
+                 }
+-                foreach(var card in TurnQueueRules.StartingHand(owner))
+-                {
+-                    var copy=Entity.FromCard(owner,card,new EntityData { [FinsCopy]=actor.Id, [GameTag.CREATOR]=source.Id });
+-                    CardStateBoundary.EnrollAttachments(copy);
+-                    Generic.AddHandPhase(owner,copy);
+-                }
++                replace(actor);
+             }
+         }
+         private static void RestoreHand(Enchantment actor)
+@@ -93,9 +111,9 @@ namespace SabberStoneCore.Actions
+             var owner=actor.Controller;
+             using (owner.HandZone.BeginCardStateMutation())
+             {
+-                foreach(var card in owner.HandZone.Where(c=>c[FinsCopy]==actor.Id).ToArray())
++                foreach(var card in owner.HandZone.Where(c=>c[ReplacementCopy]==actor.Id).ToArray())
+                     owner.SetasideZone.Add(owner.HandZone.Remove(card));
+-                foreach(var card in PayloadRules.Entries(actor,120774).OrderBy(c=>c[SavedOrder]))
++                foreach(var card in PayloadRules.Entries(actor,SavedHand).OrderBy(c=>c[SavedOrder]))
+                 {
+                     card[PayloadRules.Owner]=0;card[PayloadRules.Key]=0;card[PayloadRules.Stored]=0;
+                     owner.SetasideZone.Remove(card);
+@@ -196,7 +214,7 @@ namespace SabberStoneCore.Actions
+                 controller.TemporaryMana = Math.Max(0,controller.TemporaryMana-controller[GrantedMana]);
+                 controller[GrantedMana] = 0;
+             }
+-            foreach(var actor in controller.AppliedEnchantments?.Where(e=>e.Card.Id=="TIME_706e3").Reverse().ToArray()
++            foreach(var actor in controller.AppliedEnchantments?.Where(e => e.Card.Id == "TIME_706e3" || e.Card.Id == "SCH_159e2").Reverse().ToArray()
+                 ?? Array.Empty<Enchantment>()) RestoreHand(actor);
+             if (controller[LastBoundary] == controller.Game.Turn) return;
+             var hand = controller.HandZone;
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
 index 392d913..7f4502c 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
@@ -9217,10 +9620,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..d00ada6 100644
+index 9f5e67a..2cba943 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,35 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,36 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -9251,6 +9654,7 @@ index 9f5e67a..d00ada6 100644
 +            Sets.Sanitize.Apply(Register);
 +            Sets.LoneRanger.Apply(Register);
 +            Sets.Eonar.Apply(Register);
++            Sets.PriestCopies.Apply(Register);
 +            Sets.CthunPriest.Apply(Register);
 +            Register(90749, Actions.DeckbuildingRules.BandManager, Sets.BandManager.Configure);
  
@@ -9496,6 +9900,23 @@ index 0000000..399662a
 +        }
 +    }
 +}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ESCAPEFROM_VIOLET_HOLD/AzalinaSoulsever.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ESCAPEFROM_VIOLET_HOLD/AzalinaSoulsever.cs
+index 135b18e..2394c86 100644
+--- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ESCAPEFROM_VIOLET_HOLD/AzalinaSoulsever.cs
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ESCAPEFROM_VIOLET_HOLD/AzalinaSoulsever.cs
+@@ -36,10 +36,11 @@ namespace SabberStoneCore.CardSets.Client.Sets
+                     int index=game.Random.Next(candidates.Count);var original=candidates[index];candidates.RemoveAt(index);
+                     // Created straight into the deck, like every other starting deck card: an anonymous DECK FULL_ENTITY.
+                     // A copy made outside a zone is sent with its card id, and the client draws it face up at the deck.
+-                    Entity.FromCard(owner,original.Card,new EntityData {
++                    var copy = Entity.FromCard(owner,original.Card,new EntityData {
+                         [PayloadRules.CopySourceController]=original.Controller.PlayerId,
+                         [GameTag.CREATOR]=source.Id,[GameTag.DISPLAYED_CREATOR]=source.Id
+                     },owner.DeckZone);
++                    if (game.PoolFormat == Config.GenerationFormat.Wild) PayloadRules.MarkCopy(original, copy);
+                 }
+             }
+         }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Eonar.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Eonar.cs
 new file mode 100644
 index 0000000..ce6d939
@@ -9787,6 +10208,128 @@ index 0000000..7eed355
 +                    .Select(m => SpiritOfTheMountain.TypeMask(m.Card.Races)).ToArray();
 +                new DrawTask(1 + SpiritOfTheMountain.DistinctTypeCount(masks)).Process(g, c, s, t, stack);
 +            }) });
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PriestCopies.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PriestCopies.cs
+new file mode 100644
+index 0000000..7a0194a
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PriestCopies.cs
+@@ -0,0 +1,116 @@
++using System;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Auras;
++using SabberStoneCore.Conditions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Triggers;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class PriestCopies
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++            });
++
++            Define(78404, "REV_246e2", new Power { Enchant = new Enchant(Effects.ReduceCost(2)) });
++            Define(77298, "REV_246", new Power { PowerTask = new CustomTask((g, c, s, t, stack) =>
++            {
++                foreach (var card in c.HandZone.Concat(c.DeckZone).Where(PayloadRules.CopiedFromOpponent).ToArray())
++                    Generic.AddEnchantmentBlock(g, Cards.FromId("REV_246e2"), (IPlayable)s, card);
++            }) });
++
++            Define(78405, "REV_011", new Power {
++                Trigger = new Trigger(TriggerType.AFTER_PLAY_CARD) {
++                    TriggerSource = TriggerSource.FRIENDLY,
++                    Condition = new SelfCondition(PayloadRules.CopiedFromOpponent),
++                    SingleTask = new CustomTask(Steal)
++                }
++            });
++
++            Define(79991, "SCH_159e2", new Power());
++            Define(59643, "SCH_159", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => TemporaryRules.CopyOpponentHand((IPlayable)s))
++            });
++
++            var copy = new CustomTask((g, c, s, t, stack) =>
++            {
++                if (stack.Playables?.SingleOrDefault() is IPlayable original)
++                    Generic.Copy(c, s, original, Zone.HAND);
++            });
++            Define(77368, "REV_253", new Power {
++                PowerTask = StateTaskList.Suspendable("client/REV_253/v1",
++                    new DiscoverThenContinueTask(DiscoverEntitySource.EnemyHand), copy,
++                    new DiscoverThenContinueTask(DiscoverEntitySource.EnemyDeck), copy)
++            });
++        }
++
++        private static void Steal(Game g, Controller c, IEntity source, IPlayable played, TaskStack stack)
++        {
++            if (!g.IdEntityDic.TryGetValue(played[PayloadRules.OriginalEntity], out var original)
++                || original.Controller != c.Opponent) return;
++            if (original is Minion minion && original.Zone == c.Opponent.BoardZone)
++            {
++                if (!minion.IsDormant && !minion.ToBeDestroyed)
++                    new ControlTask(EntityType.TARGET).Process(g, c, source, original);
++                return;
++            }
++            if (original is BoardObject location && location.Zone == c.Opponent.BoardZone)
++            {
++                if (location.ToBeDestroyed) return;
++                if (c.BoardZone.IsFull) { location.Destroy(); return; }
++                location.ActivatedTrigger?.Remove();
++                c.Opponent.BoardZone.Remove(location);
++                SwapRules.TransferController(location, c);
++                c.BoardZone.Add(location);
++                location.Power?.Trigger?.Activate(location);
++                location.Power?.Aura?.Activate(location);
++                return;
++            }
++            if (original is Weapon weapon && weapon == c.Opponent.Hero.Weapon)
++            {
++                c.Opponent.Hero.ClearWeapon();
++                SwapRules.TransferController(weapon, c);
++                weapon.Power?.Trigger?.Activate(weapon);
++                weapon.Power?.Aura?.Activate(weapon);
++                c.Hero.AddWeapon(weapon);
++                return;
++            }
++            if (original is Spell spell && spell.Zone == c.Opponent.SecretZone && (spell.IsSecret || spell.IsQuest))
++            {
++                if (spell.IsQuest ? !QuestRules.CanInstall(c, spell.Card) : c.SecretZone.IsFull) return;
++                spell.ActivatedTrigger?.Remove();
++                if (c.Opponent.SecretZone.Quest == spell)
++                {
++                    c.Opponent.SecretZone.Quest = null;
++                    spell.Zone = null;
++                }
++                else c.Opponent.SecretZone.Remove(spell);
++                SwapRules.TransferController(spell, c);
++                c.SecretZone.Add(spell);
++                spell.Power?.Trigger?.Activate(spell);
++                spell.IsExhausted = true;
++                return;
++            }
++            if (!SwapRules.InHandOrDeck(original)) return;
++            using var transfer = g.Facts.CardTransfer(original, c.Opponent.Id, original.Zone.Type, source);
++            using var temporary = TemporaryRules.PreserveHandTransfer(original);
++            if (original.OngoingEffect is AdaptiveCostEffect cost) cost.Remove();
++            if (original.Zone == c.Opponent.HandZone) c.Opponent.HandZone.RemoveForTrade(original);
++            else c.Opponent.DeckZone.Remove(original);
++            SwapRules.TransferController(original, c);
++            Generic.AddHandPhase(c, original);
 +        }
 +    }
 +}
