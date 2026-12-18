@@ -509,7 +509,7 @@ index 80cc141..cdd60d2 100644
          self.tags(32, TRADEABLE=1, COST=7, DECK_ACTION_COST=1)
          self.options("NONE", "REQ_ENOUGH_MANA")
 diff --git a/client/tests/test_live_history.py b/client/tests/test_live_history.py
-index 396154e..0104c56 100644
+index 396154e..75120d9 100644
 --- a/client/tests/test_live_history.py
 +++ b/client/tests/test_live_history.py
 @@ -115,6 +115,30 @@ class LiveHistoryTests(unittest.TestCase):
@@ -543,7 +543,7 @@ index 396154e..0104c56 100644
      def test_be204_target_choice_preserves_enemy_entities_and_effect(self):
          self.tracker.local_player_id = 1
          self.tracker.player_names["me"] = 1
-@@ -267,6 +291,21 @@ class LiveHistoryTests(unittest.TestCase):
+@@ -267,6 +291,30 @@ class LiveHistoryTests(unittest.TestCase):
          self.assertEqual("TLC_622", self.tracker.build_advise_request()["ownHero"]["weapon"]["storedSpellCardId"])
          self.assertNotEqual(before, self.tracker.state_signature())
  
@@ -561,6 +561,15 @@ index 396154e..0104c56 100644
 +        self.begin_turn(4, 2)
 +        self.begin_turn(5, 1)
 +        self.assertFalse(self.tracker.build_advise_request()["ownArmorChangedThisTurn"])
++
++    def test_golganneth_skills_and_sanctuary_discount(self):
++        self.entity(60, "WORK_013", 1, "HAND", "MINION")
++        self.entity(70, "VAC_409e", 1, "PLAY", "ENCHANTMENT", ATTACHED=2)
++        self.entity(91, "TTN_800", 1, "PLAY", "MINION", ACTIVATABLE_MINION=1,
++                    ACTIVATABLE_MINION_ABILITY_USED_2=1)
++        request = self.tracker.build_advise_request()
++        self.assertEqual(["TTN_800t2"], request["ownBoard"][0]["usedAbilities"])
++        self.assertEqual(["VAC_409e"], [e["cardId"] for e in request["ownActiveEnchantments"]])
 +
      def test_player_attached_event_enchantments_are_synced(self):
          self.entity(60, "CS2_182", 1, "HAND", "MINION")
@@ -1459,7 +1468,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..49bb110 100644
+index e6a49a1..12b377d 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1487,7 +1496,7 @@ index e6a49a1..49bb110 100644
 +        if (args.FirstOrDefault() == "wild-highlander-warrior-verify") return HighlanderWarriorProof.Run();
 +        if (args.FirstOrDefault() == "warrior-depths-verify") return WarriorDepthsProof.Run();
 +        if (args.FirstOrDefault() == "wild-tourist-verify") return TouristProof.Run();
-+        if (args.FirstOrDefault() == "wild-shaman-verify") return TurnValueExperiment.VerifyShaman();
++        if (args.FirstOrDefault() == "wild-golganneth-verify") return TurnValueExperiment.VerifyShaman();
 +        if (args.FirstOrDefault() == "wild-zephrys-verify") return ZephrysProof.Run();
 +        if (args.FirstOrDefault() == "wild-counter-verify") return CounterProof.Run();
 +        if (args.FirstOrDefault() == "wild-libram-verify") return LibramProof.Run();
@@ -6590,7 +6599,7 @@ index 0000000..4446580
 +}
 diff --git a/exp/tests/ShamanProof.cs b/exp/tests/ShamanProof.cs
 new file mode 100644
-index 0000000..cb3d30d
+index 0000000..9cf2921
 --- /dev/null
 +++ b/exp/tests/ShamanProof.cs
 @@ -0,0 +1,167 @@
@@ -6750,7 +6759,7 @@ index 0000000..cb3d30d
 +        live.Game.DeathProcessingAndAuraUpdate();
 +        Check(liveSpell.Cost == 5 && liveTourist.Cost == 2, "live spell spent, Sanctuary available");
 +        Skills(live, Wrath);
-+        Console.WriteLine("PASS wild-shaman");
++        Console.WriteLine("PASS wild-golganneth");
 +        return 0;
 +    }
 +
