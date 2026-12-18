@@ -553,10 +553,30 @@ index 80cc141..ad8b4b3 100644
          self.tags(32, TRADEABLE=1, COST=7, DECK_ACTION_COST=1)
          self.options("NONE", "REQ_ENOUGH_MANA")
 diff --git a/client/tests/test_live_history.py b/client/tests/test_live_history.py
-index 396154e..e19e40f 100644
+index 396154e..32009b6 100644
 --- a/client/tests/test_live_history.py
 +++ b/client/tests/test_live_history.py
-@@ -115,6 +115,30 @@ class LiveHistoryTests(unittest.TestCase):
+@@ -58,6 +58,19 @@ class LiveHistoryTests(unittest.TestCase):
+             effect()
+         self.power("BLOCK_END")
+ 
++    def test_mage_tracks_grader_and_distinguishes_generated_duplicates(self):
++        self.entity(20, "TOY_054", 1, "HAND", "MINION", POWERED_UP=1)
++        self.entity(21, "CORE_CS2_029", 1, "HAND", "SPELL")
++        self.entity(22, "CORE_CS2_029", 1, "HAND", "SPELL", CREATOR=23)
++        self.entity(24, "CORE_CS2_029", 1, "DECK", "SPELL", CREATOR=23)
++        self.begin_turn(3, 1)
++        request = self.tracker.build_advise_request()
++        hand = {card["entityId"]: card for card in request["ownHand"]}
++        self.assertTrue(hand[20]["poweredUp"])
++        self.assertTrue(hand[21]["startedInDeck"])
++        self.assertFalse(hand[22]["startedInDeck"])
++        self.assertEqual(request["ownDeckGenerated"], ["CORE_CS2_029"])
++
+     def test_chrono_lord_tracks_only_live_incarnations_from_last_opponent_turn(self):
+         self.entity(19, "TIME_714", 1, "HAND", "MINION")
+         self.begin_turn(2, 2)
+@@ -115,6 +128,30 @@ class LiveHistoryTests(unittest.TestCase):
          self.entity(21, "CATA_139", 2, "PLAY", "MINION")
          self.assertEqual(flags(2), {21: False})
  
@@ -587,7 +607,7 @@ index 396154e..e19e40f 100644
      def test_be204_target_choice_preserves_enemy_entities_and_effect(self):
          self.tracker.local_player_id = 1
          self.tracker.player_names["me"] = 1
-@@ -249,6 +273,17 @@ class LiveHistoryTests(unittest.TestCase):
+@@ -249,6 +286,17 @@ class LiveHistoryTests(unittest.TestCase):
          self.power("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_ACTION")
          self.assertEqual(self.tracker.build_advise_request()["ownLastTurnPlayedCards"], [])
  
@@ -605,7 +625,7 @@ index 396154e..e19e40f 100644
      def test_state_signature_tracks_equipped_hammer_spell(self):
          self.turn(1)
          self.tracker.local_player_id = 1
-@@ -267,6 +302,30 @@ class LiveHistoryTests(unittest.TestCase):
+@@ -267,6 +315,30 @@ class LiveHistoryTests(unittest.TestCase):
          self.assertEqual("TLC_622", self.tracker.build_advise_request()["ownHero"]["weapon"]["storedSpellCardId"])
          self.assertNotEqual(before, self.tracker.state_signature())
  
