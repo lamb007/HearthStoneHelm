@@ -1490,7 +1490,7 @@ index 25fae14..235a393 100644
      };
  
 diff --git a/exp/AutoStoneWorker.cs b/exp/AutoStoneWorker.cs
-index 1a47f3f..ef52b23 100644
+index 1a47f3f..c71c52a 100644
 --- a/exp/AutoStoneWorker.cs
 +++ b/exp/AutoStoneWorker.cs
 @@ -3,6 +3,7 @@ using System.Globalization;
@@ -1607,7 +1607,20 @@ index 1a47f3f..ef52b23 100644
              bool hasAlias = options.TryGetValue("primary_deck", out string alias);
              bool hasPlural = options.TryGetValue("primary_decks", out string plural);
              if (hasAlias && hasPlural)
-@@ -2221,6 +2242,7 @@ internal static partial class TurnValueExperiment
+@@ -2210,17 +2231,18 @@ internal static partial class TurnValueExperiment
+             InstallPool(Decks);
+         }
+ 
+-        public void Play(int groupK, Action<int, int, int, int, ImportedDeck, ImportedDeck> play) =>
++        public void Play(int groupK, Action<int, int, int, int, ImportedDeck, ImportedDeck> play, int seedStep = 1) =>
+             Parallel.For(0, checked(Games * groupK), new ParallelOptions { MaxDegreeOfParallelism = Workers }, i =>
+             {
+                 int pair = i / groupK, group = i % groupK;
+-                int seed = First + pair / 2, seat = pair % 2 + 1;
++                int seed = (int)(First + (long)(pair / 2) * seedStep), seat = pair % 2 + 1;
+                 var (primary, opponent) = DeckPair(seed);
+                 play(i, seed, seat, group, primary, opponent);
+             });
  
          public (ImportedDeck Primary, ImportedDeck Opponent) DeckPair(int seed)
          {
@@ -1634,17 +1647,20 @@ index 1a47f3f..ef52b23 100644
              trace.BeforeEndTurn(live, legal, task);
              trace.BeforeTask(live, legal, task, capture);
              autopsy?.ObserveDecision(live, legal, task);
-@@ -2588,7 +2611,8 @@ internal static partial class TurnValueExperiment
+@@ -2588,7 +2611,11 @@ internal static partial class TurnValueExperiment
          string spec = options.GetValueOrDefault("opp_model", "self");
          bool self = spec.Equals("self", StringComparison.OrdinalIgnoreCase);
          var otherSearch = self ? search : search with { EvPriorLambda = oppEvPriorLambda, EvDiagLog = "" };
 -        var run = new AutoRun(options, seeds: 1);
 +        var mode = ExperimentMeta.ParseMode(options.GetValueOrDefault("match_mode", "standard"));
 +        var run = new AutoRun(options, seeds: 1, mode: mode);
++        int seedStep = mode == GenerationFormat.Wild ? V7Int(options, "seed_step", 1) : 1;
++        if (seedStep < 1 || run.First + (long)(run.Games / 2 - 1) * seedStep > int.MaxValue)
++            throw new ArgumentException("Expected a positive seed_step within the Int32 seed range.");
          var v63 = AutoV63Context.Create(search, run.Brain);
          var truncOpp = AutoTruncOppContext.Create(search, options, run);
          using var model = new AutoStoneGpuClient(V7Required(options, "model"));
-@@ -2622,7 +2646,10 @@ internal static partial class TurnValueExperiment
+@@ -2622,7 +2649,10 @@ internal static partial class TurnValueExperiment
                  AutoWrite(output, new AutoRolloutGame(seed, seat, group, primary.Label, opponent.Label, winner, turns,
                      trace.Openings, trace.EotSamples.ToArray(), trace.Steps.ToArray(), trace.Log(1).All(), trace.Log(2).All(),
                      trace.SiblingGroups.Count > 0 ? trace.SiblingGroups.ToArray() : null,
@@ -1656,7 +1672,16 @@ index 1a47f3f..ef52b23 100644
                  Interlocked.Increment(ref games);
                  Interlocked.Add(ref steps, trace.Steps.Count);
                  Interlocked.Add(ref turnsSeat1, trace.TurnsSeat1);
-@@ -2649,7 +2676,13 @@ internal static partial class TurnValueExperiment
+@@ -2635,7 +2665,7 @@ internal static partial class TurnValueExperiment
+             {
+                 Console.Error.WriteLine($"seed {seed} seat {seat} group {group}: {error.GetType().Name}: {error.Message}");
+             }
+-        });
++        }, seedStep);
+         int errors = run.Games * groups - games;
+         Console.WriteLine(JsonSerializer.Serialize(new { games, errors, steps, mull_draws = mullDraws,
+             TurnsSeat1 = turnsSeat1, TurnsSeat2 = turnsSeat2,
+@@ -2649,7 +2679,13 @@ internal static partial class TurnValueExperiment
          [property: JsonIgnore] long DecisionTicks, double? MaxDecisionMs = null, double? MaxTurnMs = null,
          double? AvgTurnMs = null, int? TimedTurns = null,
          [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string Error = null,
@@ -1671,7 +1696,7 @@ index 1a47f3f..ef52b23 100644
  
      public static int AutoStoneDuel(string[] args) => AutoStoneDuelCore(args, mineHpProbe: false);
  
-@@ -2679,7 +2712,45 @@ internal static partial class TurnValueExperiment
+@@ -2679,7 +2715,45 @@ internal static partial class TurnValueExperiment
              if (logTurns) AutopsyCheckOutputPaths(turnLogPath, search.EvDiagLog);
              if (search.ExplainLog.Length > 0) AutopsyCheckOutputPaths(search.ExplainLog, search.EvDiagLog);
          }
@@ -1718,7 +1743,7 @@ index 1a47f3f..ef52b23 100644
          var v63 = AutoV63Context.Create(search, run.Brain);
          var truncOpp = AutoTruncOppContext.Create(search, options, run);
          int lethalMs = V7Int(options, "lethal_ms", 15);
-@@ -2702,11 +2773,18 @@ internal static partial class TurnValueExperiment
+@@ -2702,11 +2776,18 @@ internal static partial class TurnValueExperiment
          var writers = logTurns ? AutopsyOpenOutputs(outPath, turnLogPath) : (V7Output(outPath), null);
          using var output = writers.Item1;
          using var turnOutput = writers.Item2;
@@ -1739,7 +1764,7 @@ index 1a47f3f..ef52b23 100644
              var (deck1, deck2) = seat == 1 ? (primary, opponent) : (opponent, primary);
              var trace = new AutoMatchTrace(seed, deck1, deck2, run.Brain, captureOpening: false, privileged: false);
              var learner = new AutoStoneSeatPolicy(model, seed, seat, primary, 0, lethalMs, search, trace, group: 0, mullDraws,
-@@ -2715,9 +2793,10 @@ internal static partial class TurnValueExperiment
+@@ -2715,9 +2796,10 @@ internal static partial class TurnValueExperiment
                  trace, learner, lethalCap, defenseCap);
              int winner = -1, turns = 0;
              string errorMessage = null;
@@ -1751,7 +1776,7 @@ index 1a47f3f..ef52b23 100644
                      opponentModel, seed, 3 - seat, opponent, 0, lethalMs, opponentSearch, trace,
                      group: 0, mullDraws, v63, truncOpp: truncOpp);
                  (winner, turns) = AutoPlayMatch(run, seed, seat, primary, opponent, trace, learner, adversary, settings,
-@@ -2734,7 +2813,12 @@ internal static partial class TurnValueExperiment
+@@ -2734,7 +2816,12 @@ internal static partial class TurnValueExperiment
                  AutoLatency(learner.MaxDecisionTicks, learner.DecisionCount > 0 ? 1 : 0),
                  AutoLatency(learner.MaxTurnTicks, learner.TimedTurns > 0 ? 1 : 0),
                  AutoLatency(learner.DecisionTicks, learner.TimedTurns), learner.TimedTurns, errorMessage,
@@ -1765,7 +1790,7 @@ index 1a47f3f..ef52b23 100644
              results[index] = result;
              if (!mineHpProbe) AutoWrite(output, result);
              if (winner >= 0 && autopsy != null)
-@@ -2765,7 +2849,7 @@ internal static partial class TurnValueExperiment
+@@ -2765,7 +2852,7 @@ internal static partial class TurnValueExperiment
          var stats = Count(valid);
          Console.WriteLine(JsonSerializer.Serialize(new
          {
@@ -1774,7 +1799,7 @@ index 1a47f3f..ef52b23 100644
              S1 = SeatStats(1), S2 = SeatStats(2),
              avgDecisionMs = AutoLatency(valid.Sum(g => g.DecisionTicks), valid.Sum(g => (long)g.Steps)),
              avgSteps = valid.Length == 0 ? (double?)null : valid.Average(g => g.Steps),
-@@ -2777,7 +2861,7 @@ internal static partial class TurnValueExperiment
+@@ -2777,7 +2864,7 @@ internal static partial class TurnValueExperiment
              MissedFreeDamageSeat2 = valid.Sum(g => g.MissedFreeDamageSeat2),
              seconds = timer.Elapsed.TotalSeconds
          }));
@@ -1783,7 +1808,7 @@ index 1a47f3f..ef52b23 100644
  
          static (int games, int wins, int draws, double? winrate) Count(AutoDuelGame[] games)
          {
-@@ -2875,7 +2959,7 @@ internal static partial class TurnValueExperiment
+@@ -2875,7 +2962,7 @@ internal static partial class TurnValueExperiment
                  if (ev.EventType == AutoPlay + 1 && (TryCard(ev.SourceCardId)?.IsSecret == true ||
                      ev.SourceCardId == "UNKNOWN_SECRET" && !string.IsNullOrEmpty(ev.TargetCardId)))
                      secretLeaks++;
@@ -1792,7 +1817,7 @@ index 1a47f3f..ef52b23 100644
                      (!string.IsNullOrEmpty(ev.SourceCardId) || !string.IsNullOrEmpty(ev.TargetCardId)))
                      hiddenChooseLeaks++;
              }
-@@ -2896,7 +2980,7 @@ internal static partial class TurnValueExperiment
+@@ -2896,7 +2983,7 @@ internal static partial class TurnValueExperiment
                          a.TargetIsOwnHero, a.TargetIsEnemyHero)).Count() < step.Actions.Length)
                      duplicate++;
                  if (step.Actions.Any(a => a.SourceTokenIdx < 1 &&
@@ -10744,7 +10769,7 @@ index 0000000..a77e6f2
 +    }
 +}
 diff --git a/exp/train_autostone.py b/exp/train_autostone.py
-index 45ac3ff..c5f5247 100644
+index 45ac3ff..da399b2 100644
 --- a/exp/train_autostone.py
 +++ b/exp/train_autostone.py
 @@ -1640,6 +1640,8 @@ def gpu_server(args, ckpt0, ckpt1=None):
@@ -10756,6 +10781,14 @@ index 45ac3ff..c5f5247 100644
      if args.compile:
          command.append("--compile")
      if getattr(args, "mask_eot_dead_features", None):
+@@ -3029,6 +3031,7 @@ def train_exit_offline(args):
+             target_kl = (sum(u["target_kl"] * u["search_policy_steps"] for u in updates) / search_steps
+                          if search_steps else None)
+             metrics.update(epoch=epoch, lr=lr, target_kl=target_kl, search_policy_steps=search_steps,
++                           optimizer_steps=len(updates),
+                            train_games=len(train_index), val_games=len(val_index))
+             metrics.update({f"{phase}_{key}": value for phase, data in (("pre", pre), ("post", post))
+                             for key, value in data.items()})
 diff --git a/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj b/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
 index db2f8d0..a1c7a91 100644
 --- a/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj

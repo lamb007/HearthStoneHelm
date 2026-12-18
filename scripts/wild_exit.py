@@ -13,7 +13,7 @@ import torch
 from wild_init import load_initial, verify_pair
 from wild_native import build_worker
 from wild_train import BUILD, auto, load_wild, probe, sha256
-from wild_rollout import SEARCH, verified_games
+from wild_rollout import SEARCH, shard_seeds, verified_games
 from hslegend.adapters.hearthpilot.diagnostics import validate_training_decks
 
 
@@ -63,7 +63,7 @@ def training_data(args, source):
         decks = report["decks"]
         if not shards:
             validate_training_decks(decks.values())
-        batch = range(report["first"], report["first"] + report["seeds"])
+        batch = shard_seeds(report)
         if overlap := seeds.intersection(batch):
             raise ValueError(f"{folder}: repeated seed {min(overlap)}")
         seeds.update(batch)
@@ -122,6 +122,7 @@ def train(args):
     metrics = [json.loads(line) for line in (native / "exit-log.jsonl").read_bytes().splitlines()]
     if len(metrics) != args.epochs or any(
             m["train_games"] != training["games"] or m["val_games"] != training["val_games"]
+            or m["optimizer_steps"] != math.ceil(training["games"] / args.batch_games)
             or m["search_policy_steps"] != training["search_policy_steps"] or not m["search_policy_steps"]
             for m in metrics):
         raise ValueError("Native ExIt counts differ from verified games or search targets")

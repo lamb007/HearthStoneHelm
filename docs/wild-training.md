@@ -46,6 +46,36 @@ python hearthpilot/exp/test_autostone_smoke.py --m2-unit-only
 python -m pytest hearthpilot/exp/test_train_autostone.py hearthpilot/exp/test_stage3_stage4.py -k offline
 ```
 
+## 24 套均衡自博弈与失败重试
+
+参考[首轮清单](wild-exit/training.md)核验官方权重、原有 `wild-init-v1` 初始与冻结文件、词表和首批候选。保留原文件，使用新目录。生成排程无需权重或 GPU。
+
+```sh
+D=../wild-run
+R="$D/balanced"
+python scripts/wild_decks.py --out "$D/inputs"
+python scripts/wild_balanced.py plan --run "$R" --decks "$D/inputs/decks.json" --shard-seeds 56
+```
+
+`schedule.jsonl` 逐局列出原生排程的种子、主套牌座次、组号与双方名称，原码见同目录 `decks.json`。`plan.json` 记录分片边界、步长、摘要和训练出场数。前 552 个种子从 8200000 连续取到 8200551，后 56 个从 8200552 以步长 10 取到 8201102。两段分别分片，按上例共 11 片。每个种子打两个座次，每个座次采 4 组。原生训练器将种子能被 10 整除的 448 局用于验证。验证集的主套牌仅有 12 套，双方共 24 套，验证指标只用于监控训练。其余 4,416 局覆盖 552 种有向对阵，每种 8 局。
+
+仅做 CPU 验证时，用另一个新目录执行 `plan` 并附加 `--smoke`。验证种子 8194480，更新种子 8195112、8195122，共 24 局。采集和训练时都指定 `--device cpu`。正式排程只接收 CUDA 分片。
+
+```sh
+INIT="$D/start/initial.pt"
+python scripts/wild_balanced.py sample --run "$R" --init "$INIT" --device cuda --workers 96 --timeout 7200 --limit 1
+python scripts/wild_balanced.py sample --run "$R" --init "$INIT" --device cuda --workers 96 --timeout 7200
+```
+
+`--limit 1` 只采一片新数据，可按吞吐量调整后续单片超时（秒）。在同一目录重跑 `sample` 时，会逐局复核已有分片，保留通过校验的文件。超时、缺局或损坏的分片移入 `failed/` 留存，再用相同种子重试。请勿同时对同一个目录运行多个采样或训练命令。
+
+收齐后执行一次离线训练。命令会重新生成原生排程，拒绝清单不符、缺片、多片或轨迹与排程不符的输入，逐片检查沿用上文的离线 ExIt 流程。训练固定为一轮，每批 4 局，种子 42，学习率 1e-5。原生逐轮日志的 `optimizer_steps` 应为正式排程的 1,104 次，CPU 小样本为 4 次。
+
+```sh
+python scripts/wild_balanced.py train --run "$R" --init "$INIT" --device cuda --version wild-exit-v2 --out "$R/final"
+python scripts/wild_init.py --verify "$D/start"
+```
+
 ## 启发式自博弈训练的 CPU 验证
 
 先按[狂野自博弈](wild-selfplay.md)生成训练和验证轨迹。下面的示例使用标准牌表参加狂野对局，保留防战用于推理检查。请使用新的输出文件。
