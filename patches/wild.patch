@@ -2629,10 +2629,10 @@ index 0000000..31796df
 +}
 diff --git a/exp/tests/BoarProof.cs b/exp/tests/BoarProof.cs
 new file mode 100644
-index 0000000..78cb8d0
+index 0000000..a16c675
 --- /dev/null
 +++ b/exp/tests/BoarProof.cs
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,140 @@
 +using SabberStoneCore.Actions;
 +using SabberStoneCore.Config;
 +using static WarlockFixture;
@@ -2667,6 +2667,16 @@ index 0000000..78cb8d0
 +            Check(p.Hero.Weapon.Durability == 2 && p.Opponent.Hero.Damage == 15 &&
 +                  p.Opponent.BaseMana == 0 && p.Opponent.UsedMana == 0 && p.BaseMana == 10,
 +                  "attack destroys opponent crystals");
++        }
++
++        {
++            var p = NewGame().Player1;
++            var chamber = (BoardObject)Play(p, "WON_103");
++            int remaining = p.DeckZone.Count;
++            Check(p.Game.Process(new ActivateLocationTask(p, chamber)), "activate Chamber with an empty hand");
++            Check(p.Choice == null && p.HandZone.Count == 2 && p.DeckZone.Count == remaining - 2 &&
++                  chamber.Durability == 1 && !LocationRules.CanActivate(p, chamber, null),
++                  "skip the discard choice, draw two and spend one charge");
 +        }
 +
 +        {
@@ -26648,7 +26658,7 @@ index 0000000..e408427
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildWarlock.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildWarlock.cs
 new file mode 100644
-index 0000000..1d8b0e6
+index 0000000..2b10bcb
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildWarlock.cs
 @@ -0,0 +1,110 @@
@@ -26713,7 +26723,7 @@ index 0000000..1d8b0e6
 +                    Task = StateTaskList.Suspendable("client/WON_103/v1",
 +                        new DiscoverThenContinueTask(DiscoverEntitySource.Hand),
 +                        new CustomTask((g,c,s,t,k) => {
-+                            var held = k.Playables.LastOrDefault();
++                            var held = k.Playables?.LastOrDefault();
 +                            if (held?.Zone == c.HandZone) Generic.DiscardBlock(c, held);
 +                        }), new DrawTask(2))
 +                }
