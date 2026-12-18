@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Alert, App, Button, Collapse, Modal, Space, Tag, Typography } from 'antd';
 import { api, type WildModel } from '../api';
+import { evaluationRows } from '../wildEvaluation';
 import { useWildLibrary } from './useWildLibrary';
 
 function label(model: WildModel) {
@@ -13,17 +14,10 @@ function details(value: unknown) {
 
 function Evaluation({ report }: { report: WildModel['evaluation'] }) {
   if (!report) return null;
-  const percent = (rate: unknown) =>
-    typeof rate === 'number' && rate >= 0 && rate <= 1 ? (rate * 100).toFixed(1) + '%' : '—';
-  const rows = Object.entries({ overall: '总体', fixed: '固定集', holdout: '留出集' }).map(([key, name]) => {
-    const group = report[key];
-    if (!group || typeof group !== 'object' || !('scored' in group) || typeof group.scored !== 'number'
-        || !('candidate_win_rate' in group) || !('error_rate' in group)) return null;
-    return <div key={key}>{name} · 计分 {group.scored} 局 · 胜率 {percent(group.candidate_win_rate)} · 异常率 {percent(group.error_rate)}</div>;
-  });
-  return rows.some(Boolean) && <div>
+  const rows = evaluationRows(report);
+  return rows.length > 0 && <div>
     <strong>本版本评测</strong>{typeof report.baseline === 'string' && <> · 基准 {report.baseline}</>}
-    {rows}
+    {rows.map(row => <div key={row}>{row}</div>)}
   </div>;
 }
 
