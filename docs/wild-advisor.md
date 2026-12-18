@@ -47,3 +47,9 @@ python -m unittest discover -s tests -p test_wild_scan.py -v
 扫描按可收藏记录估算构筑覆盖率。排除英雄外观、隐藏核心和经典模式专用版本，并按 [260747 CardDefs.xml](https://api.hearthstonejson.com/v1/260747/CardDefs.xml) 中的 `BANNED_IN_WILD` 排除禁牌。升级时需同时核对版本、校验和、集合范围和禁牌标记。套牌检查独立于这个分母，包含代码中引用的模块等附加记录。导入器可能在首个错误处终止，扫描器仍逐项检查可解码的主牌与备牌。修复缺卡后还要重跑导入校验，才能确认其他构筑规则是否通过。
 
 M1 使用与 AutoStoneAdvisor 相同的 `black-empire` 环境及原有导入器。卡牌标记和导入结果均不能证明实战效果完整。尤其是 FasterStone 的 `MatchRandomPool.WildExtra` 当前返回空集合，M3 需要补齐狂野随机生成卡池并验证发现等效果。
+
+## 引擎验证
+
+首次运行前按[子模块说明](upstreams.md)执行 `python scripts/prepare_pilot.py`。用 `python -m unittest discover -s tests -p test_wild_pools.py` 验证固定种子的狂野候选和标准隔离。
+
+可选的历史随机池回放还需要 HearthPilot 未随附的 [SoloStone 快照和校验文件](https://github.com/KeyStarr/SoloStone/tree/e027d42cf2ab836a10ed2e6e57f9eba0f5fdf082/tests/goldens/pools)。将文件名以 `29ea5929` 开头的 XML 及其 `.sha256` 放在 `hearthpilot/fasterstone/tests/goldens/pools/`，核对 XML 的 SHA-256 为 `f4b528f0ab868fd10125f925a1b29e96a9a53f5281f7b293ea4aedf3945ceebb`。在 `hearthpilot/fasterstone` 下运行 `dotnet run --project tests/engine-proof -c Release -- --match-random-pools-only`。
