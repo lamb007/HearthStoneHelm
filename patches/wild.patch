@@ -1,5 +1,88 @@
+diff --git a/client/power_log_parser.py b/client/power_log_parser.py
+index 97e1f85..db87791 100644
+--- a/client/power_log_parser.py
++++ b/client/power_log_parser.py
+@@ -259,6 +259,8 @@ class PowerLogTracker:
+         self.dirty = False           # true when a relevant board/hand/turn change happened
+         self.own_gained_armor_this_turn = False
+         self.live_names = {}         # cardId -> official localized name captured from Power.log
++        self.band_picks = []
++        self.band_offers = set()
+         self.last_chosen_card_id = ""
+         self.last_chosen_turn = -1
+ 
+@@ -706,6 +708,10 @@ class PowerLogTracker:
+             if (cid and (not self.pending_choice or self.pending_choice.get("type") != "MULLIGAN")
+                     and chosen_pid == self.local_player_id):
+                 game = self.entities.get(self.game_entity_id)
++                if cid in self.band_offers:
++                    self.band_picks.append(cid)
++                    self.band_offers.clear()
++                    self.dirty = True
+                 self.last_chosen_card_id = cid
+                 self.last_chosen_turn = game.itag("TURN") if game is not None else self.event_turn
+         if chosen:
+@@ -1087,6 +1093,7 @@ class PowerLogTracker:
+         m = RE_CHOICE_HDR.match(body)
+         if m:
+             raw_task_list = m.group(3)
++            self.band_offers.clear()
+             self.pending_choice = {
+                 "id": int(m.group(1)),
+                 "player": m.group(2).strip(),
+@@ -1163,6 +1170,9 @@ class PowerLogTracker:
+                         or int(me.group(1)) != len(self.pending_choice["entities"])):
+                     self.pending_choice["discover_layout"] = False
+                 self.pending_choice["entities"].append((eid, cid))
++                # EntitiesChosen can arrive on a separate line after pending_choice is cleared.
++                if self.pending_choice["source_card_id"] == "ETC_080":
++                    self.band_offers.add(cid)
+                 return ("choice_update", None)
+         elif self.pending_choice["type"] == "TARGET":
+             choice_pid = self.player_names.get(self.pending_choice["player"])
+@@ -1904,6 +1914,7 @@ class PowerLogTracker:
+             "turn": max(1, g.itag("TURN", 1)),
+             "matchId": self.match_generation,
+             "ownCardsPlayedThisTurn": self.own_cards_played_this_turn,
++            "ownBandPicks": list(self.band_picks),
+             "ownPlayedCards": sorted({cid for (pid, _), plays in self.played_cards_by_turn.items()
+                                       if pid == own_pid for _, cid in plays if cid}),
+             "ownLastTurnPlayedCards": [cid for _, cid in self.played_cards_by_turn.get((own_pid, own_prev_turn), ()) if cid],
+@@ -1971,6 +1982,7 @@ class PowerLogTracker:
+             req["ownGainedArmorThisTurn"],
+             req["ownSeteshTurns"],
+             tuple(tuple(value) if isinstance(value, list) else value for value in progress),
++            tuple(req["ownBandPicks"]),
+             tuple(req["ownPlayedCards"]),
+             tuple(req["ownLastTurnPlayedCards"]),
+             tuple(req["opponentLastTurnOtherPlayedCards"]),
+diff --git a/client/tests/test_live_history.py b/client/tests/test_live_history.py
+index 396154e..a8a826c 100644
+--- a/client/tests/test_live_history.py
++++ b/client/tests/test_live_history.py
+@@ -115,6 +115,20 @@ class LiveHistoryTests(unittest.TestCase):
+         self.entity(21, "CATA_139", 2, "PLAY", "MINION")
+         self.assertEqual(flags(2), {21: False})
+ 
++    def test_band_choices_only_consume_the_local_players_selections(self):
++        self.tracker.local_player_id = 1
++        self.tracker.player_names["me"] = 1
++        self.begin_turn(5, 1)
++        for number, pid in [(14, 1), (15, 2)]:
++            choices = "GameState.DebugPrintEntityChoices() - "
++            self.tracker.feed_line(choices + f"id={number} Player=me TaskList= ChoiceType=GENERAL CountMin=1 CountMax=1")
++            self.tracker.feed_line(choices + f"Source=[id=10 cardId=ETC_080 player={pid}]")
++            self.tracker.feed_line(choices + f"Entities[0]=[id=194 cardId=CS2_093 player={pid}]")
++            self.tracker.feed_line(f"GameState.DebugPrintEntitiesChosen() - id={number} Player=me")
++            self.tracker.feed_line(f"GameState.DebugPrintEntitiesChosen() - Entities[0]=[id=194 cardId=CS2_093 player={pid}]")
++        self.begin_turn(7, 1)
++        self.assertEqual(self.tracker.build_advise_request()["ownBandPicks"], ["CS2_093"])
++
+     def test_be204_target_choice_preserves_enemy_entities_and_effect(self):
+         self.tracker.local_player_id = 1
+         self.tracker.player_names["me"] = 1
 diff --git a/exp/AdvisorEngine.cs b/exp/AdvisorEngine.cs
-index c110545..20c53ac 100644
+index c110545..fbf75a7 100644
 --- a/exp/AdvisorEngine.cs
 +++ b/exp/AdvisorEngine.cs
 @@ -182,6 +182,7 @@ internal static partial class TurnValueExperiment
@@ -10,7 +93,15 @@ index c110545..20c53ac 100644
          public string ChoiceLayout { get; set; } = "";
          public RewindContextDto RewindContext { get; set; }
          public string Type { get; set; } = "advise"; // "advise" | "mulligan" | "choose" | "ping"
-@@ -349,6 +350,7 @@ internal static partial class TurnValueExperiment
+@@ -224,6 +225,7 @@ internal static partial class TurnValueExperiment
+         public int EnemyHeroPortal { get; set; }
+         public int EnemyDrSummons { get; set; }
+         public int[] EnemySpellSchools { get; set; } = [];
++        public string[] OwnBandPicks { get; set; } = [];
+         public string[] OwnPlayedCards { get; set; } = [];
+         public string[] OwnLastTurnPlayedCards { get; set; } = [];
+         public string[] OpponentLastTurnOtherPlayedCards { get; set; } = [];
+@@ -349,6 +351,7 @@ internal static partial class TurnValueExperiment
          var enemyHeroCard = ResolveHeroCard(req.EnemyHero.CardId, enemyCls);
          var dummyCard = TryCard("CS2_182") ?? TryCard("GAME_005");
  
@@ -18,7 +109,7 @@ index c110545..20c53ac 100644
          var config = new GameConfig
          {
              Player1Name = "You", Player2Name = "Opponent",
-@@ -357,7 +359,7 @@ internal static partial class TurnValueExperiment
+@@ -357,7 +360,7 @@ internal static partial class TurnValueExperiment
              // Give enough dummy cards so StartGame + MainReady complete without fatigue.
              Player1Deck = Enumerable.Repeat(dummyCard, 10).ToList(),
              Player2Deck = Enumerable.Repeat(dummyCard, 10).ToList(),
@@ -27,7 +118,28 @@ index c110545..20c53ac 100644
              EnableCorpses = true, StartPlayer = 1, Shuffle = false,
              RandomSeed = Math.Max(1, req.Turn * 97 + req.OwnHand.Length * 13),
              SkipMulligan = false, History = true, Logging = false
-@@ -1523,7 +1525,7 @@ internal static partial class TurnValueExperiment
+@@ -370,9 +373,18 @@ internal static partial class TurnValueExperiment
+ 
+         var p1 = game.Player1;
+         var p2 = game.Player2;
++        var submitted = DeckCodeText.TryDecode(DeckCodeText.FindCode(req.DeckCode ?? "", out _));
++        // Snapshot games start with dummy decks. Only the player's own band is known.
++        if (mode == GenerationFormat.Wild && submitted?.Cards.Any(card => card.dbId == 90749) == true)
++        {
++            var deck = ImportedDeck.Parse("live", req.DeckCode, meta);
++            var remaining = deck.Sideboards[DeckbuildingRules.BandManager].ToList();
++            foreach (var picked in req.OwnBandPicks) remaining.Remove(picked);
++            foreach (var id in remaining)
++                PayloadRules.StoreCard(p1, 90749, Cards.FromId(id), 0);
++        }
+         bool startedWithCthun = req.OwnDeckStartedWithCthun ||
+-            DeckCodeText.TryDecode(DeckCodeText.FindCode(req.DeckCode ?? "", out _))?.Cards
+-                .Any(card => card.dbId == 132339) == true ||
++            submitted?.Cards.Any(card => card.dbId == 132339) == true ||
+             req.OwnDeckRemaining?.Contains("BE_013") == true ||
+             req.OwnHand.Any(card => card.CardId == "BE_013") ||
+             req.OwnBoard.Any(card => card.CardId == "BE_013") ||
+@@ -1523,7 +1535,7 @@ internal static partial class TurnValueExperiment
          {
              Type = "advise",
              DeckName = req.DeckName,
@@ -36,7 +148,15 @@ index c110545..20c53ac 100644
              Turn = req.Turn,
              OwnCardsPlayedThisTurn = req.OwnCardsPlayedThisTurn,
              WeWentFirst = req.WeWentFirst,
-@@ -1578,7 +1580,7 @@ internal static partial class TurnValueExperiment
+@@ -1538,6 +1550,7 @@ internal static partial class TurnValueExperiment
+             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+             EnemyDeadMinions = req.EnemyDeadMinions,
++            OwnBandPicks = req.OwnBandPicks,
+             OwnPlayedCards = req.OwnPlayedCards,
+             OwnSeteshTurns = req.OwnSeteshTurns,
+             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+@@ -1578,7 +1591,7 @@ internal static partial class TurnValueExperiment
          };
          return new AdvisorRequest
          {
@@ -45,7 +165,15 @@ index c110545..20c53ac 100644
              Turn = req.Turn + 2, WeWentFirst = req.WeWentFirst,
              OwnGainedArmorThisTurn = req.OwnGainedArmorThisTurn,
              OwnDeckStartedWithCthun = req.OwnDeckStartedWithCthun,
-@@ -1614,7 +1616,7 @@ internal static partial class TurnValueExperiment
+@@ -1591,6 +1604,7 @@ internal static partial class TurnValueExperiment
+             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+             EnemyDeadMinions = req.EnemyDeadMinions,
++            OwnBandPicks = req.OwnBandPicks,
+             OwnPlayedCards = req.OwnPlayedCards,
+             OwnSeteshTurns = req.OwnSeteshTurns,
+             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+@@ -1614,7 +1628,7 @@ internal static partial class TurnValueExperiment
          if (requirePlayable && mana < opt.Cost) return null;
          var nowReq = new AdvisorRequest
          {
@@ -54,7 +182,15 @@ index c110545..20c53ac 100644
              Turn = req.Turn, WeWentFirst = req.WeWentFirst, OwnCardsPlayedThisTurn = req.OwnCardsPlayedThisTurn,
              OwnGainedArmorThisTurn = req.OwnGainedArmorThisTurn, OwnSeteshTurns = req.OwnSeteshTurns,
              OwnDeckStartedWithCthun = req.OwnDeckStartedWithCthun,
-@@ -1684,7 +1686,7 @@ internal static partial class TurnValueExperiment
+@@ -1627,6 +1641,7 @@ internal static partial class TurnValueExperiment
+             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+             EnemyDeadMinions = req.EnemyDeadMinions,
++            OwnBandPicks = req.OwnBandPicks,
+             OwnPlayedCards = req.OwnPlayedCards,
+             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+             EnemyCoinReplacement = req.EnemyCoinReplacement, EnemyJadeGolem = req.EnemyJadeGolem,
+@@ -1684,7 +1699,7 @@ internal static partial class TurnValueExperiment
          }
          var probeReq = new AdvisorRequest
          {
@@ -63,6 +199,14 @@ index c110545..20c53ac 100644
              Turn = req.Turn + (probeIdx >= 3 ? 2 : 0) + probeIdx * 2,
              OwnCardsPlayedThisTurn = probeIdx == 0 ? req.OwnCardsPlayedThisTurn : 0,
              WeWentFirst = req.WeWentFirst,
+@@ -1699,6 +1714,7 @@ internal static partial class TurnValueExperiment
+             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+             EnemyDeadMinions = req.EnemyDeadMinions,
++            OwnBandPicks = req.OwnBandPicks,
+             OwnPlayedCards = req.OwnPlayedCards,
+             OwnSeteshTurns = req.OwnSeteshTurns,
+             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
 diff --git a/exp/AutoStoneAdvisor.cs b/exp/AutoStoneAdvisor.cs
 index 988619f..172b98e 100644
 --- a/exp/AutoStoneAdvisor.cs
@@ -299,7 +443,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..8a122ba 100644
+index e6a49a1..e20b0f4 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -310,16 +454,25 @@ index e6a49a1..8a122ba 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,8 @@ internal static class Experiment
+@@ -28,6 +29,9 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
 +        if (args.FirstOrDefault() == "wild-pools-verify") return WildPoolProof.Run(args[1]);
 +        if (args.FirstOrDefault() == "pirate-warrior-verify") return PirateWarriorProof.Run();
++        if (args.FirstOrDefault() == "band-manager-verify") return TurnValueExperiment.VerifyBandManager(args[1], args[2]);
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -50,6 +53,7 @@ internal static class Experiment
+@@ -36,6 +40,7 @@ internal static class Experiment
+             return TurnValueExperiment.RerankPlay(args[1..]);
+         if (args.FirstOrDefault() == "rerank-verify")
+             return TurnValueExperiment.RerankVerify(args[1..]);
++        if (args.FirstOrDefault() == "renathal-verify") return RenathalProof.Run(args[1], args[2]);
+         if (args.FirstOrDefault() == "search-verify")
+             return TurnValueExperiment.SearchVerify(args[1..]);
+         if (args.FirstOrDefault() == "meta-play")
+@@ -50,6 +55,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -327,7 +480,7 @@ index e6a49a1..8a122ba 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +160,7 @@ internal static class Experiment
+@@ -156,7 +162,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -336,7 +489,7 @@ index e6a49a1..8a122ba 100644
              return 2;
          }
          try
-@@ -214,7 +218,7 @@ internal static class Experiment
+@@ -214,7 +220,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -345,7 +498,7 @@ index e6a49a1..8a122ba 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +267,13 @@ internal static class Experiment
+@@ -263,9 +269,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -362,7 +515,7 @@ index e6a49a1..8a122ba 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +287,7 @@ internal static class Experiment
+@@ -279,7 +289,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -371,7 +524,7 @@ index e6a49a1..8a122ba 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +301,7 @@ internal static class Experiment
+@@ -293,7 +303,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -422,7 +575,7 @@ index 3e53f9f..5f32786 100644
  
      private static HashSet<string> Values(IEnumerable<XElement> metas, string element, string attribute) =>
 diff --git a/exp/ImportedDeck.cs b/exp/ImportedDeck.cs
-index 2360826..0b42af5 100644
+index 2360826..14a4df2 100644
 --- a/exp/ImportedDeck.cs
 +++ b/exp/ImportedDeck.cs
 @@ -18,12 +18,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
@@ -440,7 +593,22 @@ index 2360826..0b42af5 100644
          var hero = LocalDecks.PlayerHeroes.Select(Cards.FromId).FirstOrDefault(card => card.Class == heroClass);
          if (hero == null)
              throw new ArgumentException($"{label}: unsupported hero DBF ID {code.Hero}.");
-@@ -85,7 +81,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+@@ -64,7 +60,13 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+         var sideboards = sides.ToDictionary(row => row.Source, row => row.Cards.ToArray());
+         try
+         {
+-            LocalDecks.ValidateRunes(main, hero.Class);
++            var band = sideboards.GetValueOrDefault(DeckbuildingRules.BandManager) ?? [];
++            foreach (var id in band)
++                if (!LocalDecks.IsAllowedInDeck(Cards.FromId(id), hero.Class))
++                    throw new InvalidOperationException($"Invalid ETC_080 sideboard card for {hero.Class}: {id}");
++            if (band.Length > 0 && !LocalCardCatalog.WithinCopyLimits(ids.Concat(band)))
++                throw new InvalidOperationException("ETC_080 sideboard and main deck exceed card copy limits.");
++            LocalDecks.ValidateRunes(main.Concat(band.Select(Cards.FromId)), hero.Class);
+             LocalDecks.ValidateNativeSave(ids, sides, complete: true);
+             DeckbuildingRules.Validate(ids, sideboards, format);
+         }
+@@ -85,7 +87,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
              Player1HeroCard = first.Hero, Player2HeroCard = second.Hero,
              Player1Deck = first.Main.ToList(), Player2Deck = second.Main.ToList(),
              Player1Sideboards = first.Sideboards, Player2Sideboards = second.Sideboards,
@@ -516,6 +684,83 @@ index 0000000..c53d5a7
 +        });
 +        Console.WriteLine(JsonSerializer.Serialize(new { games, errors = run.Games - games }));
 +        return games == run.Games ? 0 : 1;
++    }
++}
+diff --git a/exp/tests/BandManagerProof.cs b/exp/tests/BandManagerProof.cs
+new file mode 100644
+index 0000000..31796df
+--- /dev/null
++++ b/exp/tests/BandManagerProof.cs
+@@ -0,0 +1,71 @@
++using SabberStoneCore.Model.Decisions;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Model.RandomPools;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static partial class TurnValueExperiment
++{
++    internal static int VerifyBandManager(string code, string otherCode)
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var deck = ImportedDeck.Parse("Paladin", code, meta);
++        var enemy = ImportedDeck.Parse("Opponent", otherCode, meta);
++        var game = ImportedDeck.CreateGame(deck, enemy, 260747, meta);
++        Check(!MatchRandomPool.For(game).All.Any(c => c.Id == "ETC_080"), "E.T.C. cannot be randomly generated");
++        game.Process(ChooseTask.Mulligan(game.Player1, []));
++        game.Process(ChooseTask.Mulligan(game.Player2, []));
++        var p = game.Player1;
++        Check(deck.Main.Length == 30 && p.DeckZone.Concat(p.HandZone).Count(c => c.Card.Id == "JAIL_328") == 10,
++              "Beatrix's separate sideboard was lost");
++        foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
++        Play(p, "CS2_182", "CS2_093", "CS2_097");
++        var full = game.CloneExact(history: true).Player1;
++        Pick(p, 1);
++        Check(p.HandZone.Single().Card.Id == "CS2_093", "expected the selected spell");
++        Play(p, "CS2_182", "CS2_097");
++        Pick(p, 1);
++        Check(p.HandZone.Last().Card.Id == "CS2_097", "expected the remaining weapon");
++
++        while (!full.HandZone.IsFull) Generic.AddHandPhase(full, Entity.FromCard(full, Cards.FromId("CS2_120")));
++        Pick(full, 0);
++        Check(full.HandZone.Count == 10 && full.HandZone.All(c => c.Card.Id == "CS2_120"),
++              "a full hand must not gain the selection");
++        full.SetasideZone.Add(full.HandZone.Remove(full.HandZone.First()));
++        Play(full, "CS2_093", "CS2_097");
++
++        var live = BuildLiveSnapshot(new AdvisorRequest { MatchMode = "wild", DeckCode = code,
++            OwnBandPicks = ["CS2_093"],
++            OwnHero = new() { EntityId = 20, Class = "PALADIN" },
++            EnemyHero = new() { EntityId = 21, Class = "PALADIN" } }, meta, [], out _);
++        Play(live.Player1, "CS2_182", "CS2_097");
++        Pick(live.Player1, 0);
++        Check(live.Player1.HandZone.Single().Card.Id == "CS2_182", "live selection");
++        Console.WriteLine("Band Manager OK");
++        return 0;
++
++        static void Play(Controller owner, params string[] offers)
++        {
++            owner.BaseMana = 10;
++            var card = Entity.FromCard(owner, Cards.FromId("ETC_080"));
++            Generic.AddHandPhase(owner, card);
++            Check(owner.Game.Process(PlayCardTask.Any(owner, card)), "could not play E.T.C.");
++            Check(owner.Choice != null && owner.Choice.Choices.Select(id => owner.Game.IdEntityDic[id].Card.Id)
++                .SequenceEqual(offers), "expected " + string.Join(", ", offers));
++        }
++
++        static void Pick(Controller owner, int index)
++        {
++            var decision = owner.Game.GetPendingDecisions().Single();
++            var answer = new DecisionAnswer(decision.Id, decision.ControllerId, [owner.Choice.Choices[index]]);
++            Check(owner.Game.TryAnswer(answer, out var reason) && owner.Choice == null, "choice failed " + reason);
++        }
++
++        static void Check(bool valid, string message)
++        {
++            if (!valid) throw new InvalidDataException(message);
++        }
 +    }
 +}
 diff --git a/exp/tests/PirateWarriorProof.cs b/exp/tests/PirateWarriorProof.cs
@@ -660,6 +905,40 @@ index 0000000..e0de395
 +        if (!value) throw new InvalidDataException(message);
 +    }
 +}
+diff --git a/exp/tests/RenathalProof.cs b/exp/tests/RenathalProof.cs
+new file mode 100644
+index 0000000..f64e027
+--- /dev/null
++++ b/exp/tests/RenathalProof.cs
+@@ -0,0 +1,28 @@
++using SabberStoneCore.Config;
++using SabberStoneCore.Model.Entities;
++
++internal static class RenathalProof
++{
++    public static int Run(string princeCode, string ordinaryCode)
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var prince = ImportedDeck.Parse("prince", princeCode, meta);
++        var ordinary = ImportedDeck.Parse("ordinary", ordinaryCode, meta);
++        foreach (bool first in new[] { true, false })
++        {
++            var game = ImportedDeck.CreateGame(first ? prince : ordinary, first ? ordinary : prince, 260747, meta);
++            Check(game.Player1, first ? 40 : 30);
++            Check(game.Player2, first ? 30 : 40);
++        }
++        return 0;
++    }
++
++    private static void Check(Controller player, int expected)
++    {
++        var hero = player.Hero;
++        if (player.Choice == null || player.DeckCards.Count != expected ||
++            hero.Health != expected || hero.BaseHealth != expected)
++            throw new InvalidDataException($"Expected {expected} main cards and {expected} health at mulligan, " +
++                $"got {player.DeckCards.Count} cards and {hero.Health}/{hero.BaseHealth} health.");
++    }
++}
 diff --git a/exp/tests/WildPoolProof.cs b/exp/tests/WildPoolProof.cs
 new file mode 100644
 index 0000000..7a77b35
@@ -742,11 +1021,32 @@ index db2f8d0..f5579df 100644
      <EmbeddedResource Include="..\..\facts\violet-hold-2026-09.json" LogicalName="SabberStoneCore.Resources.Facts.violet-hold-2026-09.json" />
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..0338781
+index 0000000..aada45d
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,193 @@
 +<CardDefs build="260747">
++  <Entity CardID="REV_018" ID="79767" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Prince Renathal</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your deck size and
++starting Health are 40.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="997" name="DECK_RULE_MOD_DECK_SIZE" type="Int" value="40" />
++    <Tag enumID="2589" name="HAS_SIGNATURE_QUALITY" type="Int" value="1" />
++    <Tag enumID="2936" name="1" type="Int" value="1" />
++  </Entity>
 +  <Entity CardID="YOD_022" ID="56100" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
 +      <enUS>Risky Skipper</enUS>
@@ -892,6 +1192,30 @@ index 0000000..0338781
 +    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
 +    <Tag enumID="199" name="CLASS" type="Int" value="12" />
 +    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="ETC_080" ID="90749" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>E.T.C., Band Manager</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]While building your deck,
++assemble a band of 3 cards.
++_&lt;b&gt;Battlecry: Discover&lt;/b&gt; one!</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="4" />
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1809" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="415" name="DISCOVER" type="Int" value="1" />
++    <Tag enumID="676" name="DONT_PICK_FROM_SUBSETS" type="Int" value="1" />
++    <Tag enumID="2931" name="MAX_SIDEBOARD_CARDS" type="Int" value="3" />
++    <Tag enumID="3427" name="SIDEBOARD_TYPE" type="Int" value="1" />
 +  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
@@ -2519,6 +2843,67 @@ Y&;R@X`u_m{0RR630Kjn>DJIhv06wmAWdHyG
 literal 0
 HcmV?d00001
 
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
+index bfbd2fa..556cc94 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
+@@ -11,13 +11,17 @@ namespace SabberStoneCore.Actions
+     /// <summary>Submitted selections become controller payloads before any game action.</summary>
+     public static class DeckbuildingRules
+     {
+-        public const string Beatrix = "JAIL_397", Underbelly = "JAIL_831";
+-        public static bool HasSideboard(string source) => source == Beatrix || source == Underbelly;
+-        public static int SlotCount(string source) => source == Beatrix ? 1 : source == Underbelly ? 3 : 0;
++        public const string Beatrix = "JAIL_397", Underbelly = "JAIL_831", BandManager = "ETC_080";
++        public static bool HasSideboard(string source) => SlotCount(source) > 0;
++        public static int SlotCount(string source) => source == Beatrix ? 1 : source == Underbelly || source == BandManager ? 3 : 0;
+         public static bool Eligible(string source, Card card, FormatType format)
+         {
+-            if (card == null || !card.Collectible || !card.Implemented || card.Type != CardType.MINION) return false;
++            if (card == null || !card.Collectible || !card.Implemented) return false;
+             if (format != FormatType.FT_WILD && (format != FormatType.FT_STANDARD || !StandardSets.CollectibleIds.Contains(card.Id))) return false;
++            if (source == BandManager)
++                return !HasSideboard(card.Id) && card[GameTag.START_OF_GAME] == 0
++                    && card.Id != "JAIL_509" && card.Id != "BOT_558_puzzle"; // 260747 BANNED_IN_WILD
++            if (card.Type != CardType.MINION) return false;
+             if (source == Beatrix) return card.Cost == 2 && CardClassRules.IsAllowedInDeck(card, CardClass.PALADIN);
+             int mask = card[GameTag.MULTIPLE_CLASSES];
+             return source == Underbelly && (card.Races.Contains(Race.BEAST) || card.Races.Contains(Race.ALL))
+@@ -30,9 +34,13 @@ namespace SabberStoneCore.Actions
+             var ids = main.ToArray();
+             foreach (var row in sideboards ?? new Dictionary<string, string[]>())
+             {
+-                if (!HasSideboard(row.Key) || !ids.Contains(row.Key) || row.Value == null || row.Value.Length > SlotCount(row.Key)
+-                    || row.Value.Any(id => id == null || !Eligible(row.Key, Cards.FromId(id), format)))
+-                    throw new InvalidOperationException("Invalid deckbuilding sideboard.");
++                if (!HasSideboard(row.Key) || !ids.Contains(row.Key))
++                    throw new InvalidOperationException("Invalid sideboard owner in main deck: " + row.Key);
++                if (row.Value == null || row.Value.Length > SlotCount(row.Key))
++                    throw new InvalidOperationException($"{row.Key} accepts at most {SlotCount(row.Key)} sideboard cards.");
++                foreach (var id in row.Value)
++                    if (id == null || !Eligible(row.Key, Cards.FromId(id), format))
++                        throw new InvalidOperationException($"Invalid sideboard card for {row.Key}: {id}");
+                 if (row.Value.GroupBy(id => id).Any(g => g.Count() > (Cards.FromId(g.Key).Rarity == Rarity.LEGENDARY ? 1 : 2)))
+                     throw new InvalidOperationException("Sideboard exceeds copy limit.");
+                 if (row.Key == Beatrix && row.Value.Any(ids.Contains))
+@@ -41,7 +49,7 @@ namespace SabberStoneCore.Actions
+             if (complete)
+                 foreach (string source in ids.Where(HasSideboard).Distinct())
+                     if (sideboards == null || !sideboards.TryGetValue(source, out var slots) || slots.Length != SlotCount(source))
+-                        throw new InvalidOperationException("Missing sideboard selections for " + source);
++                        throw new InvalidOperationException($"{source} requires {SlotCount(source)} sideboard cards.");
+         }
+         internal static void Bind(Controller owner, IReadOnlyDictionary<string, string[]> sideboards, FormatType format)
+         {
+@@ -56,6 +64,8 @@ namespace SabberStoneCore.Actions
+         {
+             foreach (var owner in new[] { game.Player1, game.Player2 })
+             {
++                // Only submitted main cards count, before mulligan or sideboard additions.
++                if (owner.DeckCards.Any(card => card.Id == "REV_018")) owner.Hero.BaseHealth = 40;
+                 var selected = Remaining(owner, Beatrix).SingleOrDefault();
+                 if (selected == null || selected[PayloadRules.Value] != 0) continue;
+                 selected[PayloadRules.Value] = 1;
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
 index 392d913..7f4502c 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
@@ -2533,17 +2918,62 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..f78bcde 100644
+index 9f5e67a..3115e83 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -25,6 +25,7 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,17 @@ namespace SabberStoneCore.CardSets.Client
+                 if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
+                 Modules.Add(dbfId, id);
+             }
++            Register(79767, "REV_018", card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = new Enchants.Power();
++            });
              Register(BuildABeast.DbfId, "ICC_828p", BuildABeast.Configure);
  
              ClassHeroes.Apply(Register);
 +            Sets.PirateWarrior.Apply(Register);
++            Register(90749, Actions.DeckbuildingRules.BandManager, Sets.BandManager.Configure);
  
              Sets.LocationCards.Apply(Register);
              // Per-set registries also define the collectible stress corpus.
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/BandManager.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/BandManager.cs
+new file mode 100644
+index 0000000..de4338f
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/BandManager.cs
+@@ -0,0 +1,29 @@
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Model;
++using SabberStoneCore.Tasks.SimpleTasks;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class BandManager
++    {
++        internal static void Configure(Card card)
++        {
++            card.Implemented = true;
++            card.ExcludeFromLegacyRandomPools = true;
++            card.Power = new Power { PowerTask = new DecisionBattlecryTask("client/ETC_080/v1",
++                new DiscoverThenContinueTask((g, c, s, k) => DeckbuildingRules.Remaining(c, DeckbuildingRules.BandManager)
++                    .Select(slot => slot.Card).ToArray()),
++                new CustomTask((g, c, s, t, k) =>
++                {
++                    var chosen = k.Playables.FirstOrDefault();
++                    if (chosen == null) return;
++                    var slot = DeckbuildingRules.Remaining(c, DeckbuildingRules.BandManager)
++                        .First(entry => entry.Card.Id == chosen.Card.Id);
++                    PayloadRules.Remove(slot);
++                    Generic.AddHandPhase(c, c.SetasideZone.Remove(chosen));
++                })) };
++        }
++    }
++}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PirateWarrior.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PirateWarrior.cs
 new file mode 100644
 index 0000000..7eed355
@@ -2860,10 +3290,10 @@ index 661cd48..c23affc 100644
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/WildPool.cs b/fasterstone/engine/SabberStoneCore/src/Model/WildPool.cs
 new file mode 100644
-index 0000000..0ccfd8e
+index 0000000..9504641
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/Model/WildPool.cs
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,35 @@
 +using System;
 +using System.Collections.Generic;
 +using System.IO;
@@ -2892,12 +3322,41 @@ index 0000000..0ccfd8e
 +            {
 +                var card = Cards.FromAssetId((int)row.Attribute("dbfId"));
 +                if (card == null || !card.Implemented || !card.Collectible || card.Id != (string)row.Attribute("cardId")) continue;
++                if (card[(Enums.GameTag)676] != 0) continue; // DONT_PICK_FROM_SUBSETS, including E.T.C.
 +                members.Add(new OfflinePoolPolicy.Member(row, card));
 +            }
 +            return members.AsReadOnly();
 +        }
 +    }
 +}
+diff --git a/fasterstone/plugin/LocalDecks.cs b/fasterstone/plugin/LocalDecks.cs
+index 8eaea86..d6a3fb8 100644
+--- a/fasterstone/plugin/LocalDecks.cs
++++ b/fasterstone/plugin/LocalDecks.cs
+@@ -71,7 +71,7 @@ public static class LocalDecks
+ 
+     // The vendor engine has no definitions for these cards; source-engine proofs check this against tag 997.
+     internal static readonly IReadOnlyDictionary<string, int> VendorDeckSizes = new Dictionary<string, int>(StringComparer.Ordinal) {
+-        ["JAIL_430"] = 20, ["TIME_005"] = 40
++        ["JAIL_430"] = 20, ["REV_018"] = 40, ["TIME_005"] = 40
+     };
+ 
+     public static int DeckSize(IEnumerable<string> ids)
+diff --git a/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs b/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs
+index 76891ba..fd51351 100644
+--- a/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs
++++ b/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs
+@@ -8,9 +8,8 @@ internal static class AzalinaDeckSizeProof
+     [GroupProof("azalina-deck-size")]
+     internal static void Run()
+     {
+-        foreach (var row in new[] { ("JAIL_430", 20), ("CS2_182", 30), ("TIME_005", 40) })
++        foreach (var row in new[] { ("JAIL_430", 20), ("CS2_182", 30), ("TIME_005", 40), ("REV_018", 40) })
+             Core2026Proof.Check(FabledRules.DeckSize(new[] { row.Item1 }) == row.Item2, "tag-driven deck size " + row.Item1);
+-        // Prince Renathal (40) is outside the engine universe; Rafaam is the in-pool 40-card rule.
+         Core2026Proof.Check(FabledRules.DeckErrors(FabledRules.ExpandForDeckbuilding(new[] { "JAIL_430", "TIME_005" }))
+             .Any(error => error.Contains("different limits")), "conflicting size rules");
+         Core2026Proof.Check(!FabledRules.DeckErrors(FabledRules.ExpandForDeckbuilding(new[] { "TIME_005" })).Any(),
 diff --git a/fasterstone/tests/engine-proof/MatchRandomPoolProof.cs b/fasterstone/tests/engine-proof/MatchRandomPoolProof.cs
 index ab721f7..1b9c2a7 100644
 --- a/fasterstone/tests/engine-proof/MatchRandomPoolProof.cs
