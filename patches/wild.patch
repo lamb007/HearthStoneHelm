@@ -1,5 +1,5 @@
 diff --git a/client/overlay.py b/client/overlay.py
-index ed4f4e4..14a0c2c 100644
+index ed4f4e4..0f5ce0d 100644
 --- a/client/overlay.py
 +++ b/client/overlay.py
 @@ -14,13 +14,13 @@ if __package__:
@@ -27,12 +27,13 @@ index ed4f4e4..14a0c2c 100644
          if t == "TRADE_CARD":
              return f"交易【{src}】"
          if t == "MINION_ATTACK":
-@@ -202,11 +204,14 @@ class AdvisorOverlayApp:
+@@ -201,12 +203,15 @@ class AdvisorOverlayApp:
+             return f"英雄攻击 → {tgt}"
          if t == "HERO_POWER":
              return "英雄技能" + (f" → {tgt}" if tgt else "")
++        if t == "LAUNCH_STARSHIP":
++            return f"发射星舰【{src}】"
          if t == "ACTIVATE_LOCATION":
-+            if step.get("source") == "SC_999t":
-+                return f"发射星舰【{src}】"
              return f"激活地标【{src}】" + (f" → {tgt}" if tgt else "")
          if t == "ACTIVATE_OLD_GOD":
              ab = self._cname(step.get("ability", "")) if step.get("ability") else ""
@@ -527,7 +528,7 @@ index 396154e..0104c56 100644
          self.entity(60, "CS2_182", 1, "HAND", "MINION")
          self.entity(61, "CS2_120", 1, "HAND", "MINION")
 diff --git a/exp/AdvisorEngine.cs b/exp/AdvisorEngine.cs
-index c110545..5e5489c 100644
+index c110545..7a81005 100644
 --- a/exp/AdvisorEngine.cs
 +++ b/exp/AdvisorEngine.cs
 @@ -6,6 +6,7 @@ using System.Text.Json;
@@ -767,7 +768,17 @@ index c110545..5e5489c 100644
          var enchantmentIds = b.Enchantments ?? Array.Empty<string>();
          var statEnchantments = enchantmentIds
              .Select(TryCard)
-@@ -1519,43 +1612,15 @@ internal static partial class TurnValueExperiment
+@@ -1162,7 +1255,8 @@ internal static partial class TurnValueExperiment
+         int tgtLive = overrideTargetLiveId > 0 ? overrideTargetLiveId : (liveIds?.GetValueOrDefault(action.Target) ?? 0);
+         return new
+         {
+-            type = action.Type.ToString(),
++            type = action.Type == PlayerTaskType.ACTIVATE_LOCATION && LabelOf(action.Source) == "SC_999t"
++                ? "LAUNCH_STARSHIP" : action.Type.ToString(),
+             source = LabelOf(action.Source),
+             ability = abilityCardId ?? "",
+             target = LabelOf(tgtSim),
+@@ -1519,43 +1613,15 @@ internal static partial class TurnValueExperiment
          var deckRem = isSweetDreams
              ? new[] { opt.CardId }.Concat(req.OwnDeckRemaining ?? []).ToArray()
              : req.OwnDeckRemaining;
@@ -813,7 +824,7 @@ index c110545..5e5489c 100644
          };
      }
  
-@@ -1576,34 +1641,13 @@ internal static partial class TurnValueExperiment
+@@ -1576,34 +1642,13 @@ internal static partial class TurnValueExperiment
              HeroPowerExhausted = true, Weapon = req.OwnHero.Weapon,
              SpellsPlayedThisGame = req.OwnHero.SpellsPlayedThisGame
          };
@@ -854,7 +865,7 @@ index c110545..5e5489c 100644
          };
      }
  
-@@ -1612,30 +1656,14 @@ internal static partial class TurnValueExperiment
+@@ -1612,30 +1657,14 @@ internal static partial class TurnValueExperiment
      {
          int mana = req.OwnHero.BaseMana - req.OwnHero.UsedMana + req.OwnHero.TempMana;
          if (requirePlayable && mana < opt.Cost) return null;
@@ -893,7 +904,7 @@ index c110545..5e5489c 100644
          };
          var gNow = BuildLiveSnapshot(nowReq, meta, warnings ?? [], out _);
          var wCard = TryCard("BE_055t");
-@@ -1682,33 +1710,14 @@ internal static partial class TurnValueExperiment
+@@ -1682,33 +1711,14 @@ internal static partial class TurnValueExperiment
                  }
              }).ToArray();
          }
@@ -932,7 +943,7 @@ index c110545..5e5489c 100644
          };
  
          var gPlain = BuildLiveSnapshot(probeReq, meta, warnings ?? [], out _);
-@@ -1827,8 +1836,13 @@ internal static partial class TurnValueExperiment
+@@ -1827,8 +1837,13 @@ internal static partial class TurnValueExperiment
      // validate-decks <raw.json>
      public static int ValidateDecks(string[] args)
      {
@@ -3080,10 +3091,10 @@ index 0000000..fa429da
 +}
 diff --git a/exp/tests/MechProof.cs b/exp/tests/MechProof.cs
 new file mode 100644
-index 0000000..741df5d
+index 0000000..be44b53
 --- /dev/null
 +++ b/exp/tests/MechProof.cs
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,152 @@
 +using SabberStoneCore.Actions;
 +using SabberStoneCore.Config;
 +using SabberStoneCore.Enums;
@@ -3187,6 +3198,7 @@ index 0000000..741df5d
 +        void Launch(Controller owner, int mana, int stats)
 +        {
 +            var action = owner.Options().Single(t => t.Source?.Card.Id == "SC_999t");
++            Check(LocalBot.Choose([action, EndTurnTask.Any(owner)]) == action, "Advisor can select launch");
 +            Check(owner.Game.Process(action) && owner.RemainingMana == mana &&
 +                !owner.Options().Any(t => t.Source?.Card.Id == "SC_999t"), "Launch costs five exactly once");
 +            var launched = owner.BoardZone.Single(m => m.Card.Id == "SC_999t");
@@ -15446,6 +15458,18 @@ index 28ae69b..1634458 100644
              case PlayerTaskType.TRADE_CARD when source != null:
                  task = TradeCardTask.Any(player, source);
                  break;
+diff --git a/fasterstone/plugin/LocalBot.cs b/fasterstone/plugin/LocalBot.cs
+index f527dca..688c8fb 100644
+--- a/fasterstone/plugin/LocalBot.cs
++++ b/fasterstone/plugin/LocalBot.cs
+@@ -59,6 +59,7 @@ public static class LocalBot
+         if (task is ActivateOldGodTask) return 30;
+         if (task.PlayerTaskType == PlayerTaskType.ACTIVATE_LOCATION)
+         {
++            if (id == "SC_999t") return 30;
+             if (id == "TLC_446t1") return 45.0 - task.ActionTarget.Cost;
+             var location = (BoardObject)task.Source;
+             if (id == "CORE_REV_990" && target is Minion minion)
 diff --git a/fasterstone/plugin/LocalDecks.cs b/fasterstone/plugin/LocalDecks.cs
 index 8eaea86..d6a3fb8 100644
 --- a/fasterstone/plugin/LocalDecks.cs
