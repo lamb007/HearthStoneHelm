@@ -45,6 +45,7 @@ import {
   type HearthPilotEndpointInfo,
   type LiveServiceItem,
   type LogEntry,
+  type MatchMode,
   type RegionsPreviewResponse,
   type StatusSnapshot,
 } from '../types';
@@ -106,7 +107,10 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
   const [regionModalOpen, setRegionModalOpen] = useState(false);
   const [regionLoading, setRegionLoading] = useState(false);
   const [regionPreview, setRegionPreview] = useState<RegionsPreviewResponse | null>(null);
-  const boxSelected = supportsBox && (decisionMode === 'box_ocr' || decisionMode === 'box_dom');
+  const wild = status?.match_mode === 'wild';
+  const invalidMode = status?.match_mode === null;
+  const readOnly = wild || invalidMode;
+  const boxSelected = !readOnly && supportsBox && (decisionMode === 'box_ocr' || decisionMode === 'box_dom');
   const startStrategy = boxSelected ? 'hsbox' : selectedDeck;
 
   useEffect(() => {
@@ -327,14 +331,27 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
     }
   };
 
+  const changeMatchMode = async (mode: MatchMode) => {
+    setBusyAction('match_mode');
+    try {
+      const result = await api.setMatchMode(mode);
+      if (!result.ok) message.error(result.error || '对局模式保存失败');
+      await onRefreshStatus();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '对局模式保存失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const toggleAdvisor = async () => {
-    if (!advising && (!selectedDeck || !selectedDeck.startsWith('hearthpilot:'))) {
+    if (!advising && !wild && (!selectedDeck || !selectedDeck.startsWith('hearthpilot:'))) {
       message.warning('请先从列表中选择一套训练卡组');
       return;
     }
     setBusyAction('advisor');
     try {
-      const result = await api.setAdvisor(!advising, selectedDeck);
+      const result = await api.setAdvisor(!advising, wild ? '' : selectedDeck);
       if (!result.ok) {
         message.error(result.error || 'AI 提示模式切换失败');
         return;
@@ -615,8 +632,8 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
                 <Tooltip title={isMac ? 'macOS 仅支持 HearthPilot 模式' : undefined}>
                   <Select
                     aria-label="决策模式"
-                    value={isMac ? 'hearthpilot' : decisionMode}
-                    disabled={isMac || isRunning || advising || Boolean(busyAction)}
+                    value={isMac || readOnly ? 'hearthpilot' : decisionMode}
+                    disabled={isMac || readOnly || isRunning || advising || Boolean(busyAction)}
                     style={{ minWidth: 210, flex: '1 1 210px', maxWidth: 280 }}
                     options={[
                       { value: 'box_ocr', label: '盒子 OCR', disabled: isMac },
@@ -632,7 +649,29 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
                 </Tooltip>
               </div>
 
-            {boxSelected ? (
+            {isWin && !boxSelected && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <span className="hs-eyebrow">只读提示 · 对局模式</span>
+                <Select<MatchMode>
+                  aria-label="对局模式"
+                  value={status?.match_mode ?? undefined}
+                  placeholder="请选择模式"
+                  style={{ minWidth: 140 }}
+                  disabled={!connected || !status || isRunning || advising || Boolean(busyAction)}
+                  options={[
+                    { value: 'standard', label: '标准' },
+                    { value: 'wild', label: '狂野（只读）' },
+                  ]}
+                  onChange={(mode) => void changeMatchMode(mode)}
+                />
+              </div>
+            )}
+
+            {invalidMode ? (
+              <Alert type="error" showIcon message="对局模式无效，请重新选择标准或狂野。" />
+            ) : wild ? (
+              <Alert type="info" showIcon message="请先选择个人套牌并启用狂野模型。" />
+            ) : boxSelected ? (
               <div
                 style={{
                   padding: '14px 16px',
@@ -897,7 +936,7 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
                         <span style={{ color: 'var(--hs-accent)' }}>全自动挂机运行中</span>
                       </>
                     ) : (
-                      <span>选择运行模式（操作 / 只读）</span>
+                      <span>{readOnly ? '只读 AI 提示' : '选择运行模式（操作 / 只读）'}</span>
                     )}
                   </span>
                   {status?.schedule_start && (
@@ -909,7 +948,7 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
 
                 {!isRunning ? (
                   <div className="hs-mode-btn-row">
-                    <button
+                    {!readOnly && <button
                       type="button"
                       className="hs-mode-cta is-auto"
                       disabled={!startStrategy || advising || Boolean(busyAction) || !connected}
@@ -924,12 +963,12 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
                         </span>
                         <span className="hs-mode-sub">自动操作 · 接管出牌</span>
                       </span>
-                    </button>
+                    </button>}
 
                     {!boxSelected && <button
                       type="button"
                       className={`hs-mode-cta is-hint ${advising ? 'is-active' : ''}`}
-                      disabled={(!selectedDeck && !advising) || busyAction === 'start' || !connected}
+                      disabled={(!advising && (invalidMode || (!wild && !selectedDeck))) || Boolean(busyAction) || !connected}
                       onClick={() => void toggleAdvisor()}
                     >
                       <span className="hs-mode-icon">
@@ -977,7 +1016,9 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
                 )}
               </div>
 
-              {advising ? (
+              {readOnly && !advising ? (
+                <Text type="secondary">请在游戏内自行选择天梯、排队、换牌和出牌。</Text>
+              ) : advising ? (
                 <div
                   style={{
                     padding: '9px 12px',
@@ -1293,9 +1334,10 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
                   <Text type="secondary" style={{ fontSize: 12.5, marginTop: 4, maxWidth: 340 }}>
                     {advising
                       ? '开局后将在炉石窗口左上角显示透明推荐浮窗，并同步在此处展示完整步骤链。'
+                      : readOnly ? '只读提示不会操作鼠标或切换游戏天梯。'
                       : '选好上方训练卡组后，可按需选择全自动操作或只读提示浮窗：'}
                   </Text>
-                  {!advising && (
+                  {!advising && !readOnly && (
                     <div className="hs-strategy-empty-modes">
                       <div className="hs-strategy-empty-card">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 12.5 }}>

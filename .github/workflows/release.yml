@@ -60,6 +60,7 @@ jobs:
         with:
           enable-cache: true
           python-version: "3.12"
+      - run: uv run --no-project python scripts/prepare_pilot.py
 
       - name: Run Python regression tests
         run: |
@@ -189,6 +190,7 @@ jobs:
         with:
           enable-cache: true
           python-version: "3.12"
+      - run: uv run --no-project python scripts/prepare_pilot.py
 
       - name: Run Python regression tests
         shell: bash
