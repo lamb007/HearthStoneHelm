@@ -6521,10 +6521,10 @@ index 0000000..be44b53
 +}
 diff --git a/exp/tests/MiracleDruidProof.cs b/exp/tests/MiracleDruidProof.cs
 new file mode 100644
-index 0000000..b1ccd54
+index 0000000..0798794
 --- /dev/null
 +++ b/exp/tests/MiracleDruidProof.cs
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,152 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -6569,6 +6569,13 @@ index 0000000..b1ccd54
 +        Check(p.OverloadLocked == 2 && p.RemainingMana == 8, "Overload next turn");
 +        Cast(p, "SCH_427");
 +        Check(p.RemainingMana == 8, "Bloom cannot exceed unlocked mana");
++
++        p = Start(meta).Player1;
++        var auctioneer = Summon(p, "JAIL_718");
++        p.DeckZone.Add(Entity.FromCard(p, Cards.FromId("WW_372t")));
++        Cast(p, "JAM_025", auctioneer);
++        Check(auctioneer.Zone == p.GraveyardZone && p.HandZone.Single().Card.Id == "CS2_182" &&
++              p.RemainingMana == 8, "Auctioneer draws TNT before Funnel Cake resolves, leaving no target or mana refund");
 +
 +        p = Start(meta).Player1;
 +        p.DeckZone.Add(Entity.FromCard(p, Cards.FromId("TID_001")));
@@ -24415,10 +24422,10 @@ index 0000000..a69591a
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MiracleDruid.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MiracleDruid.cs
 new file mode 100644
-index 0000000..aaa08eb
+index 0000000..43e64fd
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MiracleDruid.cs
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,140 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -24468,7 +24475,8 @@ index 0000000..aaa08eb
 +            }, PlayReq.REQ_TARGET_TO_PLAY, PlayReq.REQ_ENEMY_TARGET);
 +
 +            Define(95394, "JAM_025", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
-+                if (!(t is Minion m)) return;
++                // A cast trigger can remove the chosen minion before the spell resolves.
++                if (t is not Minion m || m.Zone != m.Controller.BoardZone) return;
 +                var targets = new[] { m }.Concat(m.GetAdjacentMinions().Where(n => !n.Untouchable));
 +                int overhealed = HealingRules.Heal((IPlayable)s, targets, 3);
 +                if (overhealed > 0) new EffectContext(g, c.Id, s.Id).RefreshMana(overhealed);
