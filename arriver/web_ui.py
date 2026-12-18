@@ -21,7 +21,7 @@ from __future__ import annotations
 # 这样 click.py / FSM_action.py 里的 `from hslegend...` 也能导入（等价 pip install -e .）。
 import _srcpath  # noqa: F401
 import hs_logging
-from web_runtime import resident as _web_resident, wild_decks
+from web_runtime import resident as _web_resident, wild_decks, wild_models
 
 import re
 import sys
@@ -1386,6 +1386,35 @@ def _automation_blocker():
     if sys.platform == "win32" and _match_mode(load_config()) != "standard":
         return "狂野仅支持只读推荐，请先选择标准对局模式。"
     return None
+
+
+WILD_MODELS_DIR = REPO_ROOT / "hearthpilot/data/wild/models"
+
+
+def selected_wild_model(deck_code):
+    """Resolve the manual selection at session start, under CTRL.lock."""
+    try:
+        model_id = wild_models.selected_id(WILD_MODELS_DIR)
+        if model_id is None:
+            return None
+        model = wild_models.verify(WILD_MODELS_DIR, model_id)
+    except Exception as exc:
+        raise ValueError(f"狂野模型无法加载，请检查模型包并重新选择。{exc}") from exc
+    if model["kind"] == "specialist" and model["deck_code"] != deck_code:
+        raise ValueError("专项模型与当前套牌不匹配，请选择对应套牌或启用通用模型。")
+    return model
+
+
+def api_wild_models(body):
+    with CTRL.lock:
+        if not isinstance(body, dict) or _match_mode(load_config()) != "wild":
+            return {"ok": False, "error": "请先在 Windows 切换到狂野模式。"}
+        if CTRL.advisor is not None and body.get("action") != "list":
+            return {"ok": False, "error": _CLOSE_ADVISOR}
+        try:
+            return {"ok": True, **wild_models.update(WILD_MODELS_DIR, body)}
+        except Exception as exc:
+            return {"ok": False, "error": f"狂野模型操作失败，请检查模型包和文件权限。{exc}"}
 
 
 def selected_wild_deck():
@@ -7221,7 +7250,18 @@ class Handler(BaseHTTPRequestHandler):
             parsed = urlparse(self.path)
             body = {}
             try:
-                body = self._read_json()
+                models_request = parsed.path == "/api/advisor/models"
+                origin = self.headers.get("Origin")
+                if models_request and origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1", "::1"):
+                    self._json({"ok": False, "error": "请从本机控制台管理狂野模型。"})
+                    return
+                if models_request and self.headers.get_content_type() == "application/octet-stream":
+                    size = int(self.headers.get("Content-Length") or 0)
+                    if not 0 < size <= wild_models.MAX_PACKAGE:
+                        raise ValueError("请选择不超过 128 MiB 的 .hsm 模型包。")
+                    body = {"action": "import", "package": self.rfile.read(size)}
+                else:
+                    body = self._read_json()
             except ValueError as exc:
                 self._json({"ok": False, "error": str(exc)}, 400)
                 return
@@ -7230,6 +7270,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(api_save_config(body))
             elif path == "/api/start":
                 self._json(api_start(body))
+            elif path == "/api/advisor/models":
+                self._json(api_wild_models(body))
             elif path == "/api/advisor/decks":
                 self._json(api_wild_decks(body))
             elif path == "/api/advisor":
