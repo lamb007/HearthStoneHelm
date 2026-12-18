@@ -1490,7 +1490,7 @@ index 25fae14..235a393 100644
      };
  
 diff --git a/exp/AutoStoneWorker.cs b/exp/AutoStoneWorker.cs
-index 1a47f3f..bf91112 100644
+index 1a47f3f..327c33e 100644
 --- a/exp/AutoStoneWorker.cs
 +++ b/exp/AutoStoneWorker.cs
 @@ -3,6 +3,7 @@ using System.Globalization;
@@ -1554,7 +1554,7 @@ index 1a47f3f..bf91112 100644
              {
                  var (source, target) = AutoEntities(task, type);
                  src = isOwn || type == AutoPlay || IsPublic(source) ? AutoCardId(source) : "";
-@@ -1246,7 +1248,8 @@ internal static partial class TurnValueExperiment
+@@ -1246,11 +1248,14 @@ internal static partial class TurnValueExperiment
      private sealed record AutoGame(int Seed, int Seat, string Primary, string Opponent, int Winner, int Turns,
          AutoOpening[] Turn0Samples, AutoEot[] EotSamples, AutoStep[] Steps, AutoEvent[] EventsSeat1, AutoEvent[] EventsSeat2,
          [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoSiblingGroup[] SiblingGroups = null,
@@ -1564,7 +1564,14 @@ index 1a47f3f..bf91112 100644
      private sealed record AutoRolloutGame(int Seed, int Seat, int GroupId, string Primary, string Opponent, int Winner,
          int Turns, AutoOpening[] Turn0Samples, AutoEot[] EotSamples, AutoStep[] Steps, AutoEvent[] EventsSeat1, AutoEvent[] EventsSeat2,
          [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoSiblingGroup[] SiblingGroups = null,
-@@ -2192,15 +2195,31 @@ internal static partial class TurnValueExperiment
+-        int TurnsSeat1 = 0, int TurnsSeat2 = 0, int MissedFreeDamageSeat1 = 0, int MissedFreeDamageSeat2 = 0);
++        int TurnsSeat1 = 0, int TurnsSeat2 = 0, int MissedFreeDamageSeat1 = 0, int MissedFreeDamageSeat2 = 0,
++        string MatchMode = null, string CardBuild = null, string PrimaryCode = null, string OpponentCode = null,
++        string ModelSha256 = null);
+ 
+     private sealed class AutoMatchTrace(int seed, ImportedDeck deck1, ImportedDeck deck2, BrainOptions brain,
+         bool captureOpening, bool privileged, UniStoneEnsemble pbrs = null)
+@@ -2192,15 +2197,31 @@ internal static partial class TurnValueExperiment
          public readonly BrainOptions Brain;
          private readonly ImportedDeck[] primarySubset;
  
@@ -1600,7 +1607,7 @@ index 1a47f3f..bf91112 100644
              bool hasAlias = options.TryGetValue("primary_deck", out string alias);
              bool hasPlural = options.TryGetValue("primary_decks", out string plural);
              if (hasAlias && hasPlural)
-@@ -2221,6 +2240,7 @@ internal static partial class TurnValueExperiment
+@@ -2221,6 +2242,7 @@ internal static partial class TurnValueExperiment
  
          public (ImportedDeck Primary, ImportedDeck Opponent) DeckPair(int seed)
          {
@@ -1608,7 +1615,7 @@ index 1a47f3f..bf91112 100644
              var (primary, opponent) = V7DeckPair(Decks, seed);
              if (primarySubset == null) return (primary, opponent);
              int pIdx = ((seed % primarySubset.Length) + primarySubset.Length) % primarySubset.Length;
-@@ -2527,7 +2547,8 @@ internal static partial class TurnValueExperiment
+@@ -2527,7 +2549,8 @@ internal static partial class TurnValueExperiment
          ImportedDeck primary, ImportedDeck opponent, AutoMatchTrace trace, AutoStoneSeatPolicy learner,
          AutoStoneSeatPolicy other, MetaPlaySettings settings, bool record, bool recordOther = false,
          AutoAutopsyTracker autopsy = null, Action<Game, List<PlayerTask>, PlayerTask> observeDecision = null,
@@ -1618,7 +1625,7 @@ index 1a47f3f..bf91112 100644
      {
          if (settings != null)
          {
-@@ -2559,7 +2580,7 @@ internal static partial class TurnValueExperiment
+@@ -2559,7 +2582,7 @@ internal static partial class TurnValueExperiment
              if (stopBeforeDecision?.Invoke(live, legal) == true) break;
              bool ours = legal[0].Controller.PlayerId == seat;
              bool capture = record && (ours || recordOther);
@@ -1627,7 +1634,29 @@ index 1a47f3f..bf91112 100644
              trace.BeforeEndTurn(live, legal, task);
              trace.BeforeTask(live, legal, task, capture);
              autopsy?.ObserveDecision(live, legal, task);
-@@ -2679,7 +2700,18 @@ internal static partial class TurnValueExperiment
+@@ -2588,7 +2611,8 @@ internal static partial class TurnValueExperiment
+         string spec = options.GetValueOrDefault("opp_model", "self");
+         bool self = spec.Equals("self", StringComparison.OrdinalIgnoreCase);
+         var otherSearch = self ? search : search with { EvPriorLambda = oppEvPriorLambda, EvDiagLog = "" };
+-        var run = new AutoRun(options, seeds: 1);
++        var mode = ExperimentMeta.ParseMode(options.GetValueOrDefault("match_mode", "standard"));
++        var run = new AutoRun(options, seeds: 1, mode: mode);
+         var v63 = AutoV63Context.Create(search, run.Brain);
+         var truncOpp = AutoTruncOppContext.Create(search, options, run);
+         using var model = new AutoStoneGpuClient(V7Required(options, "model"));
+@@ -2622,7 +2646,10 @@ internal static partial class TurnValueExperiment
+                 AutoWrite(output, new AutoRolloutGame(seed, seat, group, primary.Label, opponent.Label, winner, turns,
+                     trace.Openings, trace.EotSamples.ToArray(), trace.Steps.ToArray(), trace.Log(1).All(), trace.Log(2).All(),
+                     trace.SiblingGroups.Count > 0 ? trace.SiblingGroups.ToArray() : null,
+-                    trace.TurnsSeat1, trace.TurnsSeat2, trace.MissedFreeDamageSeat1, trace.MissedFreeDamageSeat2));
++                    trace.TurnsSeat1, trace.TurnsSeat2, trace.MissedFreeDamageSeat1, trace.MissedFreeDamageSeat2,
++                    MatchMode: run.Codes == null ? null : "wild", CardBuild: run.Codes == null ? null : "260747",
++                    PrimaryCode: run.Codes?[primary.Label], OpponentCode: run.Codes?[opponent.Label],
++                    ModelSha256: run.Codes == null ? null : options.GetValueOrDefault("model_sha256")));
+                 Interlocked.Increment(ref games);
+                 Interlocked.Add(ref steps, trace.Steps.Count);
+                 Interlocked.Add(ref turnsSeat1, trace.TurnsSeat1);
+@@ -2679,7 +2706,18 @@ internal static partial class TurnValueExperiment
              if (logTurns) AutopsyCheckOutputPaths(turnLogPath, search.EvDiagLog);
              if (search.ExplainLog.Length > 0) AutopsyCheckOutputPaths(search.ExplainLog, search.EvDiagLog);
          }
@@ -1647,7 +1676,7 @@ index 1a47f3f..bf91112 100644
          var v63 = AutoV63Context.Create(search, run.Brain);
          var truncOpp = AutoTruncOppContext.Create(search, options, run);
          int lethalMs = V7Int(options, "lethal_ms", 15);
-@@ -2875,7 +2907,7 @@ internal static partial class TurnValueExperiment
+@@ -2875,7 +2913,7 @@ internal static partial class TurnValueExperiment
                  if (ev.EventType == AutoPlay + 1 && (TryCard(ev.SourceCardId)?.IsSecret == true ||
                      ev.SourceCardId == "UNKNOWN_SECRET" && !string.IsNullOrEmpty(ev.TargetCardId)))
                      secretLeaks++;
@@ -1656,7 +1685,7 @@ index 1a47f3f..bf91112 100644
                      (!string.IsNullOrEmpty(ev.SourceCardId) || !string.IsNullOrEmpty(ev.TargetCardId)))
                      hiddenChooseLeaks++;
              }
-@@ -2896,7 +2928,7 @@ internal static partial class TurnValueExperiment
+@@ -2896,7 +2934,7 @@ internal static partial class TurnValueExperiment
                          a.TargetIsOwnHero, a.TargetIsEnemyHero)).Count() < step.Actions.Length)
                      duplicate++;
                  if (step.Actions.Any(a => a.SourceTokenIdx < 1 &&
@@ -10548,6 +10577,19 @@ index 0000000..a77e6f2
 +        }
 +    }
 +}
+diff --git a/exp/train_autostone.py b/exp/train_autostone.py
+index 45ac3ff..c5f5247 100644
+--- a/exp/train_autostone.py
++++ b/exp/train_autostone.py
+@@ -1640,6 +1640,8 @@ def gpu_server(args, ckpt0, ckpt1=None):
+         command.extend(("--ckpt1", str(ckpt1.resolve())))
+     if args.bf16:
+         command.append("--bf16")
++    if getattr(args, "fast_sampling", False):
++        command.append("--fast-sampling")
+     if args.compile:
+         command.append("--compile")
+     if getattr(args, "mask_eot_dead_features", None):
 diff --git a/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj b/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
 index db2f8d0..a1c7a91 100644
 --- a/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
