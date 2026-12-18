@@ -2,3 +2,6 @@
 arriver/cards.json -text -diff
 # Preserve patch context and binary hunks on Windows.
 patches/*.patch -text whitespace=-blank-at-eol,-space-before-tab
+# Preserve the SHA-256 of paired evaluation inputs and delivery reports.
+docs/wild-exit/evaluation/*.json text eol=lf
+docs/wild-exit/evaluation/*.jsonl text eol=lf

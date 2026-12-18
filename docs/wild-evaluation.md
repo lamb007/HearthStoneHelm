@@ -1,5 +1,7 @@
 # 狂野模型配对评测
 
+[首轮 GPU 配对评测](wild-exit/evaluation.md)记录了 wild-exit-v1 对训练前冻结基准的 400 局排程、逐局结果与复验方法。
+
 ## 原生跨套牌对战
 
 用[训练牌表](wild-collection.md)生成有序原码，再用[训练说明](wild-training.md)准备候选与冻结基准。以下只做一组 CPU 验证，`--baseline` 也接受已训练的兼容狂野模型。
