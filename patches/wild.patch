@@ -2759,10 +2759,10 @@ index 0000000..a646204
 +}
 diff --git a/exp/tests/DruidCopyProof.cs b/exp/tests/DruidCopyProof.cs
 new file mode 100644
-index 0000000..b630338
+index 0000000..0ce2843
 --- /dev/null
 +++ b/exp/tests/DruidCopyProof.cs
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,188 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -2807,6 +2807,11 @@ index 0000000..b630338
 +        Check(moon.DeckZone.Count == 3 && spell.HandZone.Single().Card.Id == "GAME_005", "Copy only");
 +        Play(moon, Give(moon, "CS2_120"));
 +        Check(moon.DeckZone.Count == 3, "Playing another copy does not draw");
++        var absent = Clone(moon);
++        var removed = absent.DeckZone.Single(c => c.Id == original.Id);
++        absent.SetasideZone.Add(absent.DeckZone.Remove(removed));
++        Play(absent, absent.HandZone.Single());
++        Check(absent.HandZone.IsEmpty && absent.DeckZone.Count == 2, "No substitute when the original left the deck");
 +        var later = Clone(moon);
 +        Play(moon, copy);
 +        Check(moon.HandZone.Single() == original && moon.DeckZone.Count == 2, "Draw the matching original");
@@ -2878,10 +2883,9 @@ index 0000000..b630338
 +            ChooseDragon(other, options[1]);
 +        }
 +
-+
-+
 +        foreach (var id in new[] { "DED_002", "DEEP_025", "WW_824", "VAC_406" })
 +            Check(!meta.IsStandard(Cards.FromId(id)), id + " entered Standard");
++
 +        var sleep = Setup();
 +        var friend = Summon(sleep, "CS2_120");
 +        var attacker = Summon(sleep, "CS2_200");
@@ -5008,10 +5012,10 @@ index 0000000..f64e027
 +}
 diff --git a/exp/tests/RenoProof.cs b/exp/tests/RenoProof.cs
 new file mode 100644
-index 0000000..783eb62
+index 0000000..26dd332
 --- /dev/null
 +++ b/exp/tests/RenoProof.cs
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,144 @@
 +using SabberStoneCore.Actions;
 +using SabberStoneCore.Config;
 +using SabberStoneCore.Enums;
@@ -5114,8 +5118,11 @@ index 0000000..783eb62
 +            Check(shooter.Game.Process(shots.Single(action => action.Target == target)) && shooter.Hero.HeroPower.IsExhausted &&
 +                  target.Damage == (i == 3 ? 3 : 2) && second.Damage == (i == 3 ? 1 : 0) && friendly.Damage == 0 &&
 +                  shooter.RemainingMana == (i == 1 ? 2 : 0), "damage, refresh and mana for bullet " + i);
-+            Check(shooter.Hero.Armor == (i == 2 ? 7 : 3) && friendly.AttackDamage == (i == 4 ? 6 : 4) &&
-+                  friendly.Health == (i == 4 ? 7 : 5), "armor and friendly buffs for bullet " + i);
++            Check(shooter.Hero.Armor == (i == 2 ? 7 : 3), "armor for bullet " + i);
++            // The random three-drop can buff other minions with an aura (e.g. Raid Leader).
++            if (i != 6)
++                Check(friendly.AttackDamage == (i == 4 ? 6 : 4) && friendly.Health == (i == 4 ? 7 : 5),
++                      "friendly buffs for bullet " + i);
 +            if (i == 5)
 +            {
 +                var clone = shooter.Game.CloneExact(history: true).Player1;
@@ -5130,7 +5137,8 @@ index 0000000..783eb62
 +                }
 +                Check(Pick(shooter, 0) != Pick(clone, 1), "independent Nature Bullet discoveries");
 +            }
-+            if (i == 6) Check(shooter.BoardZone.Count == 2 && shooter.BoardZone[1].Card.Cost == 3, "summon a 3-drop");
++            if (i == 6) Check(shooter.BoardZone.Count == 2 && friendly.Zone == shooter.BoardZone &&
++                              shooter.BoardZone.Single(m => m != friendly).Card.Cost == 3, "summon a 3-drop");
 +            if (i == 7)
 +            {
 +                Check(shooter.HandZone.Single().Card.Id == "CS2_182" && shooter.DeckZone.Count == 1, "draw one card");
