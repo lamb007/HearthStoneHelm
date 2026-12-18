@@ -1,9 +1,10 @@
-"""Fine-tune the standard AutoStone policy and value on Wild self-play."""
+"""Fine-tune a standard or Wild AutoStone model on Wild self-play."""
 import argparse
 import hashlib
 import json
 import math
 import random
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -15,6 +16,7 @@ from torch.nn import functional as F
 from env_bootstrap import DEFAULT_CHECKPOINT_SHA256
 from wild_scan import BUILD, ROOT, catalog, wild
 from wild_checkpoint import load_wild
+from hslegend.adapters.hearthpilot.diagnostics import diagnose
 
 sys.path.insert(0, str(ROOT / "hearthpilot/exp"))
 import train_autostone as auto
@@ -64,6 +66,38 @@ def read_games(path):
             yield game
 
 
+def specialist_seats(game, code):
+    primary = game["Seat"]
+    if primary not in (1, 2):
+        raise ValueError("Invalid primary seat")
+    seats = set()
+    if game["PrimaryCode"] == code:
+        seats.add(primary)
+    if game["OpponentCode"] == code:
+        seats.add(3 - primary)
+    return seats
+
+
+def specialize(games, code):
+    selected = []
+    probe_game = None
+    for game in games:
+        seats = specialist_seats(game, code)
+        if not seats:
+            continue
+        # Keep both event histories intact so EventCursor still describes the full game.
+        filtered = game.copy()
+        for key in ("Steps", "EotSamples", "Turn0Samples"):
+            filtered[key] = [s for s in game.get(key, []) if s["Seat"] in seats]
+        if filtered["Steps"]:
+            selected.append(filtered)
+            if probe_game is None:
+                probe_game = game
+    if not selected:
+        raise ValueError("Specialist deck code has no matching training steps")
+    return selected, probe_game
+
+
 def fit(model, vocab, games, args):
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0)
     rng = random.Random(args.seed)
@@ -86,13 +120,14 @@ def fit(model, vocab, games, args):
 
 
 @torch.inference_mode()
-def probe(path, game):
+def probe(path, game, deck_code=None):
     model, vocab = auto.load_checkpoint(path, "cpu")
     inputs, targets = auto.trajectory_batch([game], vocab, "cpu", WEIGHTS, config=model.config)
     output = model.eval().forward_game_trajectory(*inputs)
-    if not len(targets["policy_rows"]):
+    seats = specialist_seats(game, deck_code) if deck_code else {1, 2}
+    step = next((i for i in targets["policy_rows"].tolist() if game["Steps"][i]["Seat"] in seats), None)
+    if step is None:
         raise ValueError("No multi-action decision in probe game")
-    step = int(targets["policy_rows"][0])
     logits = output["policy_logits"][step, :len(game["Steps"][step]["Actions"])]
     value = output["value_logit"][step]
     if not torch.isfinite(logits).all() or not torch.isfinite(value):
@@ -106,31 +141,55 @@ def train(args):
     games = list(read_games(args.games))
     if not games:
         raise ValueError("Empty training data")
-    sample = next(read_games(args.probe), None) if args.probe else games[0]
+    sample = games[0]
+    if args.specialist:
+        games, sample = specialize(games, args.specialist)
+    if args.probe:
+        sample = next(read_games(args.probe), None)
     if not sample:
         raise ValueError("Empty probe data")
     torch.manual_seed(args.seed)
-    model, vocab = standard_model(args.init, args.device)
+    decks = sorted({g[k] for g in games for k in ("PrimaryCode", "OpponentCode")})
+    training = dict(decks=decks, source_sha256=sha256(args.resume or args.init), games_sha256=sha256(args.games))
+    if args.resume:
+        source = load_wild(args.resume)["wild"]
+        if source["kind"] != "general":
+            raise ValueError("Expected a Wild general model")
+        if source["version"] == args.version:
+            raise ValueError("Choose a new version")
+        report = diagnose({code: code for code in decks})
+        for code, result in report["decks"].items():
+            if not result["ok"]:
+                raise ValueError(f"Invalid deck {code}: {result['error']}")
+        training.update(source_version=source["version"], batch_decks=decks,
+                        decks=sorted(set(source["training"]["decks"]).union(decks)))
+        model, vocab = auto.load_checkpoint(args.resume, args.device)
+    else:
+        model, vocab = standard_model(args.init, args.device)
     loss = fit(model, vocab, games, args)
-    training = dict(decks=sorted({g[k] for g in games for k in ("PrimaryCode", "OpponentCode")}),
-                    games=len(games), device=args.device, epochs=args.epochs, batch_games=args.batch_games,
-                    seed=args.seed, lr=args.lr, loss=loss, source_sha256=sha256(args.init),
-                    games_sha256=sha256(args.games))
+    training.update(games=len(games), steps=sum(len(g["Steps"]) for g in games),
+                    device=args.device, epochs=args.epochs, batch_games=args.batch_games,
+                    seed=args.seed, lr=args.lr, loss=loss)
     info = dict(schema=1, match_mode="wild", card_build=BUILD, version=args.version,
                 kind="general", training=training)
+    if args.specialist:
+        info.update(kind="specialist", deck_code=args.specialist)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.out.parent) as directory:
         path = Path(directory) / "model.pt"
         auto.save_checkpoint(path, model.cpu(), vocab, wild=info)
         load_wild(path)
-        prediction = probe(path, sample)
+        prediction = probe(path, sample, None if args.probe else args.specialist)
         args.out.hardlink_to(path)  # Publish only after reload, atomically and without replacing files.
     return dict(**info, vocab_size=len(vocab), probe=prediction)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--init", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--init", type=Path, help="Official standard checkpoint")
+    source.add_argument("--resume", type=Path, help="Continue from a Wild general checkpoint")
+    parser.add_argument("--specialist", metavar="CODE", help="Train only seats playing this exact deck code")
     parser.add_argument("--games", type=Path, required=True, help="wild-selfplay JSONL")
     parser.add_argument("--probe", type=Path, help="Check inference on the first game of a separate JSONL")
     parser.add_argument("--out", type=Path, required=True)
@@ -141,13 +200,15 @@ def main():
     parser.add_argument("--batch-games", type=int, default=1)
     parser.add_argument("--lr", type=float, default=1e-5)
     args = parser.parse_args()
+    if args.specialist is not None and (not args.resume or not args.specialist.strip()):
+        parser.error("--specialist requires --resume and a deck code")
     if args.epochs < 1 or args.batch_games < 1 or not (0 < args.lr < math.inf) or not args.version.strip():
         parser.error("Use positive epochs, batch-games, and learning rate and a nonempty version")
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("Available devices: cpu. CUDA requires an NVIDIA GPU, driver and CUDA-enabled PyTorch")
     try:
         print(json.dumps(train(args), allow_nan=False))
-    except (ValueError, OSError, KeyError, TypeError, RuntimeError, IndexError) as exc:
+    except (ValueError, OSError, KeyError, TypeError, RuntimeError, IndexError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
 
 

@@ -38,6 +38,7 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { api, detectHostPlatform, forceStopAutomation } from '../api';
+import { WildModelLibrary } from './WildModelLibrary';
 import { WildDeckLibrary } from './WildDeckLibrary';
 import { parseLatestStrategy, type matchView } from '../matchView';
 import {
@@ -673,6 +674,7 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
             ) : wild ? (
               <>
                 <WildDeckLibrary disabled={!connected || advising || isRunning || Boolean(busyAction)} />
+                <WildModelLibrary disabled={!connected || advising || isRunning || Boolean(busyAction)} />
               </>
             ) : boxSelected ? (
               <div
