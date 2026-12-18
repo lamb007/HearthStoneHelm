@@ -1,0 +1,14 @@
+{
+  "https://hearthstone-decks.net/renathal-beetle-druid-156-legend-unknown-score-10-6/": "The read operation timed out",
+  "https://hearthstone-decks.net/renathal-reno-shudderwock-shaman-111-legend-unknown-score-9-7/": "The read operation timed out",
+  "https://hearthstone-decks.net/renathal-seed-warlock-5-legend-kirayamatoxv-score-13-5/": "The read operation timed out",
+  "https://hearthstone-decks.net/wild-decks/page/4/": "The read operation timed out",
+  "https://hearthstone-decks.net/wild-decks/page/5/": "The read operation timed out",
+  "https://hearthstone-decks.net/wild-decks/page/6/": "The read operation timed out",
+  "https://hearthstone-decks.net/wild-decks/page/7/": "The read operation timed out",
+  "https://hearthstone-decks.net/wild-decks/page/8/": "The read operation timed out",
+  "https://hearthstone-decks.net/renathal-reno-demon-hunter-128-legend-unknown-score-32-22/": "<urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1011)>",
+  "https://hearthstone-decks.net/renathal-reno-shudderwock-shaman-136-legend-unknown-score-24-16/": "<urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1011)>",
+  "https://hearthstone-decks.net/yogg-shaman-30-legend-marazzzmatik__/": "<urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1011)>",
+  "https://hearthstone-decks.net/chad-seed-warlock-326-legend-unknown-score-9-5/": "<urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1011)>"
+}
