@@ -1,0 +1,134 @@
+diff --git a/exp/Experiment.cs b/exp/Experiment.cs
+index 8a122ba..bb7461a 100644
+--- a/exp/Experiment.cs
++++ b/exp/Experiment.cs
+@@ -39,6 +39,7 @@ internal static class Experiment
+             return TurnValueExperiment.RerankPlay(args[1..]);
+         if (args.FirstOrDefault() == "rerank-verify")
+             return TurnValueExperiment.RerankVerify(args[1..]);
++        if (args.FirstOrDefault() == "renathal-verify") return RenathalProof.Run(args[1], args[2]);
+         if (args.FirstOrDefault() == "search-verify")
+             return TurnValueExperiment.SearchVerify(args[1..]);
+         if (args.FirstOrDefault() == "meta-play")
+diff --git a/exp/tests/RenathalProof.cs b/exp/tests/RenathalProof.cs
+new file mode 100644
+index 0000000..f64e027
+--- /dev/null
++++ b/exp/tests/RenathalProof.cs
+@@ -0,0 +1,28 @@
++using SabberStoneCore.Config;
++using SabberStoneCore.Model.Entities;
++
++internal static class RenathalProof
++{
++    public static int Run(string princeCode, string ordinaryCode)
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var prince = ImportedDeck.Parse("prince", princeCode, meta);
++        var ordinary = ImportedDeck.Parse("ordinary", ordinaryCode, meta);
++        foreach (bool first in new[] { true, false })
++        {
++            var game = ImportedDeck.CreateGame(first ? prince : ordinary, first ? ordinary : prince, 260747, meta);
++            Check(game.Player1, first ? 40 : 30);
++            Check(game.Player2, first ? 30 : 40);
++        }
++        return 0;
++    }
++
++    private static void Check(Controller player, int expected)
++    {
++        var hero = player.Hero;
++        if (player.Choice == null || player.DeckCards.Count != expected ||
++            hero.Health != expected || hero.BaseHealth != expected)
++            throw new InvalidDataException($"Expected {expected} main cards and {expected} health at mulligan, " +
++                $"got {player.DeckCards.Count} cards and {hero.Health}/{hero.BaseHealth} health.");
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
+index 0338781..c8389b9 100644
+--- a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
++++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
+@@ -1,4 +1,25 @@
+ <CardDefs build="260747">
++  <Entity CardID="REV_018" ID="79767" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Prince Renathal</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your deck size and
++starting Health are 40.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="997" name="DECK_RULE_MOD_DECK_SIZE" type="Int" value="40" />
++    <Tag enumID="2589" name="HAS_SIGNATURE_QUALITY" type="Int" value="1" />
++    <Tag enumID="2936" name="1" type="Int" value="1" />
++  </Entity>
+   <Entity CardID="YOD_022" ID="56100" version="2">
+     <Tag enumID="185" name="CARDNAME" type="LocString">
+       <enUS>Risky Skipper</enUS>
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
+index bfbd2fa..ef0cb3e 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
+@@ -56,6 +56,8 @@ namespace SabberStoneCore.Actions
+         {
+             foreach (var owner in new[] { game.Player1, game.Player2 })
+             {
++                // Only submitted main cards count, before mulligan or sideboard additions.
++                if (owner.DeckCards.Any(card => card.Id == "REV_018")) owner.Hero.BaseHealth = 40;
+                 var selected = Remaining(owner, Beatrix).SingleOrDefault();
+                 if (selected == null || selected[PayloadRules.Value] != 0) continue;
+                 selected[PayloadRules.Value] = 1;
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
+index f78bcde..ca4491e 100644
+--- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
+@@ -22,6 +22,12 @@ namespace SabberStoneCore.CardSets.Client
+                 if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
+                 Modules.Add(dbfId, id);
+             }
++            Register(79767, "REV_018", card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = new Enchants.Power();
++            });
+             Register(BuildABeast.DbfId, "ICC_828p", BuildABeast.Configure);
+ 
+             ClassHeroes.Apply(Register);
+diff --git a/fasterstone/plugin/LocalDecks.cs b/fasterstone/plugin/LocalDecks.cs
+index 8eaea86..d6a3fb8 100644
+--- a/fasterstone/plugin/LocalDecks.cs
++++ b/fasterstone/plugin/LocalDecks.cs
+@@ -71,7 +71,7 @@ public static class LocalDecks
+ 
+     // The vendor engine has no definitions for these cards; source-engine proofs check this against tag 997.
+     internal static readonly IReadOnlyDictionary<string, int> VendorDeckSizes = new Dictionary<string, int>(StringComparer.Ordinal) {
+-        ["JAIL_430"] = 20, ["TIME_005"] = 40
++        ["JAIL_430"] = 20, ["REV_018"] = 40, ["TIME_005"] = 40
+     };
+ 
+     public static int DeckSize(IEnumerable<string> ids)
+diff --git a/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs b/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs
+index 76891ba..fd51351 100644
+--- a/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs
++++ b/fasterstone/tests/engine-proof/AzalinaDeckSizeProof.cs
+@@ -8,9 +8,8 @@ internal static class AzalinaDeckSizeProof
+     [GroupProof("azalina-deck-size")]
+     internal static void Run()
+     {
+-        foreach (var row in new[] { ("JAIL_430", 20), ("CS2_182", 30), ("TIME_005", 40) })
++        foreach (var row in new[] { ("JAIL_430", 20), ("CS2_182", 30), ("TIME_005", 40), ("REV_018", 40) })
+             Core2026Proof.Check(FabledRules.DeckSize(new[] { row.Item1 }) == row.Item2, "tag-driven deck size " + row.Item1);
+-        // Prince Renathal (40) is outside the engine universe; Rafaam is the in-pool 40-card rule.
+         Core2026Proof.Check(FabledRules.DeckErrors(FabledRules.ExpandForDeckbuilding(new[] { "JAIL_430", "TIME_005" }))
+             .Any(error => error.Contains("different limits")), "conflicting size rules");
+         Core2026Proof.Check(!FabledRules.DeckErrors(FabledRules.ExpandForDeckbuilding(new[] { "TIME_005" })).Any(),
