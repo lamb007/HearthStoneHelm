@@ -8755,10 +8755,10 @@ index 0000000..b36ddc7
 +}
 diff --git a/exp/tests/SinsProof.cs b/exp/tests/SinsProof.cs
 new file mode 100644
-index 0000000..3ceddaa
+index 0000000..57a52ba
 --- /dev/null
 +++ b/exp/tests/SinsProof.cs
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,193 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -8932,6 +8932,21 @@ index 0000000..3ceddaa
 +                (empty || copy.Player2.HandZone.Last().Card.Id == "SCH_147") &&
 +                branch.Opponent.HandZone.Count == 1, "Only the dead Jailer returns its prisoner");
 +        }
++        p = Setup();
++        var jailerFromHand = Give(p, "CS3_003");
++        var other = Give(p, "SW_075");
++        Use(p, "FP1_022").Destroy();
++        p.Game.DeathProcessingAndAuraUpdate();
++        p = TurnValueExperiment.RestoreRetail372Snapshot(null, p.Game.SaveSnapshot(), meta.Manifest).Player1;
++        Check(p.BoardZone.Single().Id == jailerFromHand.Id && p.HandZone.Single().Id == other.Id,
++              "Voidcaller moves the selected Demon from hand to board across a snapshot");
++
++        p = Setup();
++        var caller = Summon(p, "FP1_022");
++        for (int i = 0; i < 6; i++) Summon(p, "SW_075");
++        var held = Give(p, "TTN_960");
++        Check(p.Game.Process(PlayCardTask.Any(p, Give(p, "ICC_052"), caller)) && p.HandZone.Contains(held),
++              "Triggering Voidcaller on a full board leaves the Demon in hand");
 +        Symphony(Setup());
 +        Console.WriteLine("PASS Wild Symphony");
 +        return 0;
@@ -26947,6 +26962,28 @@ index bf2eb9a..a2a3faa 100644
  			}));
  
  			// ------------------------------------------ SPELL - DRUID
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/NaxxCardsGen.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/NaxxCardsGen.cs
+index 151d919..bc6eee8 100644
+--- a/fasterstone/engine/SabberStoneCore/src/CardSets/NaxxCardsGen.cs
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/NaxxCardsGen.cs
+@@ -242,10 +242,13 @@ namespace SabberStoneCore.CardSets
+ 			cards.Add("FP1_022", new CardDef(new Power
+ 			{
+ 				DeathrattleTask = ComplexTask.Create(
+-					new IncludeTask(EntityType.HAND),
+-					new FilterStackTask(SelfCondition.IsRace(Race.DEMON)),
+-					new RandomTask(1, EntityType.STACK),
+-					new SummonTask())
++					new ConditionTask(EntityType.SOURCE, SelfCondition.IsNotBoardFull),
++					new FlagTask(true, ComplexTask.Create(
++						new IncludeTask(EntityType.HAND),
++						new FilterStackTask(SelfCondition.IsRace(Race.DEMON)),
++						new RandomTask(1, EntityType.STACK),
++						new RemoveFromHand(EntityType.STACK),
++						new SummonTask())))
+ 			}));
+ 
+ 		}
 diff --git a/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs b/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs
 index 6b62f63..968424c 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs
