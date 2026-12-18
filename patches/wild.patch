@@ -1428,7 +1428,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..bab9516 100644
+index e6a49a1..e1cf185 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1439,7 +1439,7 @@ index e6a49a1..bab9516 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,47 @@ internal static class Experiment
+@@ -28,6 +29,48 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1451,6 +1451,7 @@ index e6a49a1..bab9516 100644
 +        if (args.FirstOrDefault() == "wild-swarm-verify") return SwarmProof.Run();
 +        if (args.FirstOrDefault() == "wild-order-verify") return WildOrderProof.Run(args[1]);
 +        if (args.FirstOrDefault() == "wild-battlecries-verify") return WildBattlecriesProof.Run();
++        if (args.FirstOrDefault() == "wild-warrior-treasures-verify") return WarriorTreasuresProof.Run();
 +        if (args.FirstOrDefault() == "warrior-depths-verify") return WarriorDepthsProof.Run();
 +        if (args.FirstOrDefault() == "wild-tourist-verify") return TouristProof.Run();
 +        if (args.FirstOrDefault() == "wild-zephrys-verify") return ZephrysProof.Run();
@@ -1487,7 +1488,7 @@ index e6a49a1..bab9516 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +78,7 @@ internal static class Experiment
+@@ -36,6 +79,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1495,7 +1496,7 @@ index e6a49a1..bab9516 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +93,7 @@ internal static class Experiment
+@@ -50,6 +94,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1503,7 +1504,7 @@ index e6a49a1..bab9516 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +200,7 @@ internal static class Experiment
+@@ -156,7 +201,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1512,7 +1513,7 @@ index e6a49a1..bab9516 100644
              return 2;
          }
          try
-@@ -214,7 +258,7 @@ internal static class Experiment
+@@ -214,7 +259,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1521,7 +1522,7 @@ index e6a49a1..bab9516 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +307,13 @@ internal static class Experiment
+@@ -263,9 +308,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1538,7 +1539,7 @@ index e6a49a1..bab9516 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +327,7 @@ internal static class Experiment
+@@ -279,7 +328,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1547,7 +1548,7 @@ index e6a49a1..bab9516 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +341,7 @@ internal static class Experiment
+@@ -293,7 +342,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -7357,6 +7358,184 @@ index 0000000..23ced51
 +        }
 +    }
 +}
+diff --git a/exp/tests/WarriorTreasuresProof.cs b/exp/tests/WarriorTreasuresProof.cs
+new file mode 100644
+index 0000000..9f7d92e
+--- /dev/null
++++ b/exp/tests/WarriorTreasuresProof.cs
+@@ -0,0 +1,172 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++using static WarlockFixture;
++
++internal static class WarriorTreasuresProof
++{
++    private const string Unique = "AAEBAQceS8MWz+cC/KMDj84D9tYD+YwE5bAEx7IEjLcE784EuNkE4qQFofsFi5QG95cGn54G0Z4Gh6AGkagGr6gG0LAGjr8GusEG+skGquoGqfUG25cH6qcH/K8HAAAA";
++    private const string Pair = "AAEBAQccz+cC/KMDj84D9tYD+YwE5bAEx7IEjLcE784EuNkE4qQFofsFi5QG95cGn54G0Z4Gh6AGkagGr6gG0LAGjr8GusEG+skGquoGqfUG25cH6qcH/K8HAUsAAA==";
++
++    private static void Boomboss(Controller p)
++    {
++        var enemy = p.Opponent;
++        Use(p, "WW_372");
++        Check(p.DeckZone.IsEmpty && enemy.DeckZone.Count == 3 &&
++            enemy.DeckZone.All(c => c.Card.Id == "WW_372t" && c.Controller == enemy), "Three enemy bombs");
++        var empty = p.Game.CloneExact(history: true).Player2;
++        int before = empty.NumCardsDrawnThisTurn;
++        Generic.Draw(empty);
++        Check(empty.DeckZone.IsEmpty && empty.HandZone.IsEmpty && empty.NumCardsDrawnThisTurn == before + 3 &&
++              empty.Hero.Fatigue == 1, "Bombs chain until fatigue with no eligible victims");
++
++        var protectedBomb = Give(enemy, "WW_372t");
++        var victim = Give(enemy, "GAME_005");
++        var minion = Summon(enemy, "CS2_120");
++        var bomb = enemy.DeckZone.First();
++        for (int i = 0; i < 2; i++) enemy.DeckZone.Add(Entity.FromCard(enemy, Cards.FromId("CS2_182")));
++        var noHand = p.Game.CloneExact(history: true).Player2;
++        foreach (var card in noHand.HandZone.ToArray()) noHand.SetasideZone.Add(noHand.HandZone.Remove(card));
++        Generic.Draw(noHand, noHand.Game.IdEntityDic[bomb.Id]);
++        noHand.Game.DeathProcessingAndAuraUpdate();
++        Check(noHand.BoardZone.IsEmpty && noHand.HandZone.Single().Card.Id == "CS2_182" &&
++            noHand.DeckZone.Count == 2 && noHand.DeckZone.All(c => c.Card.Id == "WW_372t"),
++            "An empty hand does not cancel board or deck destruction");
++
++        Generic.Draw(enemy, bomb);
++        p.Game.DeathProcessingAndAuraUpdate();
++        Check(victim.Zone == enemy.GraveyardZone && minion.Zone == enemy.GraveyardZone &&
++            enemy.GraveyardZone.Count(c => c.Card.Id == "CS2_182") == 1 &&
++            enemy.DeckZone.Count == 2 && enemy.DeckZone.All(c => c.Card.Id == "WW_372t") &&
++            enemy.HandZone.Contains(protectedBomb) && enemy.HandZone.Count == 2 &&
++            enemy.HandZone.Last().Card.Id == "CS2_182" && p.BoardZone.Single().Card.Id == "WW_372",
++            "Destroy one per zone, spare bombs, draw a replacement and leave the caster untouched");
++    }
++
++    private static void Select(Controller p, string cardId)
++    {
++        var task = Simulation.Legal(p.Game).OfType<ChooseTask>()
++            .Single(t => p.Game.IdEntityDic[t.Choices.Single()].Card.Id == cardId);
++        Check(Simulation.Process(p.Game, task), "Select " + cardId);
++    }
++
++    private static void Marin(Controller p)
++    {
++        string[] ids = ["VAC_702t", "VAC_702t2", "VAC_702t3", "VAC_702t4"];
++        Use(p, "VAC_702");
++        Check(p.Choice != null && Offers(p).Select(c => c.Card.Id).Order().SequenceEqual(ids), "Four treasures");
++        foreach (string pick in ids)
++        {
++            var branch = p.Game.CloneExact(history: true).Player1;
++            Select(branch, pick);
++            Check(branch.HandZone.Single().Card.Id == pick && branch.Opponent.DeckZone.IsEmpty &&
++                branch.DeckZone.Select(c => c.Card.Id).Order().SequenceEqual(ids.Except([pick])),
++                "Only unchosen treasures enter Marin's deck");
++            for (int i = 0; i < 4; i++) branch.DeckZone.Add(Entity.FromCard(branch, Cards.FromId("CS2_182")));
++            if (pick == "VAC_702t4")
++            {
++                Give(branch, "GAME_005");
++                Give(branch, "CS2_182");
++            }
++            var result = Use(branch, pick);
++            switch (pick)
++            {
++                case "VAC_702t":
++                    var options = Offers(branch).ToArray();
++                    Check(options.Length == 3 && options.All(c => c is Minion && c.Card.Rarity == Rarity.LEGENDARY),
++                        "Discover three Legendary minions");
++                    // The Darkness transforms into its dormant form when summoned.
++                    foreach (var option in options)
++                    {
++                        var clone = branch.Game.CloneExact(history: true).Player1;
++                        Select(clone, option.Card.Id);
++                        string summoned = option.Card.Id == "LOOT_526" ? "LOOT_526d" : option.Card.Id;
++                        Check(clone.BoardZone.Count(m => m.Card.Id == summoned) == 2 &&
++                              clone.HandZone.IsEmpty, $"Summon {option.Card.Id} twice");
++                    }
++                    break;
++                case "VAC_702t2":
++                    Check(branch.HandZone.Count == 10 && branch.HandZone.All(c => c.Card.Id == "CS2_182") &&
++                        branch.DeckZone.Count == 6, "Goblet draws one and fills hand with copies");
++                    break;
++                case "VAC_702t3":
++                    Check(branch.HandZone.Count == 3 && branch.HandZone.All(c => c.Card.Id == "CS2_182" && c.Cost == 1) &&
++                        branch.DeckZone.Count == 4, "Wand draws three costing one");
++                    break;
++                case "VAC_702t4":
++                    Check(result is Minion { HasTaunt: true } && branch.HandZone.Count == 2 &&
++                        branch.HandZone.All(c => c is Minion && c.Card.Rarity == Rarity.LEGENDARY &&
++                            c.Cost == Math.Max(0, c.Card.Cost - 1)), "Kobold replaces each card with a discounted Legendary");
++                    break;
++            }
++        }
++    }
++
++    private static Controller Setup(ExperimentMeta meta, string code = Unique)
++    {
++        var deck = ImportedDeck.Parse("Warrior", code, meta);
++        foreach (string id in new[] { "DEEP_020", "VAC_702", "WW_372" })
++            Check(!meta.IsStandard(deck.Main.Single(card => card.Id == id)), id + " entered Standard");
++        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++        Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
++              Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligans");
++        foreach (var player in new[] { game.Player1, game.Player2 })
++        {
++            foreach (var card in player.HandZone.ToArray()) player.SetasideZone.Add(player.HandZone.Remove(card));
++            foreach (var card in player.DeckZone.ToArray()) player.SetasideZone.Add(player.DeckZone.Remove(card));
++        }
++        game.Player1.BaseMana = 10;
++        return game.Player1;
++    }
++
++    private static IPlayable Use(Controller p, string id)
++    {
++        var card = p.HandZone.FirstOrDefault(c => c.Card.Id == id) ?? Give(p, id);
++        var task = Simulation.Legal(p.Game).OfType<PlayCardTask>().First(t => t.Source == card && t.ActionTarget == null);
++        Check(Simulation.Process(p.Game, task), "Play " + id);
++        return card;
++    }
++
++    public static int Run()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        foreach (var code in new[] { Unique, Pair })
++        {
++            var p = Setup(meta, code);
++            if (code == Unique)
++                for (int i = 0; i < 2; i++) p.DeckZone.Add(Entity.FromCard(p, Cards.FromId("CS2_182")));
++            var brann = (Minion)Use(p, "DEEP_020");
++            brann.Destroy();
++            p.Game.DeathProcessingAndAuraUpdate();
++            Check(Simulation.Process(p.Game, EndTurnTask.Any(p)) &&
++                  Simulation.Process(p.Game, EndTurnTask.Any(p.Opponent)), "Return to Warrior");
++            p = p.Game.CloneExact(history: true).Player1;
++            if (code == Unique)
++            {
++                var bombs = p.Game.CloneExact(history: true).Player1;
++                Use(bombs, "WW_372");
++                Check(bombs.Opponent.DeckZone.Count(c => c.Card.Id == "WW_372t") == 6, "Double Boomboss");
++
++                var doubled = p.Game.CloneExact(history: true).Player1;
++                Use(doubled, "VAC_702");
++                Select(doubled, "VAC_702t2");
++                Select(doubled, "VAC_702t3");
++                Check(doubled.Choice == null && doubled.HandZone.Count == 3 && doubled.DeckZone.Count == 7,
++                    "Double Marin resolves two independent choices and six shuffles");
++            }
++            Use(p, "RLK_222t1");
++            Check(p.HandZone.Count(c => c.Card.Id == "RLK_222t2") == (code == Unique ? 2 : 1),
++                "Only the initial deck determines double Battlecries after Brann dies");
++        }
++
++        Marin(Setup(meta));
++        Boomboss(Setup(meta));
++        Console.WriteLine("PASS Wild Warrior treasures");
++        return 0;
++    }
++}
 diff --git a/exp/tests/WildBattlecriesProof.cs b/exp/tests/WildBattlecriesProof.cs
 new file mode 100644
 index 0000000..910766b
@@ -8065,10 +8244,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..d5fd98b
+index 0000000..6ad5d0a
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,6361 @@
+@@ -0,0 +1,6521 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -14429,6 +14608,166 @@ index 0000000..d5fd98b
 +    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
 +    <Tag enumID="2589" name="HAS_SIGNATURE_QUALITY" type="Int" value="1" />
 +  </Entity>
++  <Entity CardID="DEEP_020" ID="104528" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Deepminer Brann</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Battlecry:&lt;/b&gt; If your deck started
++with no duplicates, your
++&lt;b&gt;Battlecries&lt;/b&gt; trigger twice for
++the rest of the game.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="6" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++    <Tag enumID="1932" name="HAS_DIAMOND_QUALITY" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="DEEP_020e" ID="104529" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Deepmining</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your Battlecries trigger twice.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="VAC_702" ID="106682" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Marin the Manager</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Battlecry:&lt;/b&gt; Choose a
++fantastic treasure.
++Shuffle the other 3
++into your deck.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="6" />
++    <Tag enumID="47" name="ATK" type="Int" value="6" />
++    <Tag enumID="48" name="COST" type="Int" value="7" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="23" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="2589" name="HAS_SIGNATURE_QUALITY" type="Int" value="1" />
++    <Tag enumID="4128" name="1" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_702t" ID="114400" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Zarog's Crown</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Discover&lt;/b&gt; a &lt;b&gt;Legendary&lt;/b&gt; minion. Summon two copies of it.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="201" name="FACTION" type="Int" value="3" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="415" name="DISCOVER" type="Int" value="1" />
++    <Tag enumID="858" name="43180" type="Int" value="43180" />
++    <Tag enumID="1342" name="USE_DISCOVER_VISUALS" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_702t2" ID="114402" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Tolin's Goblet</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw a card. Fill your hand with copies of it.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="858" name="43178" type="Int" value="43178" />
++  </Entity>
++  <Entity CardID="VAC_702t3" ID="114403" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Wondrous Wand</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw 3 cards.
++Set their Cost to (1).</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="858" name="45726" type="Int" value="45726" />
++  </Entity>
++  <Entity CardID="VAC_702t4" ID="114404" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Golden Kobold</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Taunt&lt;/b&gt;
++&lt;b&gt; Battlecry:&lt;/b&gt; Replace your hand
++with &lt;b&gt;Legendary&lt;/b&gt; minions.
++They cost (1) less.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="6" />
++    <Tag enumID="47" name="ATK" type="Int" value="6" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="190" name="TAUNT" type="Int" value="1" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="858" name="45727" type="Int" value="45727" />
++  </Entity>
++  <Entity CardID="WW_372" CardTextBuilderType="7" ID="101367" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Boomboss Tho'grun</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Battlecry:&lt;/b&gt; Shuffle 3 T.N.T. into
++your opponent's deck. When
++drawn, blow up a card in their
++hand, deck, and board.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="7" />
++    <Tag enumID="47" name="ATK" type="Int" value="7" />
++    <Tag enumID="48" name="COST" type="Int" value="8" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1452" name="COLLECTION_RELATED_CARD_DATABASE_ID" type="Int" value="102028" />
++  </Entity>
++  <Entity CardID="WW_372t" ID="102028" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>T.N.T.</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Casts When Drawn&lt;/b&gt;
++Destroy a random card
++in your hand, deck, and board &lt;i&gt;(except T.N.T.)&lt;/i&gt;.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="6" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="1077" name="CASTS_WHEN_DRAWN" type="Int" value="1" />
++  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
 new file mode 100644
@@ -16968,10 +17307,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..6c475dd 100644
+index 9f5e67a..7c2cfff 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,56 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,57 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -16989,6 +17328,7 @@ index 9f5e67a..6c475dd 100644
 +            Sets.Swarm.Apply(Register);
 +            Sets.WildDeckOrder.Apply(Register);
 +            Sets.WildBattlecries.Apply(Register);
++            Sets.WarriorTreasures.Apply(Register);
 +            Sets.WarriorDepths.Apply(Register);
 +            Sets.WildTourist.Apply(Register);
 +            Sets.DirtyPriest.Apply(Register);
@@ -20101,6 +20441,140 @@ index 0000000..d218ee3
 +            } });
 +            Define(103828, "TTN_811e1", new Power {
 +                Enchant = new Enchant(Effects.Attack_N(0)) { UseScriptTag = true, IsOneTurnEffect = true }
++            });
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorTreasures.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorTreasures.cs
+new file mode 100644
+index 0000000..bb02d5e
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorTreasures.cs
+@@ -0,0 +1,128 @@
++using System;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Auras;
++using SabberStoneCore.EffectSystem;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class WarriorTreasures
++    {
++        [OfflinePool("VAC_702t", 114400)]
++        private static PoolRequirement[] Crown() => new[] {
++            new PoolRequirement("legendary-minion", TheLostCityPools.LegendaryMinionDiscover(), new[] { "NEUTRAL" },
++                destination: PoolDestination.Summon)
++        };
++
++        [OfflinePool("VAC_702t4", 114404)]
++        private static PoolRequirement[] Kobold() => new[] {
++            new PoolRequirement("legendary-minion", OfflinePoolDeclarations.LegendaryMinion(), new[] { "NEUTRAL" })
++        };
++
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++                configure?.Invoke(card);
++            });
++
++            Define(104528, "DEEP_020", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    if (!LoneRanger.Highlander((IPlayable)s) ||
++                        c.AppliedEnchantments?.Any(e => e.Card.Id == "DEEP_020e") == true) return;
++                    var effect = Enchantment.GetInstance(c, (IPlayable)s, c, Cards.FromId("DEEP_020e"));
++                    effect.Power.Aura.Activate(effect);
++                })
++            }, card => card.PoweredUpWhen(LoneRanger.Highlander));
++            Define(104529, "DEEP_020e", new Power {
++                Aura = new Aura(AuraType.CONTROLLER, new Effect(GameTag.EXTRA_BATTLECRIES_BASE, EffectOperator.ADD, 1))
++            });
++
++            Define(106682, "VAC_702", new Power {
++                PowerTask = new DecisionBattlecryTask("client/VAC_702/v1",
++                    new DiscoverThenContinueTask("VAC_702t", "VAC_702t2", "VAC_702t3", "VAC_702t4"),
++                    new CustomTask((g, c, s, t, stack) => {
++                        var picked = stack.Playables.Single();
++                        Generic.AddHandPhase(c, c.SetasideZone.Remove(picked));
++                        using var shuffle = g.Facts.Shuffle(c.Id);
++                        var others = c.SetasideZone.Where(card => card[GameTag.DISPLAYED_CREATOR] == s.Id &&
++                            card.Card.Id.StartsWith("VAC_702t", StringComparison.Ordinal)).ToArray();
++                        foreach (var card in others)
++                        {
++                            if (c.DeckZone.IsFull) break;
++                            Generic.ShuffleIntoDeck(c, s, c.SetasideZone.Remove(card));
++                        }
++                    }))
++            });
++            Define(114400, "VAC_702t", new Power {
++                PowerTask = new DecisionSpellTask("client/VAC_702t/v1",
++                    new DiscoverThenContinueTask(TheLostCityPools.LegendaryMinionDiscover(), recipeDbfId: 114400),
++                    new CustomTask((g, c, s, t, stack) => {
++                        if (stack.Playables.SingleOrDefault() is not Minion chosen) return;
++                        var ctx = new EffectContext(g, c.Id, s.Id);
++                        for (int i = 0; i < 2 && !c.BoardZone.IsFull; i++) ctx.Summon(chosen.Card.Id);
++                    }))
++            });
++            Define(114402, "VAC_702t2", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    var drawn = Generic.Draw(c);
++                    if (drawn?.Zone != c.HandZone) return;
++                    for (int i = c.HandZone.FreeSpace; i > 0; i--) Generic.Copy(c, s, drawn, Zone.HAND);
++                })
++            });
++            Define(114403, "VAC_702t3", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    for (int i = 0; i < 3; i++)
++                    {
++                        var drawn = Generic.Draw(c);
++                        if (drawn?.Zone == c.HandZone) drawn.Cost = 1;
++                    }
++                })
++            });
++            Define(114404, "VAC_702t4", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    var ctx = new EffectContext(g, c.Id, s.Id);
++                    foreach (var card in c.HandZone.ToArray())
++                    {
++                        var legend = ctx.PickRandomCard(OfflinePoolDeclarations.LegendaryMinion(), recipeDbfId: 114404);
++                        if (legend != null) Generic.ChangeEntityBlock(c, card, legend, true).Cost -= 1;
++                    }
++                })
++            });
++            Define(101367, "WW_372", new Power { PowerTask = new AddCardTo("WW_372t", EntityType.OP_DECK, 3) });
++            var blast = new CustomTask((g, c, s, t, stack) => {
++                IPlayable Pick(IPlayable[] candidates)
++                {
++                    if (candidates.Length == 0) return null;
++                    if (candidates.Length > 1) g.OnRandomHappened(true);
++                    return candidates[g.Random.Next(candidates.Length)];
++                }
++
++                var hand = Pick(c.HandZone.Where(card => card.Card.Id != "WW_372t").ToArray());
++                var deck = Pick(c.DeckZone.Where(card => card.Card.Id != "WW_372t").ToArray());
++                var board = Pick(c.BoardZone.Slots.Where(card => !card.ToBeDestroyed &&
++                    (card is BoardObject || card is Minion { Untouchable: false, IsDead: false, IsDormant: false })).ToArray());
++                if (hand != null) DrawReplacementRules.DestroyOffboard(hand);
++                if (deck != null) DrawReplacementRules.DestroyOffboard(deck);
++                if (board?.Zone == c.BoardZone)
++                {
++                    DeathContextRules.RecordDestroy(board, s);
++                    board.Destroy();
++                }
++            });
++            Define(102028, "WW_372t", new Power {
++                PowerTask = blast,
++                TopdeckTask = ComplexTask.Create(blast, new DrawTask())
 +            });
 +        }
 +    }
