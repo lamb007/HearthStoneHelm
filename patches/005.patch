@@ -1,0 +1,400 @@
+diff --git a/client/power_log_parser.py b/client/power_log_parser.py
+index 97e1f85..db87791 100644
+--- a/client/power_log_parser.py
++++ b/client/power_log_parser.py
+@@ -259,6 +259,8 @@ class PowerLogTracker:
+         self.dirty = False           # true when a relevant board/hand/turn change happened
+         self.own_gained_armor_this_turn = False
+         self.live_names = {}         # cardId -> official localized name captured from Power.log
++        self.band_picks = []
++        self.band_offers = set()
+         self.last_chosen_card_id = ""
+         self.last_chosen_turn = -1
+ 
+@@ -706,6 +708,10 @@ class PowerLogTracker:
+             if (cid and (not self.pending_choice or self.pending_choice.get("type") != "MULLIGAN")
+                     and chosen_pid == self.local_player_id):
+                 game = self.entities.get(self.game_entity_id)
++                if cid in self.band_offers:
++                    self.band_picks.append(cid)
++                    self.band_offers.clear()
++                    self.dirty = True
+                 self.last_chosen_card_id = cid
+                 self.last_chosen_turn = game.itag("TURN") if game is not None else self.event_turn
+         if chosen:
+@@ -1087,6 +1093,7 @@ class PowerLogTracker:
+         m = RE_CHOICE_HDR.match(body)
+         if m:
+             raw_task_list = m.group(3)
++            self.band_offers.clear()
+             self.pending_choice = {
+                 "id": int(m.group(1)),
+                 "player": m.group(2).strip(),
+@@ -1163,6 +1170,9 @@ class PowerLogTracker:
+                         or int(me.group(1)) != len(self.pending_choice["entities"])):
+                     self.pending_choice["discover_layout"] = False
+                 self.pending_choice["entities"].append((eid, cid))
++                # EntitiesChosen can arrive on a separate line after pending_choice is cleared.
++                if self.pending_choice["source_card_id"] == "ETC_080":
++                    self.band_offers.add(cid)
+                 return ("choice_update", None)
+         elif self.pending_choice["type"] == "TARGET":
+             choice_pid = self.player_names.get(self.pending_choice["player"])
+@@ -1904,6 +1914,7 @@ class PowerLogTracker:
+             "turn": max(1, g.itag("TURN", 1)),
+             "matchId": self.match_generation,
+             "ownCardsPlayedThisTurn": self.own_cards_played_this_turn,
++            "ownBandPicks": list(self.band_picks),
+             "ownPlayedCards": sorted({cid for (pid, _), plays in self.played_cards_by_turn.items()
+                                       if pid == own_pid for _, cid in plays if cid}),
+             "ownLastTurnPlayedCards": [cid for _, cid in self.played_cards_by_turn.get((own_pid, own_prev_turn), ()) if cid],
+@@ -1971,6 +1982,7 @@ class PowerLogTracker:
+             req["ownGainedArmorThisTurn"],
+             req["ownSeteshTurns"],
+             tuple(tuple(value) if isinstance(value, list) else value for value in progress),
++            tuple(req["ownBandPicks"]),
+             tuple(req["ownPlayedCards"]),
+             tuple(req["ownLastTurnPlayedCards"]),
+             tuple(req["opponentLastTurnOtherPlayedCards"]),
+diff --git a/client/tests/test_live_history.py b/client/tests/test_live_history.py
+index 396154e..a8a826c 100644
+--- a/client/tests/test_live_history.py
++++ b/client/tests/test_live_history.py
+@@ -115,6 +115,20 @@ class LiveHistoryTests(unittest.TestCase):
+         self.entity(21, "CATA_139", 2, "PLAY", "MINION")
+         self.assertEqual(flags(2), {21: False})
+ 
++    def test_band_choices_only_consume_the_local_players_selections(self):
++        self.tracker.local_player_id = 1
++        self.tracker.player_names["me"] = 1
++        self.begin_turn(5, 1)
++        for number, pid in [(14, 1), (15, 2)]:
++            choices = "GameState.DebugPrintEntityChoices() - "
++            self.tracker.feed_line(choices + f"id={number} Player=me TaskList= ChoiceType=GENERAL CountMin=1 CountMax=1")
++            self.tracker.feed_line(choices + f"Source=[id=10 cardId=ETC_080 player={pid}]")
++            self.tracker.feed_line(choices + f"Entities[0]=[id=194 cardId=CS2_093 player={pid}]")
++            self.tracker.feed_line(f"GameState.DebugPrintEntitiesChosen() - id={number} Player=me")
++            self.tracker.feed_line(f"GameState.DebugPrintEntitiesChosen() - Entities[0]=[id=194 cardId=CS2_093 player={pid}]")
++        self.begin_turn(7, 1)
++        self.assertEqual(self.tracker.build_advise_request()["ownBandPicks"], ["CS2_093"])
++
+     def test_be204_target_choice_preserves_enemy_entities_and_effect(self):
+         self.tracker.local_player_id = 1
+         self.tracker.player_names["me"] = 1
+diff --git a/exp/AdvisorEngine.cs b/exp/AdvisorEngine.cs
+index 20c53ac..fbf75a7 100644
+--- a/exp/AdvisorEngine.cs
++++ b/exp/AdvisorEngine.cs
+@@ -225,6 +225,7 @@ internal static partial class TurnValueExperiment
+         public int EnemyHeroPortal { get; set; }
+         public int EnemyDrSummons { get; set; }
+         public int[] EnemySpellSchools { get; set; } = [];
++        public string[] OwnBandPicks { get; set; } = [];
+         public string[] OwnPlayedCards { get; set; } = [];
+         public string[] OwnLastTurnPlayedCards { get; set; } = [];
+         public string[] OpponentLastTurnOtherPlayedCards { get; set; } = [];
+@@ -372,9 +373,18 @@ internal static partial class TurnValueExperiment
+ 
+         var p1 = game.Player1;
+         var p2 = game.Player2;
++        var submitted = DeckCodeText.TryDecode(DeckCodeText.FindCode(req.DeckCode ?? "", out _));
++        // Snapshot games start with dummy decks. Only the player's own band is known.
++        if (mode == GenerationFormat.Wild && submitted?.Cards.Any(card => card.dbId == 90749) == true)
++        {
++            var deck = ImportedDeck.Parse("live", req.DeckCode, meta);
++            var remaining = deck.Sideboards[DeckbuildingRules.BandManager].ToList();
++            foreach (var picked in req.OwnBandPicks) remaining.Remove(picked);
++            foreach (var id in remaining)
++                PayloadRules.StoreCard(p1, 90749, Cards.FromId(id), 0);
++        }
+         bool startedWithCthun = req.OwnDeckStartedWithCthun ||
+-            DeckCodeText.TryDecode(DeckCodeText.FindCode(req.DeckCode ?? "", out _))?.Cards
+-                .Any(card => card.dbId == 132339) == true ||
++            submitted?.Cards.Any(card => card.dbId == 132339) == true ||
+             req.OwnDeckRemaining?.Contains("BE_013") == true ||
+             req.OwnHand.Any(card => card.CardId == "BE_013") ||
+             req.OwnBoard.Any(card => card.CardId == "BE_013") ||
+@@ -1540,6 +1550,7 @@ internal static partial class TurnValueExperiment
+             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+             EnemyDeadMinions = req.EnemyDeadMinions,
++            OwnBandPicks = req.OwnBandPicks,
+             OwnPlayedCards = req.OwnPlayedCards,
+             OwnSeteshTurns = req.OwnSeteshTurns,
+             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+@@ -1593,6 +1604,7 @@ internal static partial class TurnValueExperiment
+             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+             EnemyDeadMinions = req.EnemyDeadMinions,
++            OwnBandPicks = req.OwnBandPicks,
+             OwnPlayedCards = req.OwnPlayedCards,
+             OwnSeteshTurns = req.OwnSeteshTurns,
+             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+@@ -1629,6 +1641,7 @@ internal static partial class TurnValueExperiment
+             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+             EnemyDeadMinions = req.EnemyDeadMinions,
++            OwnBandPicks = req.OwnBandPicks,
+             OwnPlayedCards = req.OwnPlayedCards,
+             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+             EnemyCoinReplacement = req.EnemyCoinReplacement, EnemyJadeGolem = req.EnemyJadeGolem,
+@@ -1701,6 +1714,7 @@ internal static partial class TurnValueExperiment
+             EnemyImbue = req.EnemyImbue, EnemyCorpsesSpent = req.EnemyCorpsesSpent, EnemyHeroPortal = req.EnemyHeroPortal,
+             EnemyDrSummons = req.EnemyDrSummons, EnemySpellSchools = req.EnemySpellSchools,
+             EnemyDeadMinions = req.EnemyDeadMinions,
++            OwnBandPicks = req.OwnBandPicks,
+             OwnPlayedCards = req.OwnPlayedCards,
+             OwnSeteshTurns = req.OwnSeteshTurns,
+             OwnCoinReplacement = req.OwnCoinReplacement, OwnJadeGolem = req.OwnJadeGolem,
+diff --git a/exp/Experiment.cs b/exp/Experiment.cs
+index 8a122ba..4cf52df 100644
+--- a/exp/Experiment.cs
++++ b/exp/Experiment.cs
+@@ -31,6 +31,7 @@ internal static class Experiment
+     {
+         if (args.FirstOrDefault() == "wild-pools-verify") return WildPoolProof.Run(args[1]);
+         if (args.FirstOrDefault() == "pirate-warrior-verify") return PirateWarriorProof.Run();
++        if (args.FirstOrDefault() == "band-manager-verify") return TurnValueExperiment.VerifyBandManager(args[1], args[2]);
+         if (args.FirstOrDefault() == "lab-info")
+             return TurnValueExperiment.LabInfo(args[1..]);
+         if (args.FirstOrDefault() == "lab-play")
+diff --git a/exp/ImportedDeck.cs b/exp/ImportedDeck.cs
+index 0b42af5..14a4df2 100644
+--- a/exp/ImportedDeck.cs
++++ b/exp/ImportedDeck.cs
+@@ -60,7 +60,13 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+         var sideboards = sides.ToDictionary(row => row.Source, row => row.Cards.ToArray());
+         try
+         {
+-            LocalDecks.ValidateRunes(main, hero.Class);
++            var band = sideboards.GetValueOrDefault(DeckbuildingRules.BandManager) ?? [];
++            foreach (var id in band)
++                if (!LocalDecks.IsAllowedInDeck(Cards.FromId(id), hero.Class))
++                    throw new InvalidOperationException($"Invalid ETC_080 sideboard card for {hero.Class}: {id}");
++            if (band.Length > 0 && !LocalCardCatalog.WithinCopyLimits(ids.Concat(band)))
++                throw new InvalidOperationException("ETC_080 sideboard and main deck exceed card copy limits.");
++            LocalDecks.ValidateRunes(main.Concat(band.Select(Cards.FromId)), hero.Class);
+             LocalDecks.ValidateNativeSave(ids, sides, complete: true);
+             DeckbuildingRules.Validate(ids, sideboards, format);
+         }
+diff --git a/exp/tests/BandManagerProof.cs b/exp/tests/BandManagerProof.cs
+new file mode 100644
+index 0000000..31796df
+--- /dev/null
++++ b/exp/tests/BandManagerProof.cs
+@@ -0,0 +1,71 @@
++using SabberStoneCore.Model.Decisions;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Model.RandomPools;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static partial class TurnValueExperiment
++{
++    internal static int VerifyBandManager(string code, string otherCode)
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var deck = ImportedDeck.Parse("Paladin", code, meta);
++        var enemy = ImportedDeck.Parse("Opponent", otherCode, meta);
++        var game = ImportedDeck.CreateGame(deck, enemy, 260747, meta);
++        Check(!MatchRandomPool.For(game).All.Any(c => c.Id == "ETC_080"), "E.T.C. cannot be randomly generated");
++        game.Process(ChooseTask.Mulligan(game.Player1, []));
++        game.Process(ChooseTask.Mulligan(game.Player2, []));
++        var p = game.Player1;
++        Check(deck.Main.Length == 30 && p.DeckZone.Concat(p.HandZone).Count(c => c.Card.Id == "JAIL_328") == 10,
++              "Beatrix's separate sideboard was lost");
++        foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
++        Play(p, "CS2_182", "CS2_093", "CS2_097");
++        var full = game.CloneExact(history: true).Player1;
++        Pick(p, 1);
++        Check(p.HandZone.Single().Card.Id == "CS2_093", "expected the selected spell");
++        Play(p, "CS2_182", "CS2_097");
++        Pick(p, 1);
++        Check(p.HandZone.Last().Card.Id == "CS2_097", "expected the remaining weapon");
++
++        while (!full.HandZone.IsFull) Generic.AddHandPhase(full, Entity.FromCard(full, Cards.FromId("CS2_120")));
++        Pick(full, 0);
++        Check(full.HandZone.Count == 10 && full.HandZone.All(c => c.Card.Id == "CS2_120"),
++              "a full hand must not gain the selection");
++        full.SetasideZone.Add(full.HandZone.Remove(full.HandZone.First()));
++        Play(full, "CS2_093", "CS2_097");
++
++        var live = BuildLiveSnapshot(new AdvisorRequest { MatchMode = "wild", DeckCode = code,
++            OwnBandPicks = ["CS2_093"],
++            OwnHero = new() { EntityId = 20, Class = "PALADIN" },
++            EnemyHero = new() { EntityId = 21, Class = "PALADIN" } }, meta, [], out _);
++        Play(live.Player1, "CS2_182", "CS2_097");
++        Pick(live.Player1, 0);
++        Check(live.Player1.HandZone.Single().Card.Id == "CS2_182", "live selection");
++        Console.WriteLine("Band Manager OK");
++        return 0;
++
++        static void Play(Controller owner, params string[] offers)
++        {
++            owner.BaseMana = 10;
++            var card = Entity.FromCard(owner, Cards.FromId("ETC_080"));
++            Generic.AddHandPhase(owner, card);
++            Check(owner.Game.Process(PlayCardTask.Any(owner, card)), "could not play E.T.C.");
++            Check(owner.Choice != null && owner.Choice.Choices.Select(id => owner.Game.IdEntityDic[id].Card.Id)
++                .SequenceEqual(offers), "expected " + string.Join(", ", offers));
++        }
++
++        static void Pick(Controller owner, int index)
++        {
++            var decision = owner.Game.GetPendingDecisions().Single();
++            var answer = new DecisionAnswer(decision.Id, decision.ControllerId, [owner.Choice.Choices[index]]);
++            Check(owner.Game.TryAnswer(answer, out var reason) && owner.Choice == null, "choice failed " + reason);
++        }
++
++        static void Check(bool valid, string message)
++        {
++            if (!valid) throw new InvalidDataException(message);
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
+index 0338781..2f5991e 100644
+--- a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
++++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
+@@ -145,4 +145,28 @@ give it +1/+1.</enUS>
+     <Tag enumID="199" name="CLASS" type="Int" value="12" />
+     <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
+   </Entity>
++  <Entity CardID="ETC_080" ID="90749" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>E.T.C., Band Manager</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]While building your deck,
++assemble a band of 3 cards.
++_&lt;b&gt;Battlecry: Discover&lt;/b&gt; one!</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="4" />
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1809" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="415" name="DISCOVER" type="Int" value="1" />
++    <Tag enumID="676" name="DONT_PICK_FROM_SUBSETS" type="Int" value="1" />
++    <Tag enumID="2931" name="MAX_SIDEBOARD_CARDS" type="Int" value="3" />
++    <Tag enumID="3427" name="SIDEBOARD_TYPE" type="Int" value="1" />
++  </Entity>
+ </CardDefs>
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
+index bfbd2fa..0799a34 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
+@@ -11,13 +11,17 @@ namespace SabberStoneCore.Actions
+     /// <summary>Submitted selections become controller payloads before any game action.</summary>
+     public static class DeckbuildingRules
+     {
+-        public const string Beatrix = "JAIL_397", Underbelly = "JAIL_831";
+-        public static bool HasSideboard(string source) => source == Beatrix || source == Underbelly;
+-        public static int SlotCount(string source) => source == Beatrix ? 1 : source == Underbelly ? 3 : 0;
++        public const string Beatrix = "JAIL_397", Underbelly = "JAIL_831", BandManager = "ETC_080";
++        public static bool HasSideboard(string source) => SlotCount(source) > 0;
++        public static int SlotCount(string source) => source == Beatrix ? 1 : source == Underbelly || source == BandManager ? 3 : 0;
+         public static bool Eligible(string source, Card card, FormatType format)
+         {
+-            if (card == null || !card.Collectible || !card.Implemented || card.Type != CardType.MINION) return false;
++            if (card == null || !card.Collectible || !card.Implemented) return false;
+             if (format != FormatType.FT_WILD && (format != FormatType.FT_STANDARD || !StandardSets.CollectibleIds.Contains(card.Id))) return false;
++            if (source == BandManager)
++                return !HasSideboard(card.Id) && card[GameTag.START_OF_GAME] == 0
++                    && card.Id != "JAIL_509" && card.Id != "BOT_558_puzzle"; // 260747 BANNED_IN_WILD
++            if (card.Type != CardType.MINION) return false;
+             if (source == Beatrix) return card.Cost == 2 && CardClassRules.IsAllowedInDeck(card, CardClass.PALADIN);
+             int mask = card[GameTag.MULTIPLE_CLASSES];
+             return source == Underbelly && (card.Races.Contains(Race.BEAST) || card.Races.Contains(Race.ALL))
+@@ -30,9 +34,13 @@ namespace SabberStoneCore.Actions
+             var ids = main.ToArray();
+             foreach (var row in sideboards ?? new Dictionary<string, string[]>())
+             {
+-                if (!HasSideboard(row.Key) || !ids.Contains(row.Key) || row.Value == null || row.Value.Length > SlotCount(row.Key)
+-                    || row.Value.Any(id => id == null || !Eligible(row.Key, Cards.FromId(id), format)))
+-                    throw new InvalidOperationException("Invalid deckbuilding sideboard.");
++                if (!HasSideboard(row.Key) || !ids.Contains(row.Key))
++                    throw new InvalidOperationException("Invalid sideboard owner in main deck: " + row.Key);
++                if (row.Value == null || row.Value.Length > SlotCount(row.Key))
++                    throw new InvalidOperationException($"{row.Key} accepts at most {SlotCount(row.Key)} sideboard cards.");
++                foreach (var id in row.Value)
++                    if (id == null || !Eligible(row.Key, Cards.FromId(id), format))
++                        throw new InvalidOperationException($"Invalid sideboard card for {row.Key}: {id}");
+                 if (row.Value.GroupBy(id => id).Any(g => g.Count() > (Cards.FromId(g.Key).Rarity == Rarity.LEGENDARY ? 1 : 2)))
+                     throw new InvalidOperationException("Sideboard exceeds copy limit.");
+                 if (row.Key == Beatrix && row.Value.Any(ids.Contains))
+@@ -41,7 +49,7 @@ namespace SabberStoneCore.Actions
+             if (complete)
+                 foreach (string source in ids.Where(HasSideboard).Distinct())
+                     if (sideboards == null || !sideboards.TryGetValue(source, out var slots) || slots.Length != SlotCount(source))
+-                        throw new InvalidOperationException("Missing sideboard selections for " + source);
++                        throw new InvalidOperationException($"{source} requires {SlotCount(source)} sideboard cards.");
+         }
+         internal static void Bind(Controller owner, IReadOnlyDictionary<string, string[]> sideboards, FormatType format)
+         {
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
+index f78bcde..2d3eaf9 100644
+--- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
+@@ -26,6 +26,7 @@ namespace SabberStoneCore.CardSets.Client
+ 
+             ClassHeroes.Apply(Register);
+             Sets.PirateWarrior.Apply(Register);
++            Register(90749, Actions.DeckbuildingRules.BandManager, Sets.BandManager.Configure);
+ 
+             Sets.LocationCards.Apply(Register);
+             // Per-set registries also define the collectible stress corpus.
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/BandManager.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/BandManager.cs
+new file mode 100644
+index 0000000..de4338f
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/BandManager.cs
+@@ -0,0 +1,29 @@
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Model;
++using SabberStoneCore.Tasks.SimpleTasks;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class BandManager
++    {
++        internal static void Configure(Card card)
++        {
++            card.Implemented = true;
++            card.ExcludeFromLegacyRandomPools = true;
++            card.Power = new Power { PowerTask = new DecisionBattlecryTask("client/ETC_080/v1",
++                new DiscoverThenContinueTask((g, c, s, k) => DeckbuildingRules.Remaining(c, DeckbuildingRules.BandManager)
++                    .Select(slot => slot.Card).ToArray()),
++                new CustomTask((g, c, s, t, k) =>
++                {
++                    var chosen = k.Playables.FirstOrDefault();
++                    if (chosen == null) return;
++                    var slot = DeckbuildingRules.Remaining(c, DeckbuildingRules.BandManager)
++                        .First(entry => entry.Card.Id == chosen.Card.Id);
++                    PayloadRules.Remove(slot);
++                    Generic.AddHandPhase(c, c.SetasideZone.Remove(chosen));
++                })) };
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/WildPool.cs b/fasterstone/engine/SabberStoneCore/src/Model/WildPool.cs
+index 0ccfd8e..9504641 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/WildPool.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/WildPool.cs
+@@ -26,6 +26,7 @@ namespace SabberStoneCore.Model
+             {
+                 var card = Cards.FromAssetId((int)row.Attribute("dbfId"));
+                 if (card == null || !card.Implemented || !card.Collectible || card.Id != (string)row.Attribute("cardId")) continue;
++                if (card[(Enums.GameTag)676] != 0) continue; // DONT_PICK_FROM_SUBSETS, including E.T.C.
+                 members.Add(new OfflinePoolPolicy.Member(row, card));
+             }
+             return members.AsReadOnly();

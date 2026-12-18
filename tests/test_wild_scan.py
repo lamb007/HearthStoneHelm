@@ -29,6 +29,10 @@ class WildScanTests(unittest.TestCase):
         samples = ws.read_decks(ws.ROOT / "docs/kykz_info.md")
         self.assertEqual(len(data["decks"]), 25)
         self.assertTrue(data["decks"]["海盗战"]["ok"], data["decks"]["海盗战"])
+        bands = [row for row in data["decks"].values() if 90749 in row["main"]]
+        self.assertEqual(len(bands), 11)
+        for row in bands:
+            self.assertNotIn("ETC_080", {gap["card_id"] for gap in row["missing"]})
         self.assertEqual(data, diagnose(samples))
         for row in data["decks"].values():
             if row["missing"]:
