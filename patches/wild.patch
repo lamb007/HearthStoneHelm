@@ -3365,6 +3365,19 @@ index 0000000..84365c9
 +        }
 +    }
 +}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/GvgCardsGen.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/GvgCardsGen.cs
+index bf2eb9a..a2a3faa 100644
+--- a/fasterstone/engine/SabberStoneCore/src/CardSets/GvgCardsGen.cs
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/GvgCardsGen.cs
+@@ -260,7 +260,7 @@ namespace SabberStoneCore.CardSets
+ 			// --------------------------------------------------------
+ 			cards.Add("GVG_041a", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0}}, new Power
+ 			{
+-				PowerTask = new AddEnchantmentTask("GVG_041c", EntityType.SOURCE)
++				PowerTask = new AddEnchantmentTask("GVG_041c", EntityType.TARGET)
+ 			}));
+ 
+ 			// ------------------------------------------ SPELL - DRUID
 diff --git a/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs b/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs
 index 6b62f63..968424c 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs
