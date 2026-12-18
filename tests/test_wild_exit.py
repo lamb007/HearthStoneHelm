@@ -74,6 +74,7 @@ def test_cpu_exit_updates_weights_and_reloads_a_legal_decision(inputs, tmp_path)
     ("mode", "expected wild"),
     ("build", "260747"),
     ("seat", "seed/seat/group"),
+    ("swapped", "unexpected Primary deck"),
 ])
 def test_refuses_broken_data_even_when_the_file_hash_matches(inputs, tmp_path, fault, message):
     from wild_train import sha256
@@ -99,6 +100,10 @@ def test_refuses_broken_data_even_when_the_file_hash_matches(inputs, tmp_path, f
         game["CardBuild"] = "old"
     if fault == "seat":
         game["Seat"] = 3
+    if fault == "swapped":
+        for suffix in ("", "Code"):
+            a, b = "Primary" + suffix, "Opponent" + suffix
+            game[a], game[b] = game[b], game[a]
     lines[0] = json.dumps(game).encode()
     if fault == "illegal":
         code = game["OpponentCode"]

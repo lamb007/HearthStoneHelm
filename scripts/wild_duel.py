@@ -2,7 +2,6 @@
 import argparse
 import json
 import math
-import os
 import shutil
 import subprocess
 import sys
@@ -14,10 +13,10 @@ from wild_scan import BUILD, ROOT, scan
 from wild_checkpoint import load_wild
 from wild_train import sha256
 from wild_init import load_initial
+from wild_native import EXP, build_worker, duel_schedule
 from train_autostone import gpu_server
 import eval_autostone
 
-EXP = ROOT / "hearthpilot/exp"
 # Keep both slots on the upstream README's beam_ev settings.
 SEARCH = dict(search_mode="beam_ev", lethal_ms=0, plan_reuse=1, beam_w=8, beam_boost_w=12,
               beam_branch=4, beam_top_k=8, ev_worlds=12, mull_draws=16)
@@ -170,17 +169,9 @@ def evaluate(args):
     deck_path = out / "decks.json"
     deck_path.write_bytes(raw)
     report["decks_sha256"] = sha256(deck_path)
-    dotnet = os.getenv("HEARTHPILOT_DOTNET") or "dotnet"
-    subprocess.run([dotnet, "build", EXP, "-c", "Release", "--nologo", "-v:q"],
-                   stdout=sys.stderr, check=True)
     games, schedule = out / "games.jsonl", out / "schedule.jsonl"
-    command = [dotnet, EXP / "bin/Release/net10.0/Experiment.dll", "autostone-duel",
-               "match_mode=wild", f"decks={deck_path}", f"first={args.first}", f"seeds={args.seeds}",
-               f"workers={args.workers}", *(f"{key}={value}" for key, value in SEARCH.items())]
-    subprocess.run([*command, "schedule_only=1", f"out={schedule}"], cwd=EXP, check=True)
-    plan = eval_autostone.read_results(schedule)
-    if len(plan) != args.seeds * 2:
-        raise ValueError("Incomplete native schedule")
+    command, plan = duel_schedule(build_worker(), deck_path, args.first, args.seeds, schedule,
+                                  workers=args.workers, **SEARCH)
     if args.analyze_only:
         shutil.copyfile(args.analyze_only, games)
         seconds = None
