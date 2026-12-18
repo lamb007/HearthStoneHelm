@@ -70,9 +70,18 @@ def test_same_weight_smoke_test_cannot_replace_either_development_match(tmp_path
     assert result.returncode == 2 and "mismatched duel identity" in result.stderr and not out.exists()
 
 
-def test_development_cannot_replace_the_terminal_test():
-    run = subprocess.run([*CLI, "--check", "v1", "main", ROOT / "docs/wild-balanced/pilot/v1"],
-                         capture_output=True, text=True)
+def test_development_cannot_replace_the_terminal_test(tmp_path):
+    balanced = ROOT / "docs/wild-balanced"
+    pilot = shutil.copytree(balanced / "pilot/v1", tmp_path / "pilot")
+    subprocess.run([*CLI, "--check", "v1", "development", pilot], check=True)
+    run = subprocess.run([*CLI, "--check", "v1", "main", pilot], capture_output=True, text=True)
+    assert run.returncode == 2 and "mismatched duel identity" in run.stderr
+
+    # Even changing the reported patch cannot turn the pilot into a terminal schedule.
+    report = json.loads((pilot / "report.json").read_bytes())
+    report["patch_sha256"] = json.loads((balanced / "amendment.json").read_bytes())["scoring_patch_sha256"]
+    (pilot / "report.json").write_text(json.dumps(report))
+    run = subprocess.run([*CLI, "--check", "v1", "main", pilot], capture_output=True, text=True)
     assert run.returncode == 2 and "fixed plan" in run.stderr
 
 
@@ -117,3 +126,40 @@ def test_rebuild_from_complete_groups_rounds_up_to_two_rotations(tmp_path):
     assert result["phases"]["main"]["planned"] == 2208
     assert result["phases"]["direct"]["planned"] == 2208
     assert result["phases"]["beam_ev"]["planned"] == 1104
+
+
+def test_cannot_restore_the_interrupted_engine_for_scoring(tmp_path):
+    amended = tmp_path / "amendment.json"
+    data = json.loads((ROOT / "docs/wild-balanced/amendment.json").read_bytes())
+    data["scoring_patch_sha256"] = data["original_patch_sha256"]
+    amended.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
+    run = subprocess.run([*CLI, "--verify", "--amendment", amended], capture_output=True, text=True)
+    assert run.returncode == 2 and "Amendment differs" in run.stderr
+
+
+def test_amendment_requires_the_unmodified_interrupted_evidence(tmp_path):
+    root = ROOT / "docs/wild-balanced"
+    archive = Path("evaluation/interrupted/v1/main")
+    manifest = shutil.copy(root / "amendment.json", tmp_path)
+    copied = shutil.copytree(root / archive, tmp_path / archive)
+    run = subprocess.run([*CLI, "--check", "v1", "main", copied], capture_output=True, text=True)
+    assert run.returncode == 2 and "incomplete duel" in run.stderr
+    games = copied / "games.jsonl"
+    games.write_bytes(games.read_bytes() + b"\n")
+    out = tmp_path / "inputs"
+    run = subprocess.run([*CLI, "--amendment", manifest, "--prepare", out], capture_output=True, text=True)
+    assert run.returncode == 2 and "games.jsonl" in run.stderr and not out.exists()
+
+
+def test_scoring_rejects_rows_reused_from_the_interrupted_run(tmp_path):
+    root = ROOT / "docs/wild-balanced"
+    folder = tmp_path / "main"
+    folder.mkdir()
+    report = json.loads((root / "pilot/v1/report.json").read_bytes())
+    report["patch_sha256"] = json.loads((root / "amendment.json").read_bytes())["scoring_patch_sha256"]
+    (folder / "report.json").write_text(json.dumps(report))
+    original = root / "evaluation/interrupted/v1/main/games.jsonl"
+    row = json.loads(original.read_bytes().splitlines()[0])
+    (folder / "games.jsonl").write_text(json.dumps(row, sort_keys=True) + "\n")
+    run = subprocess.run([*CLI, "--check", "v1", "main", folder], capture_output=True, text=True)
+    assert run.returncode == 2 and "reused interrupted game" in run.stderr
