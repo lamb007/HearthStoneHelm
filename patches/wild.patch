@@ -554,7 +554,7 @@ index 396154e..0104c56 100644
          self.entity(60, "CS2_182", 1, "HAND", "MINION")
          self.entity(61, "CS2_120", 1, "HAND", "MINION")
 diff --git a/exp/AdvisorEngine.cs b/exp/AdvisorEngine.cs
-index c110545..9288836 100644
+index c110545..53e8c7d 100644
 --- a/exp/AdvisorEngine.cs
 +++ b/exp/AdvisorEngine.cs
 @@ -6,6 +6,7 @@ using System.Text.Json;
@@ -750,16 +750,18 @@ index c110545..9288836 100644
          ctrl.Hero.BaseHealth = Math.Max(1, dto.BaseHealth);
          ctrl.Hero.Damage = Math.Max(0, dto.Damage);
          ctrl.Hero.Armor = Math.Max(0, dto.Armor);
-@@ -801,6 +883,8 @@ internal static partial class TurnValueExperiment
+@@ -801,6 +883,10 @@ internal static partial class TurnValueExperiment
          }
          if (ctrl.Hero.HeroPower != null)
          {
++            if (ctrl.Hero.HeroPower.Card.Id == "AV_204p" && ctrl.Hero.HeroPower.ActivatedTrigger == null)
++                HeroSwapRules.ActivateHeroPowerTrigger(ctrl.Hero);
 +            if (ctrl.Hero.HeroPower.Card.Id == "WW_0700p")
 +                warnings.Add("雷诺的魔法子弹类型未知，本回合英雄技能仅按造成 2 点伤害近似推演。");
              ctrl.Hero.HeroPower[GameTag.COST] = Math.Max(0, dto.HeroPowerCost);
              ctrl.Hero.HeroPower.IsExhausted = dto.HeroPowerExhausted;
              entityLabels[ctrl.Hero.HeroPower.Id] = ctrl.Hero.HeroPower.Card.Id;
-@@ -848,8 +932,14 @@ internal static partial class TurnValueExperiment
+@@ -848,8 +934,14 @@ internal static partial class TurnValueExperiment
          ctrl.Hero.AttackDamage = dto.Attack > 0 ? Math.Max(0, dto.Attack - weaponAtk - heroAuraAtk) : 0;
      }
  
@@ -775,7 +777,7 @@ index c110545..9288836 100644
          if (card.Id is not ("TLC_100t1" or "TLC_100t2" or "TLC_100t3") ||
              modularPart1 <= 0 || modularPart2 <= 0)
              return card;
-@@ -867,13 +957,13 @@ internal static partial class TurnValueExperiment
+@@ -867,13 +959,13 @@ internal static partial class TurnValueExperiment
  
      private static void PopulateBoard(Game game, Controller ctrl, LiveBoardEntityDto[] items, bool isOwn,
          List<string> warnings, Dictionary<int, string> entityLabels, Dictionary<int, int> liveIds,
@@ -791,7 +793,15 @@ index c110545..9288836 100644
              var tags = new Dictionary<GameTag, int>
              {
                  [GameTag.ZONE] = (int)Zone.PLAY,
-@@ -1112,6 +1202,12 @@ internal static partial class TurnValueExperiment
+@@ -932,6 +1024,7 @@ internal static partial class TurnValueExperiment
+                 ent[GameTag.EXHAUSTED] = b.Exhausted ? 1 : 0;
+                 if (b.Cooldown > 0) ent[GameTag.LOCATION_ACTION_COOLDOWN] = b.Cooldown;
+                 location.Location.UsesCompleted = ent[GameTag.DAMAGE];
++                if (card.Id == "VAC_929" && location.ActivatedTrigger == null) card.Power.Trigger.Activate(location);
+                 if (card.Id == "FIR_907" && b.ScriptData1 > 0)
+                     location.Location.UsesCompleted = Math.Max(location.Location.UsesCompleted, b.ScriptData1 - 1);
+             }
+@@ -1112,6 +1205,12 @@ internal static partial class TurnValueExperiment
      private static void SyncLiveDormantMinion(Game game, Minion m, LiveBoardEntityDto b, List<string> warnings)
      {
          if (b.Dormant <= 0 || b.Silenced || DormantRules.HasState(m)) return;
@@ -804,7 +814,7 @@ index c110545..9288836 100644
          var enchantmentIds = b.Enchantments ?? Array.Empty<string>();
          var statEnchantments = enchantmentIds
              .Select(TryCard)
-@@ -1162,7 +1258,8 @@ internal static partial class TurnValueExperiment
+@@ -1162,7 +1261,8 @@ internal static partial class TurnValueExperiment
          int tgtLive = overrideTargetLiveId > 0 ? overrideTargetLiveId : (liveIds?.GetValueOrDefault(action.Target) ?? 0);
          return new
          {
@@ -814,7 +824,7 @@ index c110545..9288836 100644
              source = LabelOf(action.Source),
              ability = abilityCardId ?? "",
              target = LabelOf(tgtSim),
-@@ -1519,43 +1616,15 @@ internal static partial class TurnValueExperiment
+@@ -1519,43 +1619,15 @@ internal static partial class TurnValueExperiment
          var deckRem = isSweetDreams
              ? new[] { opt.CardId }.Concat(req.OwnDeckRemaining ?? []).ToArray()
              : req.OwnDeckRemaining;
@@ -860,7 +870,7 @@ index c110545..9288836 100644
          };
      }
  
-@@ -1576,34 +1645,13 @@ internal static partial class TurnValueExperiment
+@@ -1576,34 +1648,13 @@ internal static partial class TurnValueExperiment
              HeroPowerExhausted = true, Weapon = req.OwnHero.Weapon,
              SpellsPlayedThisGame = req.OwnHero.SpellsPlayedThisGame
          };
@@ -901,7 +911,7 @@ index c110545..9288836 100644
          };
      }
  
-@@ -1612,30 +1660,14 @@ internal static partial class TurnValueExperiment
+@@ -1612,30 +1663,14 @@ internal static partial class TurnValueExperiment
      {
          int mana = req.OwnHero.BaseMana - req.OwnHero.UsedMana + req.OwnHero.TempMana;
          if (requirePlayable && mana < opt.Cost) return null;
@@ -940,7 +950,7 @@ index c110545..9288836 100644
          };
          var gNow = BuildLiveSnapshot(nowReq, meta, warnings ?? [], out _);
          var wCard = TryCard("BE_055t");
-@@ -1682,33 +1714,14 @@ internal static partial class TurnValueExperiment
+@@ -1682,33 +1717,14 @@ internal static partial class TurnValueExperiment
                  }
              }).ToArray();
          }
@@ -979,7 +989,7 @@ index c110545..9288836 100644
          };
  
          var gPlain = BuildLiveSnapshot(probeReq, meta, warnings ?? [], out _);
-@@ -1827,8 +1840,13 @@ internal static partial class TurnValueExperiment
+@@ -1827,8 +1843,13 @@ internal static partial class TurnValueExperiment
      // validate-decks <raw.json>
      public static int ValidateDecks(string[] args)
      {
@@ -1418,7 +1428,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..2eceb9b 100644
+index e6a49a1..932496d 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1429,7 +1439,7 @@ index e6a49a1..2eceb9b 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,44 @@ internal static class Experiment
+@@ -28,6 +29,45 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1468,13 +1478,14 @@ index e6a49a1..2eceb9b 100644
 +        if (args.FirstOrDefault() == "wild-druid-copy-verify") return DruidCopyProof.Run();
 +        if (args.FirstOrDefault() == "wild-dragon-druid-verify") return DragonDruidProof.Run();
 +        if (args.FirstOrDefault() == "wild-highlander-priest-verify") return TurnValueExperiment.VerifyHighlanderPriest();
++        if (args.FirstOrDefault() == "wild-highlander-dh-verify") return TurnValueExperiment.VerifyHighlanderDH();
 +        if (args.FirstOrDefault() == "wild-cthun-priest-verify") return CthunPriestProof.Run();
 +        if (args.FirstOrDefault() == "wild-discard-verify") return DiscardProof.Run();
 +        if (args.FirstOrDefault() == "band-manager-verify") return TurnValueExperiment.VerifyBandManager(args[1], args[2]);
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +75,7 @@ internal static class Experiment
+@@ -36,6 +76,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1482,7 +1493,7 @@ index e6a49a1..2eceb9b 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +90,7 @@ internal static class Experiment
+@@ -50,6 +91,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1490,7 +1501,7 @@ index e6a49a1..2eceb9b 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +197,7 @@ internal static class Experiment
+@@ -156,7 +198,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1499,7 +1510,7 @@ index e6a49a1..2eceb9b 100644
              return 2;
          }
          try
-@@ -214,7 +255,7 @@ internal static class Experiment
+@@ -214,7 +256,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1508,7 +1519,7 @@ index e6a49a1..2eceb9b 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +304,13 @@ internal static class Experiment
+@@ -263,9 +305,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1525,7 +1536,7 @@ index e6a49a1..2eceb9b 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +324,7 @@ internal static class Experiment
+@@ -279,7 +325,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1534,7 +1545,7 @@ index e6a49a1..2eceb9b 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +338,7 @@ internal static class Experiment
+@@ -293,7 +339,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -3447,6 +3458,167 @@ index 0000000..6411f68
 +    private static void Check(bool ok, string message)
 +    {
 +        if (!ok) throw new InvalidDataException(message);
++    }
++}
+diff --git a/exp/tests/HighlanderDHProof.cs b/exp/tests/HighlanderDHProof.cs
+new file mode 100644
+index 0000000..139bcce
+--- /dev/null
++++ b/exp/tests/HighlanderDHProof.cs
+@@ -0,0 +1,155 @@
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Model.Decisions;
++using SabberStoneCore.Tasks.PlayerTasks;
++using static WarlockFixture;
++
++internal static partial class TurnValueExperiment
++{
++    internal static int VerifyHighlanderDH()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var p = Start(meta).Player1;
++        var baseGame = p.Game.CloneExact(history: true);
++        Play(baseGame.Player1, "AV_204");
++        Check(baseGame.Player1.BoardZone.Count == 2 && baseGame.Player1.BoardZone.All(m => m.AttackDamage == 1),
++              "No previous attacks gives two 1/4s");
++        p.Hero.AttackDamage = 1;
++        Check(p.Game.Process(HeroAttackTask.Any(p, p.Opponent.Hero)), "First hero attack");
++        Next(p);
++        p.Hero.AttackDamage = 1;
++        Check(p.Game.Process(HeroAttackTask.Any(p, p.Opponent.Hero)), "Second hero attack");
++        p = p.Game.CloneExact(history: true).Player1;
++        var target = Summon(p.Opponent, "CS2_182");
++        Play(p, "AV_204");
++        Check(p.Hero.Armor == 5 && p.Hero.HeroPower.Card.Id == "AV_204p" && p.BoardZone.Count == 2 &&
++              p.BoardZone.All(m => m.Card.IsRace(Race.DEMON) && m.AttackDamage == 3 && m.Health == 4), "Hero and upgraded bats");
++        var attack = p.Hero.AttackDamage;
++        Check(p.Game.Process(p.Options().OfType<HeroPowerTask>().Single()) && p.Hero.AttackDamage == attack + 2 &&
++              !p.Options().OfType<HeroPowerTask>().Any(), "Ashfallen's Fury");
++        Check(p.Game.Process(MinionAttackTask.Any(p, p.BoardZone[0], target)) &&
++              p.Game.Process(p.Options().OfType<HeroPowerTask>().Single()) && p.Hero.AttackDamage == attack + 4, "Rush refresh");
++        Next(p);
++        Check(p.Hero.AttackDamage == 0, "Fury expires");
++
++        var cliff = Start(meta).Player1;
++        var spirit = (Minion)Play(cliff, "TOY_028");
++        var location = (BoardObject)Play(cliff, "VAC_929");
++        Check(spirit.HasStealth && cliff.Hero.AttackDamage == 2, "Spirit stealth and attack on play");
++        void Use() => Check(cliff.Game.Process(cliff.Options().OfType<ActivateLocationTask>().Single()), "Use Cliffside");
++        Use();
++        var pirates = cliff.BoardZone.Where(m => m.Card.IsRace(Race.PIRATE)).ToArray();
++        Check(pirates.Length == 2 && pirates.All(m => m.AttackDamage == 1 && m.Health == 1 && m.CanAttack) &&
++              cliff.Game.Process(MinionAttackTask.Any(cliff, pirates[0], cliff.Opponent.Hero)) &&
++              !cliff.Options().OfType<ActivateLocationTask>().Any(), "Pirate attacks do not reopen");
++        Check(cliff.Game.Process(HeroAttackTask.Any(cliff, cliff.Opponent.Hero)), "Hero attacks");
++        Use();
++        Check(location.Durability == 1 && cliff.BoardZone.Count == 5, "Second use in one turn");
++        Check(cliff.Game.Process(EndTurnTask.Any(cliff)) && spirit.HasStealth && cliff.Hero.AttackDamage == 0 &&
++              cliff.Game.Process(EndTurnTask.Any(cliff.Opponent)) && !spirit.HasStealth && cliff.Hero.AttackDamage == 2,
++              "Stealth until next turn, aura only on own turns");
++        Check(!cliff.Options().OfType<ActivateLocationTask>().Any() &&
++              cliff.Game.Process(HeroAttackTask.Any(cliff, cliff.Opponent.Hero)), "Reopen on following turn");
++        Use();
++        Check(cliff.BoardZone.IsFull && location.Zone == cliff.GraveyardZone, "Last charge frees its own slot");
++
++        static void Pick(Controller c, int entity)
++        {
++            var choice = c.Game.GetPendingDecisions().Single();
++            Check(c.Game.TryAnswer(new DecisionAnswer(choice.Id, choice.ControllerId, [entity]), out var reason), "Choose entity " + reason);
++        }
++        var hand = Start(meta).Player1;
++        var first = Give(hand, "CS2_182");
++        var second = Give(hand, "CS2_182");
++        Play(hand, "WW_408");
++        Check(hand.HandZone.SequenceEqual([first, second]), "No Outcast card available");
++        var glide = Give(hand, "SCH_356");
++        Play(hand, "REV_511");
++        Check(hand.Choice.Choices.ToHashSet().SetEquals([first.Id, second.Id, glide.Id]), "Every hand entity");
++        var other = hand.Game.CloneExact(history: true).Player1;
++        Pick(other, second.Id);
++        Pick(hand, glide.Id);
++        Check(other.DeckZone.Any(c => c.Id == second.Id) && other.HandZone.Select(c => c.Id).SequenceEqual([first.Id, glide.Id]) &&
++              glide.Zone == hand.DeckZone && hand.HandZone.SequenceEqual([first, second]), "Separate hand choices after cloning");
++        Play(hand, "WW_408");
++        Check(hand.HandZone.SequenceEqual([glide, first, second]), "Draw Outcast to left and preserve previous order");
++        Check(hand.Game.Process(PlayCardTask.Any(hand, glide)) && hand.HandZone.Count == 4 &&
++              hand.Opponent.HandZone.Count == 4, "Left Outcast");
++        var empty = Start(meta).Player1;
++        Play(empty, "REV_511");
++        Check(empty.Choice == null && empty.HandZone.IsEmpty, "No hand to choose from");
++
++        const string code = "AAEBAea5Ax78owPyyQP51QP36AOHiwTHsgSl4gTG4gT9xAWt6QXI+AXh+AXcggaFjgaPkAbQngbtnwa/sAb2wAbe/wa2lweKqgeSqgeTqgeD2geq+ge+gQj0gQjziQj7iQgAAAED+7AD/cQF+dUD/cQF9IEI/cQFAAA=";
++        var deck = ImportedDeck.Parse("Highlander DH", code, meta);
++        Check(deck.Main.Length == 30 && deck.Sideboards["ETC_080"].Length == 3 &&
++              deck.Sideboards["ETC_080"].Contains("SCH_356"), "Original band");
++        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++        Check(game.Process(ChooseTask.Mulligan(game.Player2, [])) &&
++              game.Process(ChooseTask.Mulligan(game.Player1, [])), "Mulligan");
++        foreach (var owner in new[] { game.Player1, game.Player2 })
++            foreach (var card in owner.HandZone.ToArray()) owner.SetasideZone.Add(owner.HandZone.Remove(card));
++        game.Player1.BaseMana = 10;
++        var band = game.CloneExact(history: true).Player1;
++        Give(band, "CS2_182");
++        Give(band.Opponent, "CS2_182");
++        Play(band, "ETC_080");
++        Pick(band, Offers(band).Single(o => o.Card.Id == "SCH_356").Id);
++        var mid = band.Game.CloneExact(history: true).Player1;
++        Give(mid, "GAME_005");
++        Check(mid.Game.Process(PlayCardTask.Any(mid, mid.HandZone[1])) && mid.HandZone.Count == 4 &&
++              mid.Opponent.HandZone.Single().Card.Id == "CS2_182", "Middle Glide affects own hand only");
++        Check(band.Game.Process(PlayCardTask.Any(band, band.HandZone.Last())) && band.HandZone.Count == 4 &&
++              band.Opponent.HandZone.Count == 4, "Right edge Glide resets both hands");
++
++        var gun = game.CloneExact(history: true).Player1;
++        gun.DeckZone.Add(Entity.FromCard(gun, gun.DeckZone.First().Card));
++        var tall = (Minion)Give(gun.Opponent, "CS2_182");
++        tall.BaseHealth = 13;
++        var coin = Give(gun.Opponent, "GAME_005");
++        Play(gun, "WW_401");
++        Check(tall.Health == 1 && coin.Zone == gun.Opponent.HandZone, "Six shots ignore spells and later deck duplicates");
++        var small = Give(gun.Opponent, "TOY_642");
++        Play(gun, "WW_401");
++        Check(gun.Opponent.HandZone.Single() == coin && small.Zone == gun.Opponent.GraveyardZone &&
++              tall.Zone == gun.Opponent.GraveyardZone && gun.Hero.Damage == 0, "No hand Deathrattle, no spillover");
++        var duplicate = Start(meta).Player1;
++        var safe = (Minion)Give(duplicate.Opponent, "CS2_182");
++        Play(duplicate, "WW_401");
++        Check(safe.Zone == duplicate.Opponent.HandZone && safe.Damage == 0, "Duplicates at start prevent firing");
++
++        var hog = game.Player1;
++        hog.Hero.Damage = 8;
++        var low = Summon(hog.Opponent, "CS2_120");
++        var high = Summon(hog.Opponent, "CS2_182");
++        var boar = (Minion)Play(hog, "TOY_642");
++        Check(low.Zone == hog.Opponent.GraveyardZone && high.Health == 5 && hog.Hero.Damage == 5, "Lowest enemy and Lifesteal");
++        hog.Opponent.Hero.Damage = 26;
++        boar.Destroy();
++        hog.Game.DeathProcessingAndAuraUpdate();
++        Check(hog.Opponent.Hero.Health == 1 && high.Health == 5 && hog.Hero.Damage == 2, "Recheck lowest enemy on death");
++
++        var live = BuildLiveSnapshot(new AdvisorRequest {
++            MatchMode = "wild", DeckCode = code, IsOwnTurn = true, Turn = 9,
++            OwnHero = new() { EntityId = 10, Class = "DEMONHUNTER", BaseMana = 10, Attack = 1,
++                HeroPowerId = "AV_204p", HeroPowerCost = 1, HeroPowerExhausted = true },
++            EnemyHero = new() { EntityId = 11, Class = "MAGE" },
++            OwnHand = [new() { EntityId = 12, CardId = "AV_204", Cost = 6, ScriptData1 = 4 }],
++            OwnBoard = [new() { EntityId = 13, CardId = "VAC_929", Health = 3, Damage = 1, Cooldown = 1, Exhausted = true }]
++        }, meta, [], out _).Player1;
++        Check(live.Game.Process(HeroAttackTask.Any(live, live.Opponent.Hero)) &&
++              live.Game.Process(live.Options().OfType<ActivateLocationTask>().Single()), "Reopen live Cliffside");
++        Check(live.Game.Process(MinionAttackTask.Any(live, live.BoardZone.First(), live.Opponent.Hero)) &&
++              live.Options().OfType<HeroPowerTask>().Any(), "Refresh live Fury");
++        Check(live.Game.Process(PlayCardTask.Any(live, live.HandZone.Single())) &&
++              live.BoardZone.Count(m => m.Card.Id == "AV_204t2" && m.AttackDamage == 5) == 2,
++              "Live base from hand plus subsequent hero attack only");
++
++        Console.WriteLine("PASS Highlander DH");
++        return 0;
++        static void Next(Controller c) => Check(c.Game.Process(EndTurnTask.Any(c)) &&
++            c.Game.Process(EndTurnTask.Any(c.Opponent)), "Next turn");
 +    }
 +}
 diff --git a/exp/tests/HighlanderPriestProof.cs b/exp/tests/HighlanderPriestProof.cs
@@ -7594,10 +7766,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..7570335
+index 0000000..d0f361e
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,5837 @@
+@@ -0,0 +1,6072 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -13434,6 +13606,241 @@ index 0000000..7570335
 +    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
 +    <ReferencedTag enumID="339" name="SILENCE" type="Int" value="1" />
 +  </Entity>
++  <Entity CardID="AV_204" CardTextBuilderType="7" ID="66951" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Kurtrus, Demon-Render</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Battlecry:&lt;/b&gt; Summon two
++@/4 Demons with &lt;b&gt;Rush&lt;/b&gt;.
++&lt;i&gt;(Improved by your hero
++attacks this game.)&lt;/i&gt;</enUS>
++    </Tag>
++    <Tag enumID="2" name="TAG_SCRIPT_DATA_NUM_1" type="Int" value="1" />
++    <Tag enumID="45" name="HEALTH" type="Int" value="30" />
++    <Tag enumID="48" name="COST" type="Int" value="6" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="3" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="292" name="ARMOR" type="Int" value="5" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag cardID="AV_204p" enumID="380" name="HERO_POWER" type="Card" value="66952" />
++    <Tag enumID="2839" name="EMOTECHARACTER" type="Int" value="1" />
++    <ReferencedTag enumID="791" name="RUSH" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="AV_204t2" ID="67880" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Felbat Shrieker</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Rush&lt;/b&gt;</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="15" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="791" name="RUSH" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="AV_204e" ID="66956" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Ashfallen's Power</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+2 Attack this turn.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="338" name="TAG_ONE_TURN_EFFECT" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="AV_204p" ID="66952" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Ashfallen's Fury</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]+$a2 Attack this turn.
++After a friendly minion
++attacks, refresh this.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="10" />
++  </Entity>
++  <Entity CardID="TOY_028" ID="102381" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Spirit of the Team</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Stealth&lt;/b&gt; for 1 turn.
++Your hero has +2 Attack
++on your turn.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="191" name="STEALTH" type="Int" value="1" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="11" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="362" name="AURA" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TOY_028e" ID="103183" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Spirit of the Snake</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+2 Attack.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="VAC_929" ID="106614" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Dangerous Cliffside</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Summon two 1/1
++Pirates with &lt;b&gt;Charge&lt;/b&gt;.
++After your hero attacks,
++reopen this.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="39" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <ReferencedTag enumID="197" name="CHARGE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_926t" ID="107830" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Falling Illidari</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Charge&lt;/b&gt;</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="1" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="197" name="CHARGE" type="Int" value="1" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="23" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="REV_511" ID="78150" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Bibliomite</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Battlecry&lt;/b&gt;: Choose a card
++ in your hand to shuffle
++ into your deck.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="5" />
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1508" name="CAN_TARGET_CARDS_IN_HAND" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="WW_408" ID="100367" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Bartend-O-Bot</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Battlecry:&lt;/b&gt; Draw an &lt;b&gt;Outcast&lt;/b&gt; card and slide it to the left side of your hand.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="1" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="17" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="4" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <ReferencedTag enumID="1333" name="OUTCAST" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SCH_356" ID="60153" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Glide</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Shuffle your hand into
++your deck. Draw 4 cards.
++&lt;b&gt;Outcast:&lt;/b&gt; Your opponent
++does the same.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1333" name="OUTCAST" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TOY_642" ID="104511" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Ball Hog</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Lifesteal&lt;/b&gt;
++&lt;b&gt;Battlecry and Deathrattle:&lt;/b&gt;
++Deal 3 damage to the
++lowest Health enemy.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="43" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="217" name="DEATHRATTLE" type="Int" value="1" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="685" name="LIFESTEAL" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="WW_401" ID="98652" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Gunslinger Kurtrus</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Battlecry:&lt;/b&gt; If your deck started
++with no duplicates, fire six
++2 damage shots at minions
++in the enemy's hand.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="6" />
++    <Tag enumID="47" name="ATK" type="Int" value="4" />
++    <Tag enumID="48" name="COST" type="Int" value="5" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="2589" name="HAS_SIGNATURE_QUALITY" type="Int" value="1" />
++  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
 new file mode 100644
@@ -15958,10 +16365,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..6385b49 100644
+index 9f5e67a..1ea76e4 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,53 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,54 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -15984,6 +16391,7 @@ index 9f5e67a..6385b49 100644
 +            Sets.DruidCopies.Apply(Register);
 +            Sets.DragonDruid.Apply(Register);
 +            Sets.HighlanderPriest.Apply(Register);
++            Sets.HighlanderDH.Apply(Register);
 +            Sets.WildCounters.Apply(Register);
 +            Sets.Librams.Apply(Register);
 +            Sets.LibramPaladin.Apply(Register);
@@ -16995,6 +17403,134 @@ index 0000000..068d4dd
 +                if (entry?.EntryKind is HistoryHandEntryKind.Draw or HistoryHandEntryKind.TurnStartDraw)
 +                    Generic.AddEnchantmentBlock(g, Cards.FromId("SW_039te"), quest, held);
 +            }
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDH.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDH.cs
+new file mode 100644
+index 0000000..3814a85
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDH.cs
+@@ -0,0 +1,122 @@
++using System;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.EffectSystem;
++using SabberStoneCore.Auras;
++using SabberStoneCore.Conditions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Triggers;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class HighlanderDH
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card => {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++                configure?.Invoke(card);
++            });
++
++            Define(67880, "AV_204t2", new Power());
++            Define(66951, "AV_204", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                int attacks = g.HistoryFacts.Query.AttacksFinished().Count(f =>
++                    f.ControllerId == c.Id && f.AttackerType == CardType.HERO && f.ReachedCombat);
++                for (int i = 0; i < 2 && !c.BoardZone.IsFull; i++)
++                {
++                    var bat = (Minion)Entity.FromCard(c, Cards.FromId("AV_204t2"),
++                        new EntityData { [GameTag.CREATOR] = s.Id });
++                    // A live hand can already show the upgraded attack before this simulation starts.
++                    bat.AttackDamage = Math.Max(1, s[GameTag.TAG_SCRIPT_DATA_NUM_1]) + attacks;
++                    Generic.SummonBlock(g, bat, -1, s);
++                }
++            }) }, card => card.ConsumesHistory = true);
++            Define(66956, "AV_204e", new Power {
++                Enchant = new Enchant(Effects.Attack_N(2)) { IsOneTurnEffect = true }
++            });
++            Define(66952, "AV_204p", new Power {
++                PowerTask = new AddEnchantmentTask("AV_204e", EntityType.HERO),
++                Trigger = new Trigger(TriggerType.AFTER_ATTACK) {
++                    TriggerSource = TriggerSource.MINIONS,
++                    SingleTask = new CustomTask((g, c, s, t, stack) => ((HeroPower)s).IsExhausted = false)
++                }
++            });
++
++            Define(103183, "TOY_028e", new Power { Enchant = new Enchant(Effects.Attack_N(2)) });
++            Define(102381, "TOY_028", new Power {
++                Trigger = TriggerLibrary.OneTurnStealth,
++                Aura = new Aura(AuraType.HERO, "TOY_028e") { Condition = SelfCondition.IsMyTurn, Restless = true }
++            });
++            Define(107830, "VAC_926t", new Power());
++            Define(106614, "VAC_929", new Power {
++                LocationActivation = new LocationActivation {
++                    Target = LocationTargetKind.None, RequiresFreeSlot = true,
++                    Task = new SummonTask("VAC_926t", 2, SummonSide.LEFT)
++                },
++                Trigger = new Trigger(TriggerType.AFTER_ATTACK) {
++                    TriggerSource = TriggerSource.HERO,
++                    SingleTask = new CustomTask((g, c, s, t, stack) => LocationRules.Reopen((BoardObject)s))
++                }
++            });
++
++            Define(78150, "REV_511", new Power {
++                PowerTask = new DecisionBattlecryTask("client/REV_511/v1",
++                    new SelectEntityThenContinueTask(),
++                    EffectContext.Task(ctx => ctx.LastChosenEntityId == 0 ? TaskState.COMPLETE :
++                        ctx.RunLegacy(new MoveToDeck(EntityType.TARGET), ctx.LastChosenEntityId)))
++            });
++
++            Define(100367, "WW_408", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                var cards = c.DeckZone.Where(card => card.Card[GameTag.OUTCAST] == 1).ToArray();
++                if (cards.Length == 0) return;
++                if (cards.Length > 1) g.OnRandomHappened(true);
++                var drawn = Generic.Draw(c, cards[g.Random.Next(cards.Length)]);
++                if (drawn?.Zone != c.HandZone) return;
++                for (int i = drawn.ZonePosition; i > 0; --i) c.HandZone.Swap(drawn, c.HandZone[i - 1]);
++            }) });
++
++            Define(60153, "SCH_356", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                void ResetHand(Controller owner)
++                {
++                    new MoveToDeck(EntityType.HAND).Process(g, owner, s, t, stack);
++                    for (int i = 0; i < 4; ++i) Generic.Draw(owner);
++                }
++                bool outcast = OutcastRules.PlayedFromEdge((IPlayable)s);
++                ResetHand(c);
++                if (outcast) ResetHand(c.Opponent);
++            }) });
++
++            Define(98652, "WW_401", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                if (!LoneRanger.Highlander((IPlayable)s)) return;
++                for (int i = 0; i < 6; ++i)
++                {
++                    var targets = c.Opponent.HandZone.OfType<Minion>().ToArray();
++                    if (targets.Length == 0) return;
++                    if (targets.Length > 1) g.OnRandomHappened(true);
++                    var hit = targets[g.Random.Next(targets.Length)];
++                    // Lethal damage in hand destroys the card without a board death.
++                    if (hit.Health > 2) hit.Damage += 2;
++                    else DrawReplacementRules.DestroyOffboard(hit);
++                }
++            }) }, card => card.PoweredUpWhen(LoneRanger.Highlander));
++
++            var hog = new CustomTask((g, c, s, t, stack) => {
++                var enemies = c.Opponent.BoardZone.Interactable.Cast<ICharacter>()
++                    .Append(c.Opponent.Hero).Where(e => !e.IsDead).ToArray();
++                if (enemies.Length == 0) return;
++                int lowest = enemies.Min(e => e.Health);
++                var tied = enemies.Where(e => e.Health == lowest).ToArray();
++                if (tied.Length > 1) g.OnRandomHappened(true);
++                Generic.DamageCharFunc((IPlayable)s, tied[g.Random.Next(tied.Length)], 3, false);
++            });
++            Define(104511, "TOY_642", new Power { PowerTask = hog, DeathrattleTask = hog });
 +        }
 +    }
 +}
