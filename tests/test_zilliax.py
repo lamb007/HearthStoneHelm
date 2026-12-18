@@ -1,10 +1,12 @@
 import base64
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts import wild_verify
+from scripts import wild_scan
+from web_runtime import wild_decks
 from hslegend.adapters.hearthpilot.diagnostics import diagnose
 
 
@@ -30,11 +32,23 @@ class ZilliaxTests(unittest.TestCase):
     def test_select_and_copy(self):
         codes = dict(twin=paladin(), haywire=paladin((110446, 104951, 104945)),
                      pylon=paladin((104947, 104950, 110446)))
-        for name, row in diagnose(codes)["decks"].items():
-            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "library.json"
+            copied = {}
+            for name, row in diagnose(codes)["decks"].items():
                 self.assertTrue(row["ok"], row)
-                saved = wild_verify.check_library(name, codes[name], row, Path(tmp) / "library.json")
-                self.assertEqual(len(saved), 3)
+                saved = wild_decks.update(path, dict(action="save", name=name), row)["decks"][-1]
+                wild_decks.update(path, dict(action="select", id=saved["id"]), None)
+                copied[name] = wild_decks.selected_deck(path)["code"]
+            self.assertEqual(copied, codes)
+            exported = {name: f"### {name}\n# 狂野模式\n{code}\n#" for name, code in copied.items()}
+            for name, row in diagnose(exported)["decks"].items():
+                self.assertTrue(row["ok"], row)
+                self.assertEqual(row["code"], codes[name])
+
+    def test_controlled_games_and_live_snapshot(self):
+        subprocess.run(["dotnet", "run", "--project", wild_scan.ROOT / "hearthpilot/exp",
+                        "-c", "Release", "--", "wild-zilliax-verify"], check=True)
 
     def test_require_distinct_modules_cosmetic_and_separate_band(self):
         decks = diagnose({
