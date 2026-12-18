@@ -2856,10 +2856,10 @@ index 0000000..f55fd7e
 +}
 diff --git a/exp/tests/WildPoolProof.cs b/exp/tests/WildPoolProof.cs
 new file mode 100644
-index 0000000..d8e2599
+index 0000000..7130d16
 --- /dev/null
 +++ b/exp/tests/WildPoolProof.cs
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,71 @@
 +using SabberStoneCore.Config;
 +using SabberStoneCore.Enums;
 +using SabberStoneCore.Model;
@@ -2881,12 +2881,13 @@ index 0000000..d8e2599
 +            Check(game.FormatType == (isWild ? FormatType.FT_WILD : FormatType.FT_STANDARD), "match rules");
 +            var pool = MatchRandomPool.For(game, PoolDestination.Hand);
 +            Check(pool.ClassAndNeutral(CardClass.WARRIOR).Any(c => c.Id == "LOE_011") == isWild, "Reno in class pool");
-+            Check(pool.All.All(c => c.Implemented && c.Id != "ULD_003" && c.Id != "BE_017" && (!isWild || c.Id != "JAIL_509")), "admission");
++            Check(pool.All.Any(c => c.Id == "ULD_003") == isWild, "Zephrys only in Wild");
++            Check(pool.All.All(c => c.Implemented && c.Id != "BE_017" && (!isWild || c.Id != "JAIL_509")), "admission");
 +            var discover = new OfflinePoolFilter(classMode: PoolClassMode.ControllerAndNeutral,
 +                type: CardType.MINION, cardIds: ["LOE_011", "EX1_277", "ULD_003", "JAIL_509"]);
 +            var offers = OfflineCardPools.SampleDistinct(game, discover, CardClass.WARRIOR, 0);
-+            Check(offers.SingleOrDefault()?.Id == (isWild ? "LOE_011" : null), "Discover");
-+            Check(OfflineCardPools.Pick(game, discover, CardClass.WARRIOR, 2883) == null, "source exclusion");
++            Check(offers.Select(c => c.Id).Order().SequenceEqual(isWild ? new[] { "LOE_011", "ULD_003" } : []), "Discover");
++            Check(OfflineCardPools.Pick(game, discover, CardClass.WARRIOR, 2883)?.Id == (isWild ? "ULD_003" : null), "source exclusion");
 +            var colossal = new OfflinePoolFilter(cardIds: ["TSC_639"]);
 +            Check((OfflineCardPools.Pick(game, colossal, CardClass.SHAMAN, 0) != null) == isWild, "Colossal to hand");
 +            Check(OfflineCardPools.Pick(game, colossal, CardClass.SHAMAN, 0, PoolDestination.Summon) == null, "direct summon");
