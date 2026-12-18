@@ -8,19 +8,23 @@ internal static class WildScan
 {
     private record Request(int[] Ids, string[] Codes);
     private record Result(int[] Main, int[] Side, int[] Owners, string Error,
-        string Code, int? Format, int? Hero, string Identity = null);
+        string Code, int? Format, int? Hero, string Identity = null, Contents Contents = null);
+    private record Contents(string match_mode, string hero_class, CardEntry[] main, SideEntry[] side);
+    private record CardEntry(int dbf_id, int qty);
+    private record SideEntry(int dbf_id, int qty, int owner);
 
     private static Result Inspect(string code, ExperimentMeta meta)
     {
         code = DeckCodeText.FindCode(code, out _);
         var deck = DeckCodeText.TryDecode(code);
         if (deck == null) return new([], [], [], "套牌代码无效", "", null, null);
-        string error = null, identity = null;
+        string error = null, identity = null, heroClass = null;
         try
         {
             // Compare playable lists, preserving multiplicity and sideboard owners
             // while ignoring ordering, cosmetic portraits, labels and format.
             var imported = ImportedDeck.Parse("scan", code, meta);
+            heroClass = imported.Hero.Class.ToString();
             var main = imported.Main.Select(card => card.Id).Order(StringComparer.Ordinal);
             var side = imported.Sideboards.SelectMany(pair => pair.Value.Select(id => $"{pair.Key}:{id}"))
                 .Order(StringComparer.Ordinal);
@@ -32,7 +36,10 @@ internal static class WildScan
         }
         return new(deck.Cards.Select(c => c.dbId).ToArray(),
             deck.Sideboards.Select(c => c.dbId).ToArray(),
-            deck.Sideboards.Select(c => c.owner).Distinct().ToArray(), error, code, deck.Format, deck.Hero, identity);
+            deck.Sideboards.Select(c => c.owner).Distinct().ToArray(), error, code, deck.Format, deck.Hero, identity,
+            new Contents(meta.MatchMode.ToString().ToLowerInvariant(), heroClass,
+                deck.Cards.Select(c => new CardEntry(c.dbId, c.qty)).ToArray(),
+                deck.Sideboards.Select(c => new SideEntry(c.dbId, c.qty, c.owner)).ToArray()));
     }
 
     public static void Main()
