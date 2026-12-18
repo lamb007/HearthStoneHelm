@@ -418,3 +418,58 @@ def test_legacy_report_cannot_contradict_checkpoint(tmp_path, package, field, wr
     result = export(MODEL, target, "--report", evaluation)
     assert result.returncode == 2 and field in result.stderr
     assert not target.exists()
+
+
+def test_cross_report_must_match_vocabulary_before_import(windows, package):
+    target, _, _ = package
+    model, = windows({"action": "import", "package": target.read_bytes()})["models"]
+    current = windows({"action": "select", "id": model["id"]})
+    with zipfile.ZipFile(target) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+    manifest["evaluation"].update(cross=True, candidate_vocab_sha256="0" * 64)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.write(MODEL, "model.pt")
+    response = windows({"action": "import", "package": buf.getvalue()})
+    assert not response["ok"] and "candidate_vocab_sha256" in response["error"]
+    assert windows({"action": "list"}) == current
+
+
+def test_decision_import_rechecks_embedded_report_without_switching(package, windows, tmp_path):
+    target, info, _ = package
+    prior, = windows({"action": "import", "package": target.read_bytes()})["models"]
+    current = windows({"action": "select", "id": prior["id"]})
+    results = dict(main=dict(games=1000, wins=515, draws=1, ci95=[.49, .54], complete=True),
+                   beam_ev=dict(games=200, wins=120, draws=0, ci95=[.54, .66], complete=True),
+                   holdout=dict(games=100, wins=51, baseline_wins=49),
+                   triggers=[], rechecks={}, complete=True, status="passed")
+    example = tmp_path / "example.json"
+    example.write_text(json.dumps(dict(versions={
+        info["version"]: dict(results, candidate_sha256=prior["sha256"]),
+        "newer": dict(results, candidate_sha256="1" * 64)})))
+    out = tmp_path / "decision"
+    subprocess.run([sys.executable, ROOT / "scripts/wild_decision.py", "--example", example,
+                    "--out", out], check=True, timeout=60)
+    package_file = tmp_path / "new.hsm"
+    exported = export(MODEL, package_file, "--report", out / "v1.json")
+    assert exported.returncode == 0, exported.stderr
+    library = windows({"action": "import", "package": package_file.read_bytes()})
+    assert library["ok"] and library["selected_id"] == current["selected_id"]
+    added, = [m for m in library["models"] if m["id"] != prior["id"]]
+    report = added["evaluation"]
+    assert report["decision_sha256"] == hashlib.sha256((out / "decision.json").read_bytes()).hexdigest()
+    assert report["decision"]["recommended"] is None
+    assert "示例" in report["decision"]["rows"][0]
+    assert added["vocab_sha256"] == report["candidate_vocab_sha256"]
+
+    with zipfile.ZipFile(package_file) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+    manifest["evaluation"]["decision"]["recommended"] = "newer"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.write(MODEL, "model.pt")
+    response = windows({"action": "import", "package": buf.getvalue()})
+    assert not response["ok"] and "decision_sha256" in response["error"]
+    assert windows({"action": "list"}) == library

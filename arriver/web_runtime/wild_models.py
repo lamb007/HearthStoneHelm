@@ -18,6 +18,24 @@ def valid_model_id(value):
     return isinstance(value, str) and bool(re.fullmatch("[a-f0-9]{64}", value))
 
 
+def decision_bytes(decision):
+    return (json.dumps(decision, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
+
+
+def validate_decision(report, version, digest):
+    decision = report.get("decision")
+    if (not isinstance(decision, dict)
+            or hashlib.sha256(decision_bytes(decision)).hexdigest() != report.get("decision_sha256")):
+        raise ValueError("换版判断与 decision_sha256 不符，请重新导出。")
+    versions = decision.get("versions")
+    result = versions.get(version) if isinstance(versions, dict) else None
+    if (report.get("cross") is not True or not isinstance(result, dict)
+            or result.get("candidate_sha256") != digest or decision.get("vocab_sha256") != VOCAB_SHA256
+            or report.get("baseline") != decision.get("baseline")
+            or report.get("baseline_sha256") != decision.get("baseline_sha256")):
+        raise ValueError("换版判断与模型版本、权重、词表或基准不匹配。")
+
+
 def describe(path, evaluation):
     with zipfile.ZipFile(path) as checkpoint:
         entries = checkpoint.infolist()
@@ -38,12 +56,18 @@ def describe(path, evaluation):
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if evaluation:
         # Older packages could include a version-only summary.
-        required = "native" in evaluation or info["training"].get("method") == "exit"
+        duel = evaluation.get("cross") or "native" in evaluation
+        required = duel or info["training"].get("method") == "exit"
         if (required or "candidate_sha256" in evaluation) and evaluation.get("candidate_sha256") != digest:
             raise ValueError("评测报告的 candidate_sha256 缺失或与模型权重不符。")
+        for field in ("candidate_vocab_sha256", "baseline_vocab_sha256"):
+            if (evaluation.get("cross") or field in evaluation) and evaluation.get(field) != VOCAB_SHA256:
+                raise ValueError(f"评测报告的 {field} 缺失或与模型词表不符。")
         for field in ("match_mode", "card_build"):
-            if ("native" in evaluation or field in evaluation) and evaluation.get(field) != info[field]:
+            if (duel or field in evaluation) and evaluation.get(field) != info[field]:
                 raise ValueError(f"评测报告的 {field} 必须与模型一致。")
+        if "decision" in evaluation or "decision_sha256" in evaluation:
+            validate_decision(evaluation, info["version"], digest)
     return {**info, "sha256": digest, "vocab_sha256": VOCAB_SHA256,
             "vocab_size": len(data["vocab"]), "evaluation": evaluation}
 
