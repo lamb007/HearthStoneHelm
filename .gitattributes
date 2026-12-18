@@ -5,3 +5,7 @@ patches/*.patch -text whitespace=-blank-at-eol,-space-before-tab
 # Preserve the SHA-256 of paired evaluation inputs and delivery reports.
 docs/wild-exit/evaluation/*.json text eol=lf
 docs/wild-exit/evaluation/*.jsonl text eol=lf
+
+# Preserve the historical duel trace and diagnostic patch for #83.
+docs/wild-exit/miracle/*.patch -text whitespace=-blank-at-eol,-space-before-tab
+docs/wild-exit/miracle/*.jsonl text eol=lf

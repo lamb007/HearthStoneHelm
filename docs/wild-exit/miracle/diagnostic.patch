@@ -1,0 +1,144 @@
+diff --git a/exp/AutoStoneAutopsy.cs b/exp/AutoStoneAutopsy.cs
+index 8d1b998..911518e 100644
+--- a/exp/AutoStoneAutopsy.cs
++++ b/exp/AutoStoneAutopsy.cs
+@@ -14,6 +14,24 @@ internal static partial class TurnValueExperiment
+         int NoCoin, int Minions, string[] PlayableCards, int Locations, int OwnHp, int OppHp, int OwnAttack,
+         int OppAttack, int Taunts, int TauntHealth, string[] OwnBoard, string[] OppBoard);
+ 
++    private sealed record Decision(int Actor, string[] Legal, string Move, object Beam, bool Reused, object Before)
++    {
++        public object After { get; set; }
++    }
++
++    private static object Describe(Controller own)
++    {
++        object Hero(Controller c) => new { c.Hero.Id, c.Hero.Health, c.Hero.Armor, c.Hero.AttackDamage, Power = c.Hero.HeroPower.Id };
++        return new
++        {
++            own.RemainingMana, own.CurrentSpellPower, OwnHp = AutopsyHp(own), OppHp = AutopsyHp(own.Opponent),
++            Own = Hero(own), Opp = Hero(own.Opponent),
++            Hand = own.HandZone.Select(c => $"{c.Id} {c.Card.Id} {c.Cost}").ToArray(),
++            Board = own.BoardZone.Concat(own.Opponent.BoardZone)
++                .Select(m => $"{m.Controller.PlayerId} {m.Id} {m.Card.Id} {m.AttackDamage}/{m.Health} {m.SpellPower}").ToArray()
++        };
++    }
++
+     private sealed record AutoAutopsyTurn
+     {
+         public int Seed { get; init; }
+@@ -41,6 +59,7 @@ internal static partial class TurnValueExperiment
+         public string[] StartOwnHandCardIds { get; init; }
+         public string[] StartOwnBoard { get; init; }
+         public string[] StartOppBoard { get; init; }
++        public List<Decision> Decisions { get; } = [];
+         public string[] Actions { get; set; } = [];
+         public int ActionCount => Actions.Length;
+         public int ChoiceCount { get; set; }
+@@ -247,7 +266,7 @@ internal static partial class TurnValueExperiment
+         private static bool IsTurn(CapturedTurn entry, Game game) =>
+             entry != null && entry.Row.Turn == game.Turn && entry.Row.ActorSeat == game.CurrentPlayer.PlayerId;
+ 
+-        public void ObserveDecision(Game game, List<PlayerTask> legal, PlayerTask task)
++        public void ObserveDecision(Game game, List<PlayerTask> legal, PlayerTask task, AutoStoneSeatPolicy policy = null)
+         {
+             if (game.Step == Step.BEGIN_MULLIGAN) return;
+             try
+@@ -278,6 +297,8 @@ internal static partial class TurnValueExperiment
+                     active.BeforeEnd = snapshot;
+                 }
+                 var move = BotAction.From(task);
++                active.Row.Decisions.Add(new(actor, legal.Select(BotAction.TaskText).ToArray(), move.ToString(),
++                    policy?.Beam, policy?.Reused == true, Describe(Seat(snapshot, actor))));
+                 var cloneTask = Simulation.Legal(snapshot).FirstOrDefault(t => t.Controller.PlayerId == actor &&
+                     move.Equals(BotAction.From(t)));
+                 active.Actions.Add(cloneTask == null ? move.ToString() : AutopsyRender(snapshot, cloneTask, cards));
+@@ -290,6 +311,8 @@ internal static partial class TurnValueExperiment
+ 
+         public void AfterTask(Game game)
+         {
++            if (active?.Row.Decisions.LastOrDefault() is { After: null } decision)
++                decision.After = Describe(Seat(game.CloneExact(history: true), decision.Actor));
+             if (game.State != State.COMPLETE || active == null) return;
+             try
+             {
+diff --git a/exp/AutoStoneWorker.cs b/exp/AutoStoneWorker.cs
+index 327c33e..880e5b4 100644
+--- a/exp/AutoStoneWorker.cs
++++ b/exp/AutoStoneWorker.cs
+@@ -1624,6 +1624,8 @@ internal static partial class TurnValueExperiment
+         public PlayerTask Choose(Game game, List<PlayerTask> legal, bool recordPolicy,
+             Action<AutoTurnCandidate> collect = null, Action<double, int> observeSelection = null)
+         {
++            Beam = null;
++            Reused = false;
+             LastRerank = null;
+             var ctrl = legal[0].Controller;
+             if (game.Step == Step.BEGIN_MULLIGAN)
+@@ -1646,7 +1648,11 @@ internal static partial class TurnValueExperiment
+             {
+                 var facts = trace.Facts(game, ctrl);
+                 var tasks = AutoFilterActions(legal, facts, ctrl.Choice != null);
+-                if (collect == null && TryReusePlan(game, ctrl, tasks, recordPolicy) is { } cached) return cached;
++                if (collect == null && TryReusePlan(game, ctrl, tasks, recordPolicy) is { } cached)
++                {
++                    Reused = true;
++                    return cached;
++                }
+                 if (tasks.Length == 1 && !recordPolicy) return tasks[0];
+                 bool lethalPlausible = tasks.Length > 1 && (lethalMs > 0 || search.UseBeamEv ||
+                     search.RolloutK > 1 && search.SearchMode == "gumbel")
+@@ -2585,7 +2591,7 @@ internal static partial class TurnValueExperiment
+             var task = policy?.Invoke(live, legal) ?? (ours ? learner : other).Choose(live, legal, capture);
+             trace.BeforeEndTurn(live, legal, task);
+             trace.BeforeTask(live, legal, task, capture);
+-            autopsy?.ObserveDecision(live, legal, task);
++            autopsy?.ObserveDecision(live, legal, task, ours ? learner : other);
+             observeDecision?.Invoke(live, legal, task);
+             Apply(live, task);
+             trace.AfterTask(live);
+diff --git a/exp/AutoStoneBeamEv.cs b/exp/AutoStoneBeamEv.cs
+index 88da755..eb691bd 100644
+--- a/exp/AutoStoneBeamEv.cs
++++ b/exp/AutoStoneBeamEv.cs
+@@ -311,6 +311,9 @@ internal static partial class TurnValueExperiment
+         private bool BeamActive(BeamPosition position) =>
+             !position.EndedTurn && !position.State.IsTerminal && position.State.CurrentPlayerId == actor;
+ 
++        public object Beam { get; private set; }
++        public bool Reused { get; private set; }
++
+         public AutoSearchResult ChooseBeamEvSearch(Game game, PlayerTask[] legal, float rootValue, float[] rootLogits,
+             bool lethalPlausible, bool recordPolicy, Action<AutoTurnCandidate> collect = null,
+             AutoState rootSample = null, bool capturePath = false)
+@@ -442,6 +445,19 @@ internal static partial class TurnValueExperiment
+             int winner = Enumerable.Range(0, finalists.Length).OrderByDescending(i => ev[i])
+                 .ThenByDescending(i => unique[finalists[i]].Prior)
+                 .ThenByDescending(i => rootLogits[unique[finalists[i]].RootIndex]).First();
++            Beam = new
++            {
++                Roots = roots.Select(i => moves[i].ToString()).ToArray(),
++                Completed = unique.Select((lane, i) => new
++                {
++                    Path = lane.Path.Select(move => move.ToString()).ToArray(), P0 = p0[i]
++                }).ToArray(),
++                Finalists = finalists.Select((j, i) => new
++                {
++                    Path = unique[j].Path.Select(move => move.ToString()).ToArray(), EV = ev[i], Worlds = counts[i]
++                }).ToArray(),
++                Winner = winner
++            };
+             return Finish(unique[finalists[winner]]);
+ 
+             FairBotState CreateRoot(int world)
+@@ -516,5 +532,10 @@ internal static partial class TurnValueExperiment
+                 visits[lane.RootIndex] = 1;
+                 bestQ[lane.RootIndex] = 1_000_000;
+                 collect?.Invoke(new AutoTurnCandidate(lane.Path.ToArray(), 1_000_000, 1));
++                Beam = new
++                {
++                    DeterministicWin = true, Winner = 0,
++                    Finalists = new[] { new { Path = lane.Path.Select(move => move.ToString()).ToArray(), EV = 1 } }
++                };
+                 return Finish(lane, deterministicWin: true);
+             }
