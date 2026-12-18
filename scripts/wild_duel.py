@@ -10,6 +10,7 @@ import time
 from itertools import combinations
 from pathlib import Path
 
+from wild_profiles import BEAM_EV, PROFILES, game_profile, profile_fields, validate_profile
 from wild_scan import BUILD, ROOT, scan
 from wild_checkpoint import VOCAB_SHA256, load_wild
 from wild_train import sha256
@@ -17,10 +18,6 @@ from wild_init import load_initial
 from wild_native import EXP, build_worker, duel_schedule, server_options
 from train_autostone import gpu_server
 import eval_autostone
-
-# Keep both slots on the upstream README's beam_ev settings.
-SEARCH = dict(search_mode="beam_ev", lethal_ms=0, plan_reuse=1, beam_w=8, beam_boost_w=12,
-              beam_branch=4, beam_top_k=8, ev_worlds=12, mull_draws=16)
 
 
 def write(path, data):
@@ -103,6 +100,16 @@ def reconcile(path, plan, report, *, timed_out):
                 rows[key] = row
     if report.get("cross"):
         check_identities(rows, report)
+        profiles = {k: game_profile(row) for k, row in rows.items() if isinstance(row, dict)}
+        # Legacy hand-scored examples lack profile evidence. Never label them as advisor runs.
+        if "profile" not in report and any(profiles.values()):
+            report.update(profile_fields("advisor"))
+        if "profile" in report:
+            for key, fields in profiles.items():
+                try:
+                    validate_profile(fields, report["profile"], report["candidate_slot"] == 1)
+                except ValueError:
+                    rows[key] = "wrong_profile"
     for key, match in plan.items():
         value = rows.get(key, "timeout" if timed_out else "missing")
         if isinstance(value, str):
@@ -152,7 +159,7 @@ def models(args, report):
         report[f"{role}_sha256"] = sha256(path)
         report[f"{role}_vocab_sha256"] = VOCAB_SHA256
         report[f"{role}_training_seeds"] = seeds
-    report.update(device=args.device, workers=args.workers, search=SEARCH)
+    report.update(device=args.device, workers=args.workers, search=BEAM_EV)
 
 
 def play(args, command, games, report):
@@ -161,11 +168,14 @@ def play(args, command, games, report):
                    f"opp_model_sha256={report['baseline_sha256']}"]
     server = server_options(args.device)
     report.update(precision="bf16" if server.bf16 else "fp32", fast_sampling=server.fast_sampling)
-    with gpu_server(server, args.candidate, args.baseline) as port:
+    candidate_slot = int(args.swap_slots)
+    weights = (args.baseline, args.candidate) if args.swap_slots else (args.candidate, args.baseline)
+    with gpu_server(server, *weights) as port:
         start = time.perf_counter()
         games.touch()
         try:
-            run = subprocess.run([*command, f"model=gpu:127.0.0.1:{port}/0", f"opp_model=gpu:127.0.0.1:{port}/1",
+            run = subprocess.run([*command, f"model=gpu:127.0.0.1:{port}/{candidate_slot}",
+                                  f"opp_model=gpu:127.0.0.1:{port}/{1 - candidate_slot}",
                                   f"out={games}"], cwd=EXP, stdout=sys.stderr, timeout=args.timeout)
             report["worker_exit"] = run.returncode
         except subprocess.TimeoutExpired:
@@ -210,8 +220,13 @@ def evaluate(args):
     deck_path.write_bytes(raw)
     report["decks_sha256"] = sha256(deck_path)
     games, schedule = out / "games.jsonl", out / "schedule.jsonl"
-    options = dict(SEARCH)
+    options = dict(BEAM_EV)
     if args.cross:
+        profile = args.profile or "advisor"
+        search = PROFILES[profile]
+        options = dict(search, profile=profile)
+        if not args.analyze_only or args.profile or args.swap_slots:
+            report.update(profile_fields(profile, args.swap_slots))
         pairs = json.loads(args.pairs.read_bytes()) if args.pairs else list(combinations(decks, 2))
         if not isinstance(pairs, list) or not pairs or not all(
                 isinstance(pair, (list, tuple)) and len(pair) == 2 and pair[0] != pair[1]
@@ -263,6 +278,8 @@ def main():
     mode.add_argument("--analyze-only", type=Path)
     mode.add_argument("--schedule-only", action="store_true")
     parser.add_argument("--cross", action="store_true", help="Swap decks as well as seats for four games per seed")
+    parser.add_argument("--profile", choices=PROFILES, help="Fixed search budget for both slots in --cross mode")
+    parser.add_argument("--swap-slots", action="store_true", help="Load the candidate in slot 1 and baseline in slot 0")
     parser.add_argument("--archetypes", type=Path, help="JSON map from each deck to its archetype in --cross mode")
     parser.add_argument("--pairs", type=Path, help="Cycle these JSON deck-name pairs in --cross mode")
     parser.add_argument("--baseline", type=Path)
@@ -276,8 +293,8 @@ def main():
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--timeout", type=float, default=14400)
     args = parser.parse_args()
-    if (args.pairs or args.archetypes) and not args.cross:
-        parser.error("--pairs and --archetypes require --cross")
+    if (args.pairs or args.archetypes or args.profile or args.swap_slots) and not args.cross:
+        parser.error("--pairs, --archetypes, --profile and --swap-slots require --cross")
     if bool(args.candidate) != bool(args.baseline):
         parser.error("Use --candidate with --baseline, or --analyze-only")
     if args.cross and args.seeds >= 2**29:

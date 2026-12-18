@@ -194,7 +194,7 @@ def test_cpu_cross_duel_uses_requested_pair_and_keeps_both_ownerships(tmp_path, 
     pairs.write_text('[["暗牧", "海盗战"]]', encoding="utf-8")
     out = tmp_path / "run"
     result = duel(decks, out, "--candidate", CANDIDATE, "--baseline", BASELINE, "--workers", "4",
-                  "--cross", "--seeds", "1", "--pairs", pairs)
+                  "--cross", "--profile", "advisor", "--seeds", "1", "--pairs", pairs)
     assert result.returncode == 0, result.stderr
     rows = [json.loads(line) for line in (out / "games.jsonl").read_bytes().splitlines()]
     assert sorted((r["Seed"], r["Ownership"], r["Seat"], r["Primary"], r["Opponent"]) for r in rows) == [
@@ -205,7 +205,14 @@ def test_cpu_cross_duel_uses_requested_pair_and_keeps_both_ownerships(tmp_path, 
     for role, path in (("candidate", CANDIDATE), ("baseline", BASELINE)):
         assert report[role + "_sha256"] == hashlib.sha256(Path(path).read_bytes()).hexdigest()
     assert report["complete"] and report["native"]["valid"] == 4 and report["native"]["paired_seeds"] == 1
+    expected = dict(search_mode="gumbel", rollout_k=16, gumbel_m=8, lethal_k=64, q_agg="world2max",
+                    eot_eval="delta", q_norm="minmax", delta_v_beta=0, lethal_ms=15, plan_reuse=1,
+                    mull_draws=16, ev_rerank_top=4, ev_prior_lambda=0.002, ev_worlds=12)
+    assert report["search"] == report["baseline_search"] == expected
+    assert (report["profile"], report["candidate_slot"], report["baseline_slot"]) == ("advisor", 0, 1)
     for row in rows:
+        assert (row["Profile"], row["CandidateSlot"], row["BaselineSlot"]) == ("advisor", 0, 1)
+        assert row["CandidateSearch"] == row["BaselineSearch"] == expected
         assert row["AvgDecisionMs"] > 0 and row["Winner"] in (0, 1, 2)
         assert row["OpponentAvgDecisionMs"] > 0 and row["OpponentSteps"] > 0
         assert row["CandidateSha256"] == report["candidate_sha256"]
@@ -235,6 +242,7 @@ def test_cross_analysis_counts_draws_excludes_bad_results_and_pairs_only_complet
     assert result.returncode == 1, result.stderr
     assert source.read_bytes() == (out / "games.jsonl").read_bytes()
     report = json.loads((out / "report.json").read_bytes())
+    assert "profile" not in report and "search" not in report
     assert not report["complete"] and report["error_rate"] == 6 / 16
     assert sorted(a["kind"] for a in report["anomalies"]) == [
         "duplicate", "malformed", "missing", "missing", "timeout", "wrong_decks",
@@ -282,3 +290,51 @@ def test_offline_recheck_matches_first_wild_exit_evaluation(tmp_path):
     native = report["native"]
     assert native == dict(archived["native"], seconds=None)
     assert (native["valid"], native["wins"], native["paired_seeds"]) == (400, 199, 200)
+
+
+@requires_models
+def test_cpu_cross_beam_keeps_original_budget_when_swapping_same_weight_slots(tmp_path, decks):
+    out = tmp_path / "beam"
+    result = duel(decks, out, "--candidate", CANDIDATE, "--baseline", CANDIDATE, "--workers", "4",
+                  "--cross", "--profile", "beam_ev", "--swap-slots", "--seeds", "1")
+    assert result.returncode == 0, result.stderr
+    report = json.loads((out / "report.json").read_bytes())
+    assert report["candidate_sha256"] == report["baseline_sha256"]
+    assert (report["profile"], report["candidate_slot"], report["baseline_slot"]) == ("beam_ev", 1, 0)
+    original = json.loads((ROOT / "docs/wild-exit/evaluation/report.json").read_bytes())
+    assert report["search"] == report["baseline_search"] == dict(original["search"], ev_prior_lambda=0)
+    rows = [json.loads(line) for line in (out / "games.jsonl").read_bytes().splitlines()]
+    assert report["complete"] and len(rows) == 4
+    for row in rows:
+        assert (row["Profile"], row["CandidateSlot"], row["BaselineSlot"]) == ("beam_ev", 1, 0)
+        assert row["CandidateSearch"] == row["BaselineSearch"] == report["search"]
+
+
+def test_cross_replay_rejects_configuration_drift_per_game(tmp_path, decks):
+    budget = dict(search_mode="gumbel", rollout_k=16, gumbel_m=8, lethal_k=64, q_agg="world2max",
+                  eot_eval="delta", q_norm="minmax", delta_v_beta=0, lethal_ms=15, plan_reuse=1,
+                  mull_draws=16, ev_rerank_top=4, ev_prior_lambda=0.002, ev_worlds=12)
+    labels = ["海盗战", "暗牧"]
+    games = [dict(Seed=seed, Seat=seat, Ownership=i, Primary=labels[i], Opponent=labels[1-i], Winner=1,
+                  Profile="advisor", CandidateSlot=0, BaselineSlot=1, CandidateSearch=budget, BaselineSearch=budget)
+             for seed in (42, 43) for i in range(2) for seat in (1, 2)]
+    games[0]["BaselineSearch"] = dict(budget, ev_prior_lambda=0)
+    games[1]["Profile"] = "beam_ev"
+    games[2]["CandidateSearch"] = dict(budget, beam_w=8)
+    games[3]["BaselineSlot"] = 0
+    source = tmp_path / "games.jsonl"
+    source.write_text("\n".join(map(json.dumps, games)), encoding="utf-8")
+    out = tmp_path / "analysis"
+    result = duel(decks, out, "--cross", "--profile", "advisor", "--seeds", "2", "--analyze-only", source)
+    assert result.returncode == 1, result.stderr
+    report = json.loads((out / "report.json").read_bytes())
+    assert not report["complete"] and report["native"]["paired_seeds"] == 1
+    assert report["native"]["valid"] == 4
+    assert [a["kind"] for a in report["anomalies"]] == ["wrong_profile"] * 4
+
+
+def test_duel_profiles_are_exclusive_to_cross_protocol(tmp_path, decks):
+    out = tmp_path / "bad"
+    result = duel(decks, out, "--schedule-only", "--profile", "advisor", "--swap-slots", "--seeds", "1")
+    assert result.returncode == 2 and "--cross" in result.stderr
+    assert not out.exists()

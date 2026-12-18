@@ -6,18 +6,24 @@
 
 `--cross` 让每个种子固定两套不同构筑。候选模型先持第一套打先手和后手，再与基准模型交换构筑打两个座次。原生对战只交换交给双方的套牌，同一座次仍用原来的随机种子和搜索组号。按牌表顺序取所有不重复的两两组合，走完一轮再从首对开始。首批 24 套牌一轮有 276 组、1,104 局，每个模型各持每套牌打 46 局。
 
+四局交叉对战默认用 `--profile advisor`。候选和基准都采用桌面默认的 Gumbel，常规推演 16 次、起始动作 8 个、疑似斩杀 64 次，采用 `world2max`、`delta`、`minmax`，价值混合系数为 0。斩杀检查限时 15 毫秒，启用计划复用，换牌采样 16 次。EV 重排前 4 项，先验权重 0.002，采样 12 个世界。
+
+独立复测用 `--profile beam_ev`，沿用[首轮](wild-exit/evaluation.md)的参数。两项评测各存一份报告，判断训练收益只看桌面配置。旧两局模式仍采用 Beam EV。这些参数仅在评测进程内生效。
+
 下例先排出完整一轮，再用其中第一组做 CPU 验证。输出目录必须各自新建。排程和离线复核只需要与对战相同的代码、牌表和依赖，无需权重或 GPU。
 
 ```sh
 D=docs/wild-exit/evaluation/decks.json
-python scripts/wild_duel.py --cross --schedule-only --decks "$D" --first 8350042 --seeds 276 --out runs/plan
-python scripts/wild_duel.py --cross --candidate runs/candidate.pt --baseline runs/init/baseline.pt \
+python scripts/wild_duel.py --cross --profile advisor --schedule-only --decks "$D" --first 8350042 --seeds 276 --out runs/plan
+python scripts/wild_duel.py --cross --profile advisor --candidate runs/candidate.pt --baseline runs/init/baseline.pt \
   --decks "$D" --first 8350042 --seeds 1 --workers 4 --out runs/cross
 R=runs/cross
-python scripts/wild_duel.py --cross --analyze-only "$R/games.jsonl" --decks "$R/decks.json" \
+python scripts/wild_duel.py --cross --profile advisor --analyze-only "$R/games.jsonl" --decks "$R/decks.json" \
   --pairs "$R/pairs.json" --archetypes "$R/archetypes.json" --first 8350042 --seeds 1 --out runs/recount
 ```
 
+- `--swap-slots` 同时调换权重的加载顺序和工作进程的访问槽位。候选仍是候选，使用槽位 1，基准使用槽位 0。复算时沿用原来的 `--profile` 和 `--swap-slots`。见[同权重 CPU 核查](wild-balanced/profiles/README.md)。
+- `plan.json` 和 `report.json` 的 `profile`、`candidate_slot`、`baseline_slot`、`search` 和 `baseline_search` 分别指定配置名、双方槽位和搜索参数。原生工作进程把解析后的参数和实际槽位写入逐局记录。实跑与离线分析都会逐局核对，任何不符记为 `wrong_profile`，该局不计分，整份报告标记未完成。旧手工计分样例在未传 `--profile` 且全部记录均无配置字段时仍可复算，报告不标配置，不能支持推荐。
 - `--pairs` 指定按顺序循环的对阵，可用来固定对手。文件内容如 `[["暗牧","海盗战"],["奇迹德","海盗战"]]`。每次运行从列表首对开始。分片执行时应按整轮切分，或给每片提供相应的对阵列表。
 - `--archetypes` 接受 JSON 对象，每个套牌名称对应一个流派名。未传入时每个名称各列一项。报告的 `archetypes` 按实际持牌方汇总有效局数、胜负表现和决策耗时。
 - `schedule.jsonl` 与 `games.jsonl` 以 `(Seed, Seat, Ownership)` 对齐。`Ownership` 为 0 时候选持第一套，为 1 时持第二套。`Primary` 始终是候选的实际构筑，`Opponent` 是基准的构筑。每局记录双方权重和牌表的 SHA-256，及双方各自的决策次数和平均耗时。报告还记录排程和结果文件摘要。复核时核对原始报告与复算报告的上述摘要，原始报告另保留版本、搜索参数、工作进程退出状态和耗时。
