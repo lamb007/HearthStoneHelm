@@ -21,6 +21,8 @@ python scripts/wild_init.py --verify ../wild-run/start
 
 ## 原生离线 ExIt
 
+[首轮 GPU 训练记录](wild-exit/training.md)列出全部 24 套牌的实际参训情况、候选模型校验值、资源消耗和复跑命令。
+
 先按[模型搜索自博弈](wild-selfplay.md)采集种子 42 的海盗战与暗牧分片。保留初始化目录中的冻结副本和清单。用同一份初始权重训练，输出到新目录。
 
 ```sh
