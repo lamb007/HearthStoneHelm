@@ -1,6 +1,7 @@
 """Collect one native Gumbel self-play shard for offline Wild ExIt."""
 import argparse
 import json
+import math
 from pathlib import Path
 import subprocess
 import time
@@ -12,13 +13,13 @@ from wild_train import BUILD, ROOT, auto, read_games, sha256
 SEARCH = dict(group_k=4, rollout_k=16, search_mode="gumbel", opp_model="self")
 
 
-def verify_games(path, report):
+def verified_games(path, report):
     expected = {(seed, seat, group)
                 for seed in range(report["first"], report["first"] + report["seeds"])
                 for seat in (1, 2) for group in range(SEARCH["group_k"])}
     for game in read_games(path):
         slot = game["Seed"], game["Seat"], game["GroupId"]
-        if slot not in expected:
+        if not all(type(i) is int for i in slot) or slot not in expected:
             raise ValueError(f"{path}: duplicate or unplanned seed/seat/group {slot}")
         expected.remove(slot)
         if game.get("ModelSha256") != report["model_sha256"]:
@@ -26,9 +27,30 @@ def verify_games(path, report):
         for side in ("Primary", "Opponent"):
             if report["decks"].get(game[side]) != game[side + "Code"]:
                 raise ValueError(f"{slot}: unexpected {side} deck")
-        if not any(sum(step.get("SearchVisits", [])) and "SearchQ" in step and "RootValueLogit" in step
-                   for step in game["Steps"]):
-            raise ValueError(f"{slot}: no Gumbel search targets")
+        searched = fallbacks = 0
+        for i, step in enumerate(game["Steps"]):
+            count = len(step["Actions"])
+            if count == 1 and not {"SearchVisits", "SearchQ", "RootValueLogit"}.intersection(step):
+                continue
+            visits, scores = step.get("SearchVisits"), step.get("SearchQ")
+            root = step.get("RootValueLogit")
+            if (not isinstance(visits, list) or len(visits) != count
+                    or not all(type(n) is int and n >= 0 for n in visits)
+                    or not isinstance(scores, list) or len(scores) != count
+                    or not all(type(x) in (float, int) and math.isfinite(x) for x in [*scores, root])):
+                raise ValueError(f"{path}: {slot}, step {i}: invalid Gumbel search targets")
+            if count > 1 and sum(visits):
+                searched += 1
+            elif count > 1:
+                # Native Gumbel Finish(-1) may return no visits. ExIt then
+                # uses the logged policy on winning seats only.
+                logp = step.get("OldLogProb")
+                if type(logp) not in (float, int) or not math.isfinite(logp):
+                    raise ValueError(f"{path}: {slot}, step {i}: invalid Gumbel fallback")
+                fallbacks += 1
+        if not searched:
+            raise ValueError(f"{path}: {slot}: no Gumbel search targets")
+        yield game, searched, fallbacks
     if expected:
         raise ValueError(f"{path}: missing {len(expected)} games including seed/seat/group {min(expected)}")
 
@@ -57,7 +79,9 @@ def collect(args):
         report.update(stats)
         if stats["errors"] or stats["games"] != planned:
             raise ValueError(f"Expected {planned} games, got {stats['games']}")
-        verify_games(pending, report)
+        steps = sum(len(game["Steps"]) for game, _, _ in verified_games(pending, report))
+        if steps != report["steps"]:
+            raise ValueError(f"{pending}: step count differs from worker output")
         report.update(shard=shard.name, shard_sha256=sha256(pending))
         pending.rename(shard)
         report.update(complete=True)

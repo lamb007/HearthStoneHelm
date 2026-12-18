@@ -19,6 +19,31 @@ python scripts/wild_init.py --verify ../wild-run/start
 
 任一输出文件已存在时，初始化命令会退出并保留原文件。运行 `python -m pytest tests/test_wild_init.py` 可复验原始权重保留情况和两份模型的 CPU 推理。测试使用同一段狂野战士日志，分别启动只读提示服务并比较第三回合的合法建议。官方标准模型放在其他位置时请用 `HELM_STANDARD_PT` 指定。
 
+## 原生离线 ExIt
+
+先按[模型搜索自博弈](wild-selfplay.md)采集种子 42 的海盗战与暗牧分片。保留初始化目录中的冻结副本和清单。用同一份初始权重训练，输出到新目录。
+
+```sh
+python scripts/wild_exit.py --init ../wild-run/start/initial.pt --offline-dirs ../wild-run/rollout-42 --out ../wild-run/exit-cpu --version wild-exit-cpu-v1 --device cpu --batch-games 1 --epochs 1 --lr 1e-5 --seed 42
+python scripts/wild_init.py --verify ../wild-run/start
+```
+
+`--offline-dirs` 可接多个目录，每个目录保留采集时的一份清单和一个原生分片。各批次使用同一份有序牌表和互不重叠的种子。命令核对模型、词表、分片摘要、构建、对局模式和每个种子下的座次及分组，再用原码导入器复验套牌。多选决策必须保留完整搜索目标，旧启发式轨迹不适用。请勿在训练期间改写输入。
+
+命令调用上游 `train_autostone.py exit --offline-dirs`，启用第 3 版回合结束特征掩码。参数 `--epochs` 对应上游 `--update-epochs`，`--seed` 控制训练随机性。用 `--device cuda` 可在支持 BF16 的 NVIDIA 设备训练。按完整对局组批，长对局显存需求更高。种子能被 10 整除的对局用于验证，至少需要一个用于更新权重的种子。
+
+- `native/` 保留原生逐轮权重、`best.pt`、`final.pt` 与 `exit-log.jsonl`。脚本逐轮核对训练、验证局数及搜索样本数。
+- `candidate.pt` 保留 `final.pt` 的全部参数，增加狂野模型元数据。脚本确认权重已更新，再用 CPU 重载，取首个训练对局的第一个多选决策检查合法建议。
+- `manifest.json` 记录来源和候选校验值、耗时、推理结果与训练记录。`training.shards` 保存各批次的原始清单，`seeds` 包含训练与验证种子。`appearances` 统计训练双方出场次数，有验证局时另列 `val_appearances`，`decks` 只列实际训练的原码。`steps` 包含单选动作，`search_policy_steps` 只统计每轮用于策略更新的搜索目标。若原生搜索无法展开，返回完整搜索记录但访问次数为零，另计入 `fallback_steps`。上游只对胜方的这类动作使用记录的策略。兼容字段 `loss` 取末轮 `pg_loss`，所有原生指标见 `metrics`。
+
+本机 CPU 小样本训练了 8 局、369 个步骤，原生日志确认 314 个搜索目标，验证集为 0 局。重载后在首局第 0 步建议第 1 号动作，均从零计数。这批数据只验证训练流程。复验时请使用实际采集的分片，各次采样的动作数量可能不同。
+
+```sh
+HELM_WILD_INITIAL=../wild-run/start/initial.pt HELM_WILD_ROLLOUT=../wild-run/rollout-42 python -m pytest tests/test_wild_exit.py tests/test_wild_train.py
+python hearthpilot/exp/test_autostone_smoke.py --m2-unit-only
+python -m pytest hearthpilot/exp/test_train_autostone.py hearthpilot/exp/test_stage3_stage4.py -k offline
+```
+
 ## 启发式自博弈训练的 CPU 验证
 
 先按[狂野自博弈](wild-selfplay.md)生成训练和验证轨迹。下面的示例使用标准牌表参加狂野对局，保留防战用于推理检查。请使用新的输出文件。
