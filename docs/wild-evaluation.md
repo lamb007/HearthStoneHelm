@@ -2,7 +2,29 @@
 
 [首轮 GPU 配对评测](wild-exit/evaluation.md)记录了 wild-exit-v1 对训练前冻结基准的 400 局排程、逐局结果与复验方法。
 
-## 原生跨套牌对战
+## 四局交叉对战
+
+`--cross` 让每个种子固定两套不同构筑。候选模型先持第一套打先手和后手，再与基准模型交换构筑打两个座次。原生对战只交换交给双方的套牌，同一座次仍用原来的随机种子和搜索组号。按牌表顺序取所有不重复的两两组合，走完一轮再从首对开始。首批 24 套牌一轮有 276 组、1,104 局，每个模型各持每套牌打 46 局。
+
+下例先排出完整一轮，再用其中第一组做 CPU 验证。输出目录必须各自新建。排程和离线复核只需要与对战相同的代码、牌表和依赖，无需权重或 GPU。
+
+```sh
+D=docs/wild-exit/evaluation/decks.json
+python scripts/wild_duel.py --cross --schedule-only --decks "$D" --first 8350042 --seeds 276 --out runs/plan
+python scripts/wild_duel.py --cross --candidate runs/candidate.pt --baseline runs/init/baseline.pt \
+  --decks "$D" --first 8350042 --seeds 1 --workers 4 --out runs/cross
+R=runs/cross
+python scripts/wild_duel.py --cross --analyze-only "$R/games.jsonl" --decks "$R/decks.json" \
+  --pairs "$R/pairs.json" --archetypes "$R/archetypes.json" --first 8350042 --seeds 1 --out runs/recount
+```
+
+- `--pairs` 指定按顺序循环的对阵，可用来固定对手。文件内容如 `[["暗牧","海盗战"],["奇迹德","海盗战"]]`。每次运行从列表首对开始。分片执行时应按整轮切分，或给每片提供相应的对阵列表。
+- `--archetypes` 接受 JSON 对象，每个套牌名称对应一个流派名。未传入时每个名称各列一项。报告的 `archetypes` 按实际持牌方汇总有效局数、胜负表现和决策耗时。
+- `schedule.jsonl` 与 `games.jsonl` 以 `(Seed, Seat, Ownership)` 对齐。`Ownership` 为 0 时候选持第一套，为 1 时持第二套。`Primary` 始终是候选的实际构筑，`Opponent` 是基准的构筑。每局记录双方权重和牌表的 SHA-256，及双方各自的决策次数和平均耗时。报告还记录排程和结果文件摘要。复核时核对原始报告与复算报告的上述摘要，原始报告另保留版本、搜索参数、工作进程退出状态和耗时。
+- 胜率按全部有效局计算，平局计入分母。`native.paired_seeds` 为完整四局的种子数。`seed_win_counts` 依次列出候选获胜 0 至 4 局的组数。仅对完整组以胜局数除以 4，按组均值加减 1.96 倍标准误得到 `seed_wr_ci95`，截在 0 至 1 之间。少于两组时区间为空。原始文件保留异常行，`complete=false` 的结果不能用于推荐。
+- 权重元数据的种子包括训练和验证两部分。排程或离线分析时可重复传入 `--training-range` 排除已知范围。纯手工计分样例可以省略摘要，无法用来确认模型身份。混杂不同权重的文件无法确定应采用哪份模型，所有身份冲突的局均不计分。
+
+## 原生两局跨套牌对战
 
 用[训练牌表](wild-collection.md)生成有序原码，再用[训练说明](wild-training.md)准备候选与冻结基准。以下只做一组 CPU 验证，`--baseline` 也接受已训练的兼容狂野模型。
 

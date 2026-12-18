@@ -2,14 +2,16 @@
 import argparse
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
 import time
+from itertools import combinations
 from pathlib import Path
 
 from wild_scan import BUILD, ROOT, scan
-from wild_checkpoint import load_wild
+from wild_checkpoint import VOCAB_SHA256, load_wild
 from wild_train import sha256
 from wild_init import load_initial
 from wild_native import EXP, build_worker, duel_schedule, server_options
@@ -26,20 +28,50 @@ def write(path, data):
 
 
 def valid_metrics(row):
-    counts = ("Steps", "PlanReuseHits", "PlanReuseMisses", "LethalHits", "LethalBoostHits")
-    if any(type(row.get(key, 0)) is not int or row.get(key, 0) < 0 for key in counts):
+    counts = ("Steps", "OpponentSteps", "PlanReuseHits", "PlanReuseMisses", "LethalHits", "LethalBoostHits", "Turns",
+              "TurnsSeat1", "TurnsSeat2", "MissedFreeDamageSeat1", "MissedFreeDamageSeat2", "TimedTurns")
+    if any(type(row.get(key, 0)) is not int or not 0 <= row.get(key, 0) < 2**31 for key in counts):
         return False
-    if row.get("AvgDecisionMs") is not None and "Steps" not in row:
-        return False
-    for key in ("AvgDecisionMs", "MaxDecisionMs", "AvgTurnMs", "MaxTurnMs", "TimedTurns"):
-        value = row.get(key)
-        if value is not None and (type(value) not in (int, float) or not 0 <= value < math.inf):
+    for average, peak, count in (("AvgDecisionMs", "MaxDecisionMs", "Steps"),
+                                 ("AvgTurnMs", "MaxTurnMs", "TimedTurns"),
+                                 ("OpponentAvgDecisionMs", "OpponentMaxDecisionMs", "OpponentSteps")):
+        avg, maximum = row.get(average), row.get(peak)
+        for value in (avg, maximum):
+            if value is not None and (type(value) not in (int, float) or not 0 <= value < 2**63):
+                return False
+        if avg is not None and (not row.get(count) or maximum is not None and maximum < avg):
             return False
     return True
 
 
-def reconcile(path, plan, *, timed_out):
-    """Only the one scheduled match for a seat can supply its score."""
+def check_identities(rows, report):
+    # Offline replay can also consume hand-scored examples without hashes.
+    # Never infer a winner between conflicting model identities by file order.
+    models = set()
+    for key, row in rows.items():
+        if isinstance(row, str):
+            continue
+        hashes = row.get("CandidateSha256"), row.get("BaselineSha256")
+        if hashes == (None, None) and "DecksSha256" not in row:
+            models.add(hashes)
+        elif row.get("DecksSha256") != report["decks_sha256"]:
+            rows[key] = "wrong_decks"
+        elif not all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in hashes):
+            rows[key] = "wrong_models"
+        else:
+            models.add(hashes)
+    if "candidate_sha256" in report:
+        models.add((report["candidate_sha256"], report["baseline_sha256"]))
+    if len(models) > 1:
+        for key, row in rows.items():
+            if not isinstance(row, str):
+                rows[key] = "wrong_models"
+    elif models and (None, None) not in models:
+        report["candidate_sha256"], report["baseline_sha256"] = models.pop()
+
+
+def reconcile(path, plan, report, *, timed_out):
+    """Require exactly one result per planned seed, seat and deck ownership."""
     rows = {}
     anomalies = []
     with path.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -49,13 +81,16 @@ def reconcile(path, plan, *, timed_out):
             try:
                 row = json.loads(line)
                 key = row["Seed"], row["Seat"]
+                if "Ownership" in row:
+                    key += (row["Ownership"],)
                 if any(type(n) is not int for n in key):
-                    raise ValueError("invalid seed/seat")
+                    raise ValueError("invalid seed/seat/ownership")
             except (ValueError, KeyError, TypeError) as exc:
                 anomalies.append(dict(kind="malformed", line=line_no, error=str(exc)))
                 continue
             if key not in plan:
-                anomalies.append(dict(kind="unexpected", line=line_no, Seed=key[0], Seat=key[1]))
+                position = {k: row[k] for k in ("Seed", "Seat", "Ownership") if k in row}
+                anomalies.append(dict(kind="unexpected", line=line_no, **position))
             elif key in rows:
                 rows[key] = "duplicate"
             elif any(row.get(field) != plan[key][field] for field in ("Primary", "Opponent")):
@@ -66,6 +101,8 @@ def reconcile(path, plan, *, timed_out):
                 rows[key] = "malformed"
             else:
                 rows[key] = row
+    if report.get("cross"):
+        check_identities(rows, report)
     for key, match in plan.items():
         value = rows.get(key, "timeout" if timed_out else "missing")
         if isinstance(value, str):
@@ -74,21 +111,22 @@ def reconcile(path, plan, *, timed_out):
     return rows, anomalies
 
 
-def deck_results(rows, decks):
+def group_results(rows, names):
     def stats(group, opponent):
-        # Native duel timings measure only the candidate's decisions.
         if opponent:
-            group = {(seed, 3 - seat): dict(row, Seat=3 - seat) for (seed, seat), row in group.items()}
+            group = {(seed, 3 - seat, *rest): dict(row, Seat=3 - seat)
+                     for (seed, seat, *rest), row in group.items()}
         summary = eval_autostone.summarize(group)
         fields = ["games", "valid", "errors", "wins", "draws", "winrate"]
+        result = {k: summary[k] for k in fields}
         if not opponent:
-            fields.append("avgDecisionMs")
-        return {k: summary[k] for k in fields}
+            result["avgDecisionMs"] = summary["avgDecisionMs"]
+        elif "opponentAvgDecisionMs" in summary:
+            result["avgDecisionMs"] = summary["opponentAvgDecisionMs"]
+        return result
 
-    return {name: dict(code=code,
-                       candidate=stats({k: r for k, r in rows.items() if r["Primary"] == name}, False),
-                       baseline=stats({k: r for k, r in rows.items() if r["Opponent"] == name}, True))
-            for name, code in decks.items()}
+    return dict(candidate=stats({k: r for k, r in rows.items() if r["Primary"] in names}, False),
+                baseline=stats({k: r for k, r in rows.items() if r["Opponent"] in names}, True))
 
 
 def models(args, report):
@@ -112,11 +150,15 @@ def models(args, report):
                     raise ValueError(f"{role} training seed overlap at {seed}")
         report[role] = meta["version"]
         report[f"{role}_sha256"] = sha256(path)
+        report[f"{role}_vocab_sha256"] = VOCAB_SHA256
         report[f"{role}_training_seeds"] = seeds
     report.update(device=args.device, workers=args.workers, search=SEARCH)
 
 
 def play(args, command, games, report):
+    if args.cross:
+        command = [*command, f"model_sha256={report['candidate_sha256']}",
+                   f"opp_model_sha256={report['baseline_sha256']}"]
     server = server_options(args.device)
     report.update(precision="bf16" if server.bf16 else "fp32", fast_sampling=server.fast_sampling)
     with gpu_server(server, args.candidate, args.baseline) as port:
@@ -160,7 +202,7 @@ def evaluate(args):
     report = dict(card_build=BUILD, match_mode="wild", engine=engine, first=args.first,
                   seeds=args.seeds, training_ranges=args.training_range, hearthpilot=revision,
                   patch_sha256=sha256(ROOT / "patches/wild.patch"))
-    if not args.analyze_only:
+    if args.candidate:
         models(args, report)
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -168,19 +210,46 @@ def evaluate(args):
     deck_path.write_bytes(raw)
     report["decks_sha256"] = sha256(deck_path)
     games, schedule = out / "games.jsonl", out / "schedule.jsonl"
+    options = dict(SEARCH)
+    if args.cross:
+        pairs = json.loads(args.pairs.read_bytes()) if args.pairs else list(combinations(decks, 2))
+        if not isinstance(pairs, list) or not pairs or not all(
+                isinstance(pair, (list, tuple)) and len(pair) == 2 and pair[0] != pair[1]
+                and all(isinstance(name, str) and name in decks for name in pair) for pair in pairs):
+            raise ValueError("Expected a nonempty list of pairs of distinct deck names")
+        labels = json.loads(args.archetypes.read_bytes()) if args.archetypes else {name: name for name in decks}
+        if not isinstance(labels, dict) or labels.keys() != decks.keys() or not all(
+                isinstance(label, str) and label.strip() for label in labels.values()):
+            raise ValueError("Expected one archetype for each deck")
+        write(out / "archetypes.json", labels)
+        write(out / "pairs.json", pairs)
+        options["cross_pairs"] = out / "pairs.json"
+        report.update(cross=True, pairs_sha256=sha256(out / "pairs.json"),
+                      archetypes_sha256=sha256(out / "archetypes.json"))
     command, plan = duel_schedule(build_worker(), deck_path, args.first, args.seeds, schedule,
-                                  workers=args.workers, **SEARCH)
+                                  workers=args.workers, **options)
+    report.update(schedule_sha256=sha256(schedule), planned=len(plan))
+    if args.schedule_only:
+        write(out / "plan.json", report)
+        return 0
     if args.analyze_only:
         shutil.copyfile(args.analyze_only, games)
         seconds = None
     else:
         seconds = play(args, command, games, report)
-    rows, anomalies = reconcile(games, plan, timed_out="timeout_seconds" in report)
+    report["games_sha256"] = sha256(games)
+    rows, anomalies = reconcile(games, plan, report, timed_out="timeout_seconds" in report)
     native = eval_autostone.summarize(rows, seconds=seconds)
     report.update(native=native, losses=native["valid"] - native["wins"] - native["draws"],
                   error_rate=native["errors"] / native["games"],
                   complete=not anomalies and report.get("worker_exit", 0) == 0,
-                  anomalies=anomalies, decks=deck_results(rows, decks))
+                  anomalies=anomalies, decks={name: dict(code=code, **group_results(rows, {name}))
+                                               for name, code in decks.items()})
+    if args.cross:
+        report["archetypes"] = {}
+        for label in dict.fromkeys(labels.values()):
+            names = [name for name in decks if labels[name] == label]
+            report["archetypes"][label] = dict(decks=names, **group_results(rows, set(names)))
     write(out / "games.jsonl.summary.json", native)
     write(out / "report.json", report)
     eval_autostone.print_summary(native)
@@ -192,6 +261,10 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--candidate", type=Path)
     mode.add_argument("--analyze-only", type=Path)
+    mode.add_argument("--schedule-only", action="store_true")
+    parser.add_argument("--cross", action="store_true", help="Swap decks as well as seats for four games per seed")
+    parser.add_argument("--archetypes", type=Path, help="JSON map from each deck to its archetype in --cross mode")
+    parser.add_argument("--pairs", type=Path, help="Cycle these JSON deck-name pairs in --cross mode")
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--decks", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True, help="New results directory")
@@ -203,8 +276,12 @@ def main():
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--timeout", type=float, default=14400)
     args = parser.parse_args()
+    if (args.pairs or args.archetypes) and not args.cross:
+        parser.error("--pairs and --archetypes require --cross")
     if bool(args.candidate) != bool(args.baseline):
         parser.error("Use --candidate with --baseline, or --analyze-only")
+    if args.cross and args.seeds >= 2**29:
+        parser.error("Four games per seed must fit in Int32")
     if args.workers < 1 or not 0 < args.timeout < math.inf:
         parser.error("Expected positive workers and timeout")
     for first, count in [(args.first, args.seeds), *args.training_range]:
