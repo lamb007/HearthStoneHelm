@@ -9079,10 +9079,10 @@ index 0000000..20c57d2
 +}
 diff --git a/exp/tests/TitanProof.cs b/exp/tests/TitanProof.cs
 new file mode 100644
-index 0000000..925d97b
+index 0000000..7546a31
 --- /dev/null
 +++ b/exp/tests/TitanProof.cs
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,128 @@
 +using SabberStoneCore.Actions;
 +using SabberStoneCore.Config;
 +using SabberStoneCore.Enums;
@@ -9127,6 +9127,18 @@ index 0000000..925d97b
 +        NextTurn(p);
 +        int drawn = 10 - p.HandZone.Count, remaining = p.DeckZone.Count;
 +        Activate(p, Growth);
++        var blood = game.CloneExact(history: true).Player1;
++        foreach (var card in blood.DeckZone.ToArray()) blood.SetasideZone.Add(blood.DeckZone.Remove(card));
++        blood.DeckZone.Add(Entity.FromCard(blood, Cards.FromId("TRL_541t")));
++        var immune = blood.Game.CloneExact(history: true).Player1;
++        immune.Hero.IsImmune = true;
++        Pick(blood, Growth);
++        Check(blood.Game.State == State.COMPLETE && blood.Opponent.PlayState == PlayState.WON,
++            "Eonar drawing only Corrupted Blood resolves lethal");
++        Pick(immune, Growth);
++        Check(immune.Game.State == State.RUNNING && immune.Hero.Health == 30 &&
++              immune.HandZone.Count == p.HandZone.Count && immune.Hero.Fatigue == 1 && immune.DeckZone.Count == 2,
++            "Corrupted Blood exhausts and replenishes the deck without hurting an immune hero");
 +        Pick(p, Growth);
 +        Check(p.HandZone.IsFull && p.DeckZone.Count == remaining - drawn && p.BoardZone.Count == 4, "fill hand exactly");
 +        NextTurn(p);
@@ -26888,6 +26900,32 @@ index 6b62f63..968424c 100644
 +		/// which also reaches the client. Wild uses the pinned Wild generation catalog.
  		/// </summary>
  		public GenerationFormat PoolFormat { get; set; } = GenerationFormat.Standard;
+ 
+diff --git a/fasterstone/engine/SabberStoneCore/src/Effects/EffectContext.cs b/fasterstone/engine/SabberStoneCore/src/Effects/EffectContext.cs
+index 7052ae8..cb583cf 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Effects/EffectContext.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Effects/EffectContext.cs
+@@ -199,8 +199,19 @@ namespace SabberStoneCore.EffectSystem
+ 
+         public TaskState DrawUntilHandFull()
+         {
+-            while (!Controller.HandZone.IsFull && !Controller.DeckZone.IsEmpty)
+-                Generic.Draw(Controller);
++            var player = Controller;
++            while (_game.State == State.RUNNING && player.Hero.Health > 0 && player.Opponent.Hero.Health > 0 &&
++                   !player.HandZone.IsFull && !player.DeckZone.IsEmpty)
++            {
++                int fatigue = player.Hero.Fatigue, hand = player.HandZone.Count, deck = player.DeckZone.Count;
++                int life = player.Hero.Health + player.Hero.Armor;
++                Generic.Draw(player);
++                // Corrupted Blood can exhaust and repopulate the deck without filling a slot.
++                // If all damage was prevented, repeating this draw can never end the game.
++                if (player.Hero.Fatigue > fatigue && player.HandZone.Count <= hand && player.DeckZone.Count >= deck &&
++                    player.Hero.Health + player.Hero.Armor >= life)
++                    break;
++            }
+             return TaskState.COMPLETE;
+         }
  
 diff --git a/fasterstone/engine/SabberStoneCore/src/Effects/SelectEntityThenContinueTask.cs b/fasterstone/engine/SabberStoneCore/src/Effects/SelectEntityThenContinueTask.cs
 index 953833d..d015150 100644
