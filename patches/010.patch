@@ -1,0 +1,187 @@
+diff --git a/exp/AutoStoneWorker.cs b/exp/AutoStoneWorker.cs
+index 1a47f3f..c0f333e 100644
+--- a/exp/AutoStoneWorker.cs
++++ b/exp/AutoStoneWorker.cs
+@@ -3,6 +3,7 @@ using System.Globalization;
+ using System.Text.Json;
+ using System.Text.Json.Serialization;
+ using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
+ using SabberStoneCore.Enums;
+ using SabberStoneCore.Model;
+ using SabberStoneCore.Model.Entities;
+@@ -1246,7 +1247,8 @@ internal static partial class TurnValueExperiment
+     private sealed record AutoGame(int Seed, int Seat, string Primary, string Opponent, int Winner, int Turns,
+         AutoOpening[] Turn0Samples, AutoEot[] EotSamples, AutoStep[] Steps, AutoEvent[] EventsSeat1, AutoEvent[] EventsSeat2,
+         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoSiblingGroup[] SiblingGroups = null,
+-        int TurnsSeat1 = 0, int TurnsSeat2 = 0, int MissedFreeDamageSeat1 = 0, int MissedFreeDamageSeat2 = 0);
++        int TurnsSeat1 = 0, int TurnsSeat2 = 0, int MissedFreeDamageSeat1 = 0, int MissedFreeDamageSeat2 = 0,
++        string MatchMode = null, string CardBuild = null, string PrimaryCode = null, string OpponentCode = null);
+     private sealed record AutoRolloutGame(int Seed, int Seat, int GroupId, string Primary, string Opponent, int Winner,
+         int Turns, AutoOpening[] Turn0Samples, AutoEot[] EotSamples, AutoStep[] Steps, AutoEvent[] EventsSeat1, AutoEvent[] EventsSeat2,
+         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoSiblingGroup[] SiblingGroups = null,
+@@ -2192,15 +2194,31 @@ internal static partial class TurnValueExperiment
+         public readonly BrainOptions Brain;
+         private readonly ImportedDeck[] primarySubset;
+ 
+-        public AutoRun(Dictionary<string, string> options, int seeds)
++        public readonly Dictionary<string, string> Codes;
++
++        public AutoRun(Dictionary<string, string> options, int seeds, GenerationFormat mode = GenerationFormat.Standard)
+         {
+             First = V7Int(options, "first", 6800000);
+             Games = V7GameCount(First, V7Int(options, "seeds", seeds));
+             Workers = V7Int(options, "workers", Math.Min(4, Environment.ProcessorCount));
+             if (Workers < 1) throw new ArgumentException("Expected workers >= 1.");
+-            Meta = ExperimentMeta.Load("black-empire");
+-            Decks = V7ReadDecks(V7Path(options.GetValueOrDefault("decks", "standard-decks-top50.json")), Meta);
+-            if (Decks.Length < 2) throw new ArgumentException("AutoStone requires at least two decks.");
++            Meta = ExperimentMeta.Load("black-empire", mode);
++            if (mode == GenerationFormat.Wild)
++            {
++                Codes = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(V7Required(options, "decks")));
++                if (Codes == null || Codes.Count == 0) throw new ArgumentException("Expected at least one deck.");
++                Decks = Codes.Select(pair =>
++                {
++                    if (string.IsNullOrWhiteSpace(pair.Key) || string.IsNullOrWhiteSpace(pair.Value) || pair.Value.StartsWith('@'))
++                        throw new ArgumentException($"Expected deck name and code for '{pair.Key}'.");
++                    return ImportedDeck.Parse(pair.Key, pair.Value, Meta);
++                }).ToArray();
++            }
++            else
++            {
++                Decks = V7ReadDecks(V7Path(options.GetValueOrDefault("decks", "standard-decks-top50.json")), Meta);
++                if (Decks.Length < 2) throw new ArgumentException("AutoStone requires at least two decks.");
++            }
+             bool hasAlias = options.TryGetValue("primary_deck", out string alias);
+             bool hasPlural = options.TryGetValue("primary_decks", out string plural);
+             if (hasAlias && hasPlural)
+@@ -2221,6 +2239,7 @@ internal static partial class TurnValueExperiment
+ 
+         public (ImportedDeck Primary, ImportedDeck Opponent) DeckPair(int seed)
+         {
++            if (Decks.Length == 1) return (Decks[0], Decks[0]);
+             var (primary, opponent) = V7DeckPair(Decks, seed);
+             if (primarySubset == null) return (primary, opponent);
+             int pIdx = ((seed % primarySubset.Length) + primarySubset.Length) % primarySubset.Length;
+@@ -2527,7 +2546,8 @@ internal static partial class TurnValueExperiment
+         ImportedDeck primary, ImportedDeck opponent, AutoMatchTrace trace, AutoStoneSeatPolicy learner,
+         AutoStoneSeatPolicy other, MetaPlaySettings settings, bool record, bool recordOther = false,
+         AutoAutopsyTracker autopsy = null, Action<Game, List<PlayerTask>, PlayerTask> observeDecision = null,
+-        Func<Game, List<PlayerTask>, bool> stopBeforeDecision = null, Action<Game> observeAfterTask = null)
++        Func<Game, List<PlayerTask>, bool> stopBeforeDecision = null, Action<Game> observeAfterTask = null,
++        Func<Game, List<PlayerTask>, PlayerTask> policy = null)
+     {
+         if (settings != null)
+         {
+@@ -2559,7 +2579,7 @@ internal static partial class TurnValueExperiment
+             if (stopBeforeDecision?.Invoke(live, legal) == true) break;
+             bool ours = legal[0].Controller.PlayerId == seat;
+             bool capture = record && (ours || recordOther);
+-            var task = (ours ? learner : other).Choose(live, legal, capture);
++            var task = policy?.Invoke(live, legal) ?? (ours ? learner : other).Choose(live, legal, capture);
+             trace.BeforeEndTurn(live, legal, task);
+             trace.BeforeTask(live, legal, task, capture);
+             autopsy?.ObserveDecision(live, legal, task);
+@@ -2679,7 +2699,7 @@ internal static partial class TurnValueExperiment
+             if (logTurns) AutopsyCheckOutputPaths(turnLogPath, search.EvDiagLog);
+             if (search.ExplainLog.Length > 0) AutopsyCheckOutputPaths(search.ExplainLog, search.EvDiagLog);
+         }
+-        var run = new AutoRun(options, seeds: 50);
++        var run = new AutoRun(options, seeds: 50, mode: ExperimentMeta.ParseMode(options.GetValueOrDefault("match_mode", "standard")));
+         var v63 = AutoV63Context.Create(search, run.Brain);
+         var truncOpp = AutoTruncOppContext.Create(search, options, run);
+         int lethalMs = V7Int(options, "lethal_ms", 15);
+diff --git a/exp/Experiment.cs b/exp/Experiment.cs
+index 21481c4..e91d231 100644
+--- a/exp/Experiment.cs
++++ b/exp/Experiment.cs
+@@ -52,6 +52,7 @@ internal static class Experiment
+             return TurnValueExperiment.V7ExpertCollect(args[1..]);
+         if (args.FirstOrDefault() == "v7-duel")
+             return TurnValueExperiment.V7Duel(args[1..]);
++        if (args.FirstOrDefault() == "wild-selfplay") return TurnValueExperiment.WildSelfPlay(args[1..]);
+         if (args.FirstOrDefault() == "autostone-expert-collect")
+             return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
+         if (args.FirstOrDefault() == "autostone-rollout")
+diff --git a/exp/WildSelfPlay.cs b/exp/WildSelfPlay.cs
+new file mode 100644
+index 0000000..c53d5a7
+--- /dev/null
++++ b/exp/WildSelfPlay.cs
+@@ -0,0 +1,62 @@
++using System.Text.Json;
++using SabberStoneCore.Config;
++
++internal static partial class TurnValueExperiment
++{
++    public static int WildSelfPlay(string[] args)
++    {
++        try
++        {
++            return GenerateWildGames(V7Options(args));
++        }
++        catch (Exception error) when (error is not OutOfMemoryException)
++        {
++            Console.Error.WriteLine($"wild-selfplay: {error.GetBaseException().Message}");
++            return 2;
++        }
++    }
++
++    private static int GenerateWildGames(Dictionary<string, string> options)
++    {
++        int maxSteps = V7Int(options, "max_steps", 4000);
++        if (maxSteps is < 1 or > 4000) throw new ArgumentException("Expected max_steps between 1 and 4000.");
++        options.TryAdd("workers", "1");
++        var run = new AutoRun(options, seeds: 1, mode: GenerationFormat.Wild);
++        string path = Path.GetFullPath(V7Required(options, "out"));
++        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
++        using var output = new StreamWriter(File.Open(path, FileMode.CreateNew, FileAccess.Write));
++        int games = 0;
++        run.Play(1, (_, seed, seat, _, primary, opponent) =>
++        {
++            AutoGame record;
++            try
++            {
++                var (deck1, deck2) = seat == 1 ? (primary, opponent) : (opponent, primary);
++                var trace = new AutoMatchTrace(seed, deck1, deck2, run.Brain, captureOpening: true, privileged: false);
++                int steps = 0;
++                var (winner, turns) = AutoPlayMatch(run, seed, seat, primary, opponent, trace, null, null, null,
++                    record: true, recordOther: true, policy: (game, legal) =>
++                    {
++                        if (++steps > maxSteps) throw new InvalidOperationException($"max_steps={maxSteps} exceeded.");
++                        return FastMove(game, legal);
++                    });
++                if (trace.Steps.Count == 0) throw new InvalidOperationException("No decisions recorded.");
++                record = new AutoGame(seed, seat, primary.Label, opponent.Label, winner, turns, trace.Openings,
++                    trace.EotSamples.ToArray(), trace.Steps.ToArray(), trace.Log(1).All(), trace.Log(2).All(),
++                    TurnsSeat1: trace.TurnsSeat1, TurnsSeat2: trace.TurnsSeat2,
++                    MissedFreeDamageSeat1: trace.MissedFreeDamageSeat1, MissedFreeDamageSeat2: trace.MissedFreeDamageSeat2,
++                    MatchMode: "wild", CardBuild: "260747", PrimaryCode: run.Codes[primary.Label],
++                    OpponentCode: run.Codes[opponent.Label]);
++            }
++            catch (Exception error) when (error is not OutOfMemoryException)
++            {
++                Console.Error.WriteLine($"seed {seed} seat {seat} ({primary.Label} vs {opponent.Label}): {error.GetType().Name}: {error.Message}");
++                return;
++            }
++            AutoWrite(output, record);
++            Interlocked.Increment(ref games);
++        });
++        Console.WriteLine(JsonSerializer.Serialize(new { games, errors = run.Games - games }));
++        return games == run.Games ? 0 : 1;
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
+index 392d913..7f4502c 100644
+--- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
+@@ -47,7 +47,7 @@ namespace SabberStoneCore.CardSets.Client
+         {
+             var banned = new[] { "Shockspitter", "Elwynn Boar", "Ravenous Kraken", "King of Beasts" };
+             return OfflineCardPools.Candidates(g,c.HeroClass,StormTheGatesPools.Beasts(scope),120648)
+-                .Where(card => !banned.Contains(card.Name) && !card.Echo && !new[] { "Corrupt", "Infuse", "Forge" }.Any(word => card.Text.Contains("<b>" + word))
++                .Where(card => !banned.Contains(card.Name) && !card.Echo && !new[] { "Corrupt", "Infuse", "Forge" }.Any(word => card.Text?.Contains("<b>" + word) == true)
+                     && (card.Power?.PowerTask != null || card.Power?.DeathrattleTask != null || card.Power?.Trigger != null || card.Power?.Aura != null) == text)
+                 .ToArray();
+         }

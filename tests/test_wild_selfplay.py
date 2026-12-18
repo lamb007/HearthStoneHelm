@@ -1,0 +1,72 @@
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+EXP = Path(__file__).resolve().parents[1] / "hearthpilot/exp"
+
+
+@unittest.skipUnless(shutil.which("dotnet"), "requires .NET 10 SDK")
+class WildSelfPlayTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.run(["dotnet", "build", EXP, "-c", "Release"], check=True)
+        cls.worker = EXP / "bin/Release/net10.0/Experiment.dll"
+        cls.deck = json.loads((EXP / "standard-decks-v3722.json").read_bytes())["防战"]
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.decks = Path(folder.name) / "decks.json"
+        self.output = Path(folder.name) / "games.jsonl"
+
+    def play(self, decks, *args):
+        self.decks.write_text(json.dumps(decks), encoding="utf-8")
+        return subprocess.run([
+            "dotnet", self.worker, "wild-selfplay", f"decks={self.decks}",
+            "first=42", "seeds=1", f"out={self.output}", *args,
+        ], capture_output=True, encoding="utf-8", timeout=60)
+
+    def test_cpu_mirror_produces_trainable_wild_games_from_a_standard_code(self):
+        result = self.play({"mirror": self.deck})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sys.path.insert(0, str(EXP))
+        self.addCleanup(sys.path.remove, str(EXP))
+        from train_autostone import read_games, encode_trajectory
+
+        games = list(read_games([self.output]))
+        self.assertCountEqual([g["Seat"] for g in games], [1, 2])
+        for game in games:
+            self.assertEqual((game["MatchMode"], game["CardBuild"], game["Seed"]), ("wild", "260747", 42))
+            self.assertEqual((game["PrimaryCode"], game["OpponentCode"]), (self.deck, self.deck))
+            self.assertEqual({s["Seat"] for s in game["Steps"]}, {1, 2})
+            for step in game["Steps"]:
+                self.assertIn(step["ChosenIdx"], range(len(step["Actions"])))
+            args = SimpleNamespace(in_turn_vf_weight=1, turn0_weight=1)
+            _, rows = encode_trajectory(game, {}, args)
+            self.assertGreater(len(rows), len(game["Steps"]))
+
+    def test_invalid_deck_aborts_before_writing(self):
+        result = self.play({"mirror": self.deck, "broken": "not-a-deck"})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("broken", result.stderr)
+        self.assertFalse(self.output.exists())
+
+    def test_action_limit_discards_incomplete_games_with_diagnostics(self):
+        result = self.play({"mirror": self.deck}, "max_steps=1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("seed 42", result.stderr)
+        self.assertIn("mirror", result.stderr)
+        self.assertIn("max_steps", result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"games": 0, "errors": 2})
+        self.assertEqual(self.output.read_bytes(), b"")
+
+    def test_wild_storm_candidates_can_include_cards_without_text(self):
+        decks = json.loads((EXP / "standard-decks-v3722.json").read_bytes())
+        result = self.play({name: decks[name] for name in ("恩佐斯骑", "主厨德")})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"games": 2, "errors": 0})
