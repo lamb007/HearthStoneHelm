@@ -1,0 +1,14 @@
+diff --git a/exp/AutoStoneAdvisor.cs b/exp/AutoStoneAdvisor.cs
+index ad13eb8..e65503a 100644
+--- a/exp/AutoStoneAdvisor.cs
++++ b/exp/AutoStoneAdvisor.cs
+@@ -60,6 +60,9 @@ internal static partial class TurnValueExperiment
+ 
+         Write(new { status = "ready", model = label, backend = "autostone", eotEval = search.EotEval,
+             rolloutK = search.RolloutK, supportsWinrate = true,
++            // Expose engine support independently of the training vocabulary.
++            // The overlay also needs this on turns with no decision request.
++            implementedCards = manualDeck == null ? null : Cards.All.Where(c => c.Implemented).Select(c => c.Id).ToArray(),
+             ownDeckCards = manualDeck?.Main.Select(c => c.Id).ToArray(), decks = decks.Select(d => d.Label).ToArray() });
+         string line;
+         while ((line = Console.ReadLine()) != null)

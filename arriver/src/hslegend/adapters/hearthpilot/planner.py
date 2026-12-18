@@ -632,7 +632,9 @@ class HearthPilotPlanner:
             # Keep the engine's expanded main deck (duplicates and companions)
             # so hidden draws use the selected deck even for untrained lists.
             deck_name, deck_code = wild.name, wild.code
-            deck_cards = self._ensure_client().ready_info["ownDeckCards"]
+            ready = self._ensure_client().ready_info
+            deck_cards = ready["ownDeckCards"]
+            self._implemented = frozenset(ready.get("implementedCards") or ())
         else:
             deck_name, deck_cards, deck_code = self._resolve_deck_profile(self._strategy_key)
         self._tracker = PowerLogTracker(
@@ -659,6 +661,28 @@ class HearthPilotPlanner:
         self._cached_follow_choice: Optional[tuple[int, str, dict[str, Any]]] = None
         if self._fixed_log_path is None and self._injected_client is None:
             ensure_hearthstone_logging(self._paths["pilot_root"])
+
+    def unsupported_cards(self) -> set[str]:
+        """Only visible, active entities affect this decision. Ignore play history and hero skins."""
+        if not self._wild:
+            return set()
+        tracker = self._tracker
+        active = {
+            e.card_id for e in tracker.entities.values()
+            if e.card_id and e.tag("CARDTYPE") != "HERO"
+            and (e.tag("ZONE") in ("PLAY", "SECRET")
+                 or (e.tag("ZONE") == "HAND" and e.itag("CONTROLLER") == tracker.local_player_id))
+        }
+        if tracker.pending_choice:
+            active.update(cid for _, cid in tracker.pending_choice["entities"] if cid)
+        return active - self._implemented
+
+    def approximation_warning(self) -> str | None:
+        affected = self.unsupported_cards()
+        if not affected:
+            return None
+        names = "、".join(_safe_card_name(cid) for cid in sorted(affected))
+        return f"近似推演 · {names} 的效果未实现，仅参考已知属性。胜率和斩杀判断已隐藏。"
 
     def _resolve_deck_profile(
         self,
@@ -1370,14 +1394,17 @@ class HearthPilotPlanner:
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         if not isinstance(resp, dict) or not resp.get("ok"):
             return [], self._last_win_prob
-        win_pct = _extract_win_prob_percent(resp)
+        unsupported = self.unsupported_cards()
+        approximate = bool(unsupported)
+        win_pct = None if approximate else _extract_win_prob_percent(resp)
         if win_pct is not None:
             self._last_win_prob = win_pct
             self._last_win_prob_turn = int(getattr(state, "game_num_turns_in_play", 0) or 0)
 
         options = list(resp.get("options") or ())
         if self._wild:
-            offered = {(o["entityId"], o["cardId"]) for o in payload["choiceOptions"]}
+            offered = {(o["entityId"], o["cardId"]) for o in payload["choiceOptions"]
+                       if o["cardId"] and o["cardId"] not in unsupported}
             options = [o for o in options if (o.get("entityId"), o.get("cardId")) in offered]
         if not options:
             return [], win_pct or self._last_win_prob
@@ -1468,7 +1495,7 @@ class HearthPilotPlanner:
                 oeid = opt.get("entityId")
                 oidx = self._find_choice_ui_index(state, payload, oeid, ocid)
                 oname = _safe_card_name(ocid) or ocid
-                ow = _extract_win_prob_percent(opt)
+                ow = None if approximate else _extract_win_prob_percent(opt)
                 slot_tag = f"{oidx + 1}号位" if oidx is not None else ""
                 w_tag = f"({ow:.1f}%)" if ow is not None else ""
                 alts.append(f"{slot_tag}「{oname}」{w_tag}")
@@ -1636,7 +1663,8 @@ class HearthPilotPlanner:
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         if not isinstance(resp, dict) or not resp.get("ok"):
             return [], self._last_win_prob
-        win_pct = _extract_win_prob_percent(resp)
+        approximate = bool(self.unsupported_cards())
+        win_pct = None if approximate else _extract_win_prob_percent(resp)
         if win_pct is not None:
             self._last_win_prob = win_pct
             self._last_win_prob_turn = int(getattr(state, "game_num_turns_in_play", 0) or 0)
@@ -1689,6 +1717,8 @@ class HearthPilotPlanner:
                         dict(raw_steps[1]),
                     )
                 for follow in raw_steps[1:]:
+                    if self._wild and not self._allows_advice_step(follow):
+                        break
                     if isinstance(follow, dict):
                         pa = self._step_to_proposed_action(follow, payload, state, revision)
                         if pa is not None:
@@ -1746,7 +1776,7 @@ class HearthPilotPlanner:
                     if isinstance(cand, dict) and isinstance(cand.get("step"), dict):
                         if self._wild and not self._allows_advice_step(cand["step"]):
                             continue
-                        cw = _extract_win_prob_percent(cand)
+                        cw = None if approximate else _extract_win_prob_percent(cand)
                         cw_tag = f"({cw:.1f}%)" if cw is not None else ""
                         alt_descs.append(f"{self._describe_raw_step(cand['step'])}{cw_tag}")
                 alt_str = f" ｜ 备选首步：{' / '.join(alt_descs)}" if alt_descs else ""
@@ -1759,6 +1789,33 @@ class HearthPilotPlanner:
 
     def _allows_advice_step(self, step: dict[str, Any]) -> bool:
         """Validate `step` against live `DebugPrintOptions`, fixing upstream Old God target rules."""
+        if self._wild:
+            if not isinstance(step, dict) or not step.get("type"):
+                return False
+            if step["type"] != "END_TURN":
+                source = self._tracker.entities.get(step.get("sourceEntityId"))
+                hand_action = step["type"] in ("PLAY_CARD", "TRADE_CARD", "PREPARE_CARD")
+                if (source is None or source.itag("CONTROLLER") != self._tracker.local_player_id
+                        or source.tag("ZONE") != ("HAND" if hand_action else "PLAY")):
+                    return False
+                if source.tag("CARDTYPE") != "HERO":
+                    if source.card_id not in self._implemented or step.get("source") != source.card_id:
+                        return False
+                target_id = step.get("targetEntityId")
+                if target_id:
+                    target = self._tracker.entities.get(target_id)
+                    if target is None or target.tag("ZONE") not in ("PLAY", "HAND"):
+                        return False
+                    if target.tag("CARDTYPE") == "HERO":
+                        own = target.itag("CONTROLLER") == self._tracker.local_player_id
+                        label = "__OWN_HERO__" if own else "__ENEMY_HERO__"
+                    else:
+                        label = target.card_id
+                    if not label or label != step.get("target"):
+                        return False
+                elif step.get("target"):
+                    return False
+            return self._tracker.allows_advice(step)
         if self._tracker.allows_advice(step):
             return True
         if str(step.get("type") or "") != "ACTIVATE_OLD_GOD":

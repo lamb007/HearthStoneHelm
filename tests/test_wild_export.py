@@ -206,12 +206,24 @@ def test_wild_advisor_replay(package, windows, tmp_path):
         branch = advance(lines[-6:], "发现/技能选择", choice)
         assert any(slot in branch.split("｜")[0] for slot in ("1号位「召唤猎豹」", "2号位「兽群领袖」"))
         assert "斩杀" in lethal and lethal.count("攻击 → 对方英雄") == 2
+        # A previously unseen enemy minion retains the logged stats and
+        # targets, but the unknown effect invalidates any precise odds.
+        unknown = b"".join(lines[:90]).replace(b"CS2_182", b"UNSEEN_41")
+        with log.open("ab") as stream:
+            stream.write(unknown)
+        affected = wait_for(lambda m: m and m["id"] != start["id"] and m["recommendation"])
+        assert "UNSEEN_41" in affected["warning"] and "近似推演" in affected["warning"]
+        assert "胜率" in affected["warning"] and "%" not in affected["recommendation"]
+        with log.open("ab") as stream:
+            stream.write(b"D 23:00:14.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=41 tag=ZONE value=GRAVEYARD\n")
+        recovered = wait_for(lambda m: m and not m.get("warning") and m["recommendation"])
+        assert "胜率" in recovered["recommendation"]
         with log.open("ab") as stream:
             stream.write(b"D 23:00:40.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE\n")
         wait_for(lambda m: m is None)
         with log.open("ab") as stream:
             stream.writelines(lines[:53])
-        next_match = wait_for(lambda m: m and m["id"] != start["id"])
+        next_match = wait_for(lambda m: m and m["id"] != recovered["id"])
         assert next_match["mulligan"] and next_match["recommendation"] is None
     finally:
         web_ui.api_advisor({"enabled": False})
