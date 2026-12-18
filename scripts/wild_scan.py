@@ -14,6 +14,9 @@ sys.path[:0] = [str(ROOT / "arriver"), str(ROOT / "arriver/src")]
 from card_data import BUILD, DEFAULT_CARDS, catalog
 from hslegend.adapters.hearthpilot.diagnostics import gap, scan, summarize
 
+SAMPLES = ROOT / "docs/kykz_info.md"
+CONTROL = "霍格宇宙战"
+
 _bans = ET.parse(ROOT / "hearthpilot/fasterstone/engine/SabberStoneCore/resources/Data/WildBans.xml")
 if _bans.getroot().get("build") != BUILD:
     raise ValueError(f"Wild bans do not match card build {BUILD}")
@@ -52,19 +55,34 @@ def groups(cards, ids, key):
     return sorted(buckets.items())
 
 
+def coverage_lines(decks, pool):
+    if not decks:
+        return ["套牌可用率待提供样本。"]
+
+    lines = ["|样本范围|导入通过|套牌可用率|缺口种数|其中构筑卡池外|",
+             "|---|---:|---:|---:|---:|"]
+
+    def add(label, names):
+        passed = sum(decks[name]["ok"] for name in names)
+        gaps = {gap["dbf_id"] for name in names for gap in decks[name]["missing"]}
+        lines.append(f"|{label}|{passed}/{len(names)}|{passed / len(names):.1%}|{len(gaps)}|{len(gaps - pool)}|")
+
+    add("全部样本", decks.keys())
+    if len(decks) == 25 and CONTROL in decks and decks.keys() == read_decks(SAMPLES).keys():
+        add("目标套牌", decks.keys() - {CONTROL})
+        lines.extend(["", f"目标套牌只排除{CONTROL}。损坏代码和非法构筑均计入分母。"])
+    return lines
+
+
 def report(out, cards, pool, support, results, meta, priority):
     out.mkdir(exist_ok=True, parents=True)
     data = summarize(cards, support, results, meta, priority)
     (out / "diagnostics.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    passed = sum(row["ok"] for row in data["decks"].values())
     lines = [f"# 狂野支持率扫描 · {BUILD}", "",
              f"引擎环境 `{meta}`。以 DBF ID 统计可收藏记录，排除 HERO_SKINS、CORE_HIDDEN、VANILLA 和该版本狂野禁牌。"
              "不同印刷版本分别统计。多职业卡计入各适用职业，总计只算一次。", "",
              "已实现表示引擎标记通过，未验证效果正确性。套牌可用率按实际导入结果统计，每套牌中的同一张牌只计一次。", ""]
-    if results:
-        lines.append(f"套牌可用率 **{passed}/{len(results)}（{passed/len(results):.1%}）**。")
-    else:
-        lines.append("套牌可用率待提供样本。")
+    lines.extend(coverage_lines(data["decks"], pool))
 
     def table(title, rows):
         lines.extend(["", f"## {title}", "", "|分类|总数|已实现|未收录|效果未实现|支持率|",
@@ -110,13 +128,14 @@ def report(out, cards, pool, support, results, meta, priority):
     if details:
         lines.extend(["", "## 逐套缺口（括号内为 DBF ID）", "", *details])
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return data
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cards", type=Path, default=DEFAULT_CARDS)
     parser.add_argument("--refresh-cards", action="store_true", help=f"重新下载并校验 {BUILD} 简体中文资料")
-    parser.add_argument("--decks", type=Path, default=ROOT / "docs/kykz_info.md")
+    parser.add_argument("--decks", type=Path, default=SAMPLES)
     parser.add_argument("--cards-only", action="store_true")
     parser.add_argument("--priority", action="append", default=[], help="优先套牌名称，可重复指定")
     parser.add_argument("--out", type=Path, default=ROOT / "hearthpilot/data/wild/report")

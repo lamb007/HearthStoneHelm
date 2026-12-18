@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "arriver"), str(ROOT / "arriver/src")]
 
+from card_data import BUILD
 from hslegend.adapters.hearthpilot.diagnostics import diagnose
 from scripts.wild_scan import read_decks
 
@@ -57,6 +58,7 @@ def write(path, value):
 
 
 def simulate(name, code, max_steps):
+    completed = []
     with tempfile.TemporaryDirectory() as tmp:
         decks = Path(tmp) / "decks.json"
         games = Path(tmp) / "games.jsonl"
@@ -67,10 +69,23 @@ def simulate(name, code, max_steps):
                 f"decks={decks}", "first=42", "seeds=1", f"max_steps={max_steps}", f"out={games}",
             ], capture_output=True, encoding="utf-8", timeout=120)
         except subprocess.TimeoutExpired:
-            return "模拟超时"
-        if run.returncode or json.loads(run.stdout) != {"games": 2, "errors": 0}:
-            return run.stderr.strip() or "未完成两局镜像对战"
-        return ""
+            return completed, "模拟超时"
+        try:
+            if games.is_file():
+                with games.open(encoding="utf-8-sig") as traces:
+                    for line in traces:
+                        game = json.loads(line)
+                        if (game["MatchMode"] != "wild" or game["CardBuild"] != BUILD
+                                or game["Seed"] != 42 or game["Turns"] <= 0
+                                or game["PrimaryCode"] != code or game["OpponentCode"] != code):
+                            return completed, "镜像对战记录与指定的套牌、模式、版本或种子不符"
+                        completed.append(dict(seed=game["Seed"], seat=game["Seat"], turns=game["Turns"]))
+            if (run.returncode or json.loads(run.stdout) != {"games": 2, "errors": 0}
+                    or sorted(game["seat"] for game in completed) != [1, 2]):
+                return completed, run.stderr.strip() or "未完成两局镜像对战"
+        except (ValueError, TypeError, KeyError) as exc:
+            return completed, f"镜像对战记录无效 {exc}"
+        return completed, ""
 
 
 def collect(entries, out, errors, max_steps):
@@ -100,7 +115,7 @@ def collect(entries, out, errors, max_steps):
     for name, row in rows.items():
         row["sources"] = sources[name]
         if row["ok"]:
-            error = simulate(name, row["code"], max_steps)
+            row["mirror"], error = simulate(name, row["code"], max_steps)
             if error:
                 row.update(ok=False, reason="simulation_failed", error=error)
         if row["ok"]:
