@@ -76,6 +76,11 @@
         ]
       },
       {
+        "from": "../tools/WildScan",
+        "to": "backend/tools/WildScan",
+        "filter": ["*.cs", "*.csproj"]
+      },
+      {
         "from": "../scripts",
         "to": "backend/scripts",
         "filter": [

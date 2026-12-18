@@ -55,7 +55,7 @@ In HearthPilot mode, **HearthStoneHelm** parses Hearthstone's official `Power.lo
 
 ## Source checkout
 
-Clone with `git clone --recurse-submodules <repository-url>`. After pulling changes, run `git submodule update --init --recursive`. See [upstream maintenance](docs/upstreams.md).
+Clone with `git clone --recurse-submodules <repository-url>`. After pulling changes, run `git submodule update --init --recursive`. See [upstream maintenance](docs/upstreams.md). Run `python scripts/prepare_pilot.py` before building or running the Wild engine.
 
 ## Platform Compatibility & Roadmap
 
