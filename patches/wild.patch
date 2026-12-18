@@ -769,7 +769,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..dd1791c 100644
+index e6a49a1..b9de267 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -780,7 +780,7 @@ index e6a49a1..dd1791c 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,13 @@ internal static class Experiment
+@@ -28,6 +29,14 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -790,11 +790,12 @@ index e6a49a1..dd1791c 100644
 +        if (args.FirstOrDefault() == "warrior-depths-verify") return WarriorDepthsProof.Run();
 +        if (args.FirstOrDefault() == "warrior-draw-verify") return WarriorDrawProof.Run();
 +        if (args.FirstOrDefault() == "wild-boar-verify") return BoarProof.Run();
++        if (args.FirstOrDefault() == "wild-discard-verify") return DiscardProof.Run();
 +        if (args.FirstOrDefault() == "band-manager-verify") return TurnValueExperiment.VerifyBandManager(args[1], args[2]);
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +44,7 @@ internal static class Experiment
+@@ -36,6 +45,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -802,7 +803,7 @@ index e6a49a1..dd1791c 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +59,7 @@ internal static class Experiment
+@@ -50,6 +60,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -810,7 +811,7 @@ index e6a49a1..dd1791c 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +166,7 @@ internal static class Experiment
+@@ -156,7 +167,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -819,7 +820,7 @@ index e6a49a1..dd1791c 100644
              return 2;
          }
          try
-@@ -214,7 +224,7 @@ internal static class Experiment
+@@ -214,7 +225,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -828,7 +829,7 @@ index e6a49a1..dd1791c 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +273,13 @@ internal static class Experiment
+@@ -263,9 +274,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -845,7 +846,7 @@ index e6a49a1..dd1791c 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +293,7 @@ internal static class Experiment
+@@ -279,7 +294,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -854,7 +855,7 @@ index e6a49a1..dd1791c 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +307,7 @@ internal static class Experiment
+@@ -293,7 +308,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -1158,13 +1159,13 @@ index 0000000..31796df
 +}
 diff --git a/exp/tests/BoarProof.cs b/exp/tests/BoarProof.cs
 new file mode 100644
-index 0000000..2e249d9
+index 0000000..78cb8d0
 --- /dev/null
 +++ b/exp/tests/BoarProof.cs
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,130 @@
 +using SabberStoneCore.Actions;
-+using SabberStoneCore.Model.Decisions;
 +using SabberStoneCore.Config;
++using static WarlockFixture;
 +using SabberStoneCore.Enums;
 +using SabberStoneCore.Model;
 +using SabberStoneCore.Model.Entities;
@@ -1175,21 +1176,7 @@ index 0000000..2e249d9
 +    public static int Run()
 +    {
 +        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
-+        Game NewGame()
-+        {
-+            var config = new GameConfig {
-+                Player1Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
-+                Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
-+                StartPlayer = 1, SkipMulligan = true, History = true, RandomSeed = 260747,
-+                FormatType = FormatType.FT_WILD, PoolFormat = GenerationFormat.Wild
-+            };
-+            ExperimentMeta.UseManifest(config, meta.Manifest);
-+            var g = new Game(config);
-+            g.StartGame();
-+            foreach (var card in g.Player1.HandZone.ToArray()) g.Player1.HandZone.Remove(card);
-+            g.Player1.BaseMana = 10;
-+            return g;
-+        }
++        Game NewGame() => Start(meta);
 +
 +        {
 +            var p = NewGame().Player1;
@@ -1305,40 +1292,128 @@ index 0000000..2e249d9
 +        Console.WriteLine("Boar Warlock OK");
 +        return 0;
 +    }
++}
+diff --git a/exp/tests/DiscardProof.cs b/exp/tests/DiscardProof.cs
+new file mode 100644
+index 0000000..a646204
+--- /dev/null
++++ b/exp/tests/DiscardProof.cs
+@@ -0,0 +1,117 @@
++using SabberStoneCore.Config;
++using static WarlockFixture;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
 +
-+    private static IEnumerable<IPlayable> Offers(Controller p) => p.Choice.Choices.Select(id => p.Game.IdEntityDic[id]);
-+
-+    private static void Pick(Controller p, int cost)
++internal static class DiscardProof
++{
++    public static int Run()
 +    {
-+        var choice = p.Game.GetPendingDecisions().Single();
-+        var answer = new DecisionAnswer(choice.Id, choice.ControllerId, [Offers(p).Single(c => c.Cost == cost).Id]);
-+        Check(p.Game.TryAnswer(answer, out var reason), "choice rejected " + reason);
-+    }
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        Game NewGame() => Start(meta);
 +
-+    private static Minion Summon(Controller p, string id)
-+    {
-+        var minion = (Minion)Entity.FromCard(p, Cards.FromId(id));
-+        Generic.SummonBlock(p.Game, minion, -1, null);
-+        return minion;
-+    }
++        foreach (string id in new[] { "RLK_532", "WON_098" })
++        {
++            var p = NewGame().Player1;
++            var played = Play(p, id);
++            Check(p.BoardZone.Single() == played, "playing summons just one " + id);
++            var chamber = (BoardObject)Play(p, "WON_103");
++            var discarded = Give(p, id);
++            Check(p.Game.Process(new ActivateLocationTask(p, chamber)), "activate Chamber");
++            Pick(p, 3);
++            Check(p.HandZone.Count == 2 && p.BoardZone.Count == 2 &&
++                  p.BoardZone.Any(m => m.Id == discarded.Id && m.Card.Id == id) &&
++                  p.BoardZone.All(m => id == "RLK_532"
++                      ? m is { AttackDamage: 2, Health: 5, HasTaunt: true }
++                      : m is { AttackDamage: 3, Health: 4, HasTaunt: false }),
++                  "summon the actual discarded " + id);
++        }
 +
-+    private static IPlayable Give(Controller p, string id)
-+    {
-+        var card = Entity.FromCard(p, Cards.FromId(id));
-+        Generic.AddHandPhase(p, card);
-+        return card;
-+    }
++        {
++            var p = NewGame().Player1;
++            var enemy = Summon(p.Opponent, "CS2_182");
++            var egg = (Minion)Play(p, "SCH_147");
++            Check(p.BoardZone.Count == 1, "playing the egg does not trigger it");
++            egg.Destroy();
++            p.Game.DeathProcessingAndAuraUpdate();
++            Check(p.BoardZone.Count == 2 && p.BoardZone.All(m => m.Card.Id == "SCH_147t" &&
++                  m is { AttackDamage: 2, Health: 1 }), "death summons two 2/1 spiders");
++            var saved = Give(p, "SW_075");
++            var cheap = Give(p, "SCH_147");
++            cheap.Cost = 0;
++            Play(p, "DMF_119");
++            Check(saved.Zone == p.HandZone && cheap.Zone == p.GraveyardZone &&
++                  p.BoardZone.Count == 4 && p.BoardZone.All(m => m.Card.Id == "SCH_147t" &&
++                  m is { AttackDamage: 3, Health: 2 }) && enemy.AttackDamage == 4,
++                  "discard the cheapest egg and buff old and new friendly spiders");
++        }
 +
-+    private static IPlayable Play(Controller p, string id)
-+    {
-+        var card = Give(p, id);
-+        Check(p.Game.Process(PlayCardTask.Any(p, card)), "failed to play " + id);
-+        return card;
-+    }
++        foreach (string id in new[] { "RLK_532", "WON_098", "SCH_147" })
++        {
++            var p = NewGame().Player1;
++            for (int i = 0; i < 7; i++) Summon(p, "CS2_182");
++            var discarded = Give(p, id);
++            Play(p, "DMF_119");
++            Check(discarded.Zone == p.GraveyardZone && p.BoardZone.Count == 7 &&
++                  p.BoardZone.All(m => m.Card.Id == "CS2_182" && m.AttackDamage == 5),
++                  "full board blocks summons from " + id);
++            Play(p, "DMF_119");
++            Check(p.BoardZone.All(m => m.AttackDamage == 6), "no discard needed for buff");
++        }
 +
-+    private static void Check(bool value, string message)
-+    {
-+        if (!value) throw new InvalidDataException(message);
++        foreach (bool discard in new[] { false, true })
++        {
++            var p = NewGame().Player1;
++            var friend = Summon(p, "CS2_182");
++            var enemy = Summon(p.Opponent, "SW_075");
++            if (discard)
++            {
++                var chamber = (BoardObject)Play(p, "WON_103");
++                Give(p, "RLK_534");
++                Check(p.Game.Process(new ActivateLocationTask(p, chamber)), "discard Barrage");
++                Pick(p, 4);
++            }
++            else Play(p, "RLK_534");
++            Check(p.Hero.Damage == 0 && friend.Damage == 0 &&
++                  enemy.Zone == p.Opponent.GraveyardZone && p.Opponent.Hero.Damage == 4,
++                  "Barrage splits five hits among living enemies on play or discard");
++        }
++
++        {
++            var p = NewGame().Player1;
++            Summon(p, "VAC_940");
++            Check(p.BoardZone.Count == 1 && p.Hero.Damage == 0, "summoning skips Party Fiend battlecry");
++            Play(p, "VAC_940");
++            Check(p.Hero.Damage == 3 && p.BoardZone.Count(m => m.Card.Id == "VAC_940t" &&
++                  m is { AttackDamage: 1, Health: 1 }) == 2, "two Felbeasts and three self-damage");
++            var harp = (Weapon)Play(p, "ETC_084");
++            p.Hero.Armor = 3;
++            Play(p, "VAC_940");
++            Check(p.Hero.Damage == 1 && p.Hero.Armor == 3 && harp.Durability == 2 && p.BoardZone.IsFull,
++                  "Harp replaces damage with healing before armor");
++            var fork = p.Game.CloneExact(history: true).Player1;
++            Check(fork.Game.Process(EndTurnTask.Any(fork)), "pass turn");
++            fork.Hero.TakeDamage(fork.Opponent.Hero, 5);
++            Check(fork.Hero.Damage == 3 && fork.Hero.Armor == 0 && fork.Hero.Weapon.Durability == 2,
++                  "enemy turn does not consume Harp");
++            for (int i = 0; i < 3; i++) p.Hero.TakeDamage(p.Hero, 2);
++            p.Game.DeathProcessingAndAuraUpdate();
++            Check(p.Hero.Weapon == null && p.Hero.Damage == 0 && p.Hero.Armor == 1,
++                  "full healing still consumes charges and next hit goes through");
++        }
++        {
++            var p = NewGame().Player1;
++            for (int i = 0; i < 6; i++) Summon(p, "CS2_182");
++            Play(p, "VAC_940");
++            Check(p.BoardZone.Count == 7 && p.Hero.Damage == 3, "Party Fiend still hurts on a full board");
++        }
++
++        foreach (string id in new[] { "RLK_532", "WON_098", "SCH_147", "RLK_534", "DMF_119", "VAC_940", "ETC_084" })
++            Check(!meta.IsStandard(Cards.FromId(id)), id + " entered Standard");
++
++        Console.WriteLine("Discard Warlock OK");
++        return 0;
 +    }
 +}
 diff --git a/exp/tests/PirateWarriorProof.cs b/exp/tests/PirateWarriorProof.cs
@@ -1515,6 +1590,73 @@ index 0000000..f64e027
 +            hero.Health != expected || hero.BaseHealth != expected)
 +            throw new InvalidDataException($"Expected {expected} main cards and {expected} health at mulligan, " +
 +                $"got {player.DeckCards.Count} cards and {hero.Health}/{hero.BaseHealth} health.");
++    }
++}
+diff --git a/exp/tests/WarlockFixture.cs b/exp/tests/WarlockFixture.cs
+new file mode 100644
+index 0000000..b197b94
+--- /dev/null
++++ b/exp/tests/WarlockFixture.cs
+@@ -0,0 +1,61 @@
++using SabberStoneCore.Actions;
++using SabberStoneCore.Model.Decisions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class WarlockFixture
++{
++    internal static Game Start(ExperimentMeta meta)
++    {
++        var config = new GameConfig {
++            Player1Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
++            Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
++            StartPlayer = 1, SkipMulligan = true, History = true, RandomSeed = 260747,
++            FormatType = FormatType.FT_WILD, PoolFormat = GenerationFormat.Wild
++        };
++        ExperimentMeta.UseManifest(config, meta.Manifest);
++        var g = new Game(config);
++        g.StartGame();
++        foreach (var card in g.Player1.HandZone.ToArray()) g.Player1.HandZone.Remove(card);
++        g.Player1.BaseMana = 10;
++        return g;
++    }
++
++    internal static IEnumerable<IPlayable> Offers(Controller p) => p.Choice.Choices.Select(id => p.Game.IdEntityDic[id]);
++
++    internal static void Pick(Controller p, int cost)
++    {
++        var choice = p.Game.GetPendingDecisions().Single();
++        var answer = new DecisionAnswer(choice.Id, choice.ControllerId, [Offers(p).Single(c => c.Cost == cost).Id]);
++        Check(p.Game.TryAnswer(answer, out var reason), "choice rejected " + reason);
++    }
++
++    internal static Minion Summon(Controller p, string id)
++    {
++        var minion = (Minion)Entity.FromCard(p, Cards.FromId(id));
++        Generic.SummonBlock(p.Game, minion, -1, null);
++        return minion;
++    }
++
++    internal static IPlayable Give(Controller p, string id)
++    {
++        var card = Entity.FromCard(p, Cards.FromId(id));
++        Generic.AddHandPhase(p, card);
++        return card;
++    }
++
++    internal static IPlayable Play(Controller p, string id)
++    {
++        var card = Give(p, id);
++        Check(p.Game.Process(PlayCardTask.Any(p, card)), "failed to play " + id);
++        return card;
++    }
++
++    internal static void Check(bool value, string message)
++    {
++        if (!value) throw new InvalidDataException(message);
 +    }
 +}
 diff --git a/exp/tests/WarriorDepthsProof.cs b/exp/tests/WarriorDepthsProof.cs
@@ -2052,10 +2194,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..e2d04e3
+index 0000000..237a1f9
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,559 @@
+@@ -0,0 +1,723 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -2562,6 +2704,170 @@ index 0000000..e2d04e3
 +    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="640" />
 +    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
 +    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="RLK_532" ID="84248" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Walking Dead</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Taunt&lt;/b&gt;
++If you discard this minion, summon it.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="5" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1776" />
++    <Tag enumID="190" name="TAUNT" type="Int" value="1" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="11" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="335" name="InvisibleDeathrattle" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="WON_098" ID="102641" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Silverware Golem</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>If you discard this minion, summon it.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1898" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="335" name="InvisibleDeathrattle" type="Int" value="1" />
++    <Tag enumID="858" name="39380" type="Int" value="39380" />
++  </Entity>
++  <Entity CardID="SCH_147" ID="59605" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Boneweb Egg</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Deathrattle:&lt;/b&gt; Summon
++two 2/1 Spiders. If you
++discard this, trigger its
++&lt;b&gt;Deathrattle&lt;/b&gt;.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="217" name="DEATHRATTLE" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="335" name="InvisibleDeathrattle" type="Int" value="1" />
++    <Tag enumID="1452" name="COLLECTION_RELATED_CARD_DATABASE_ID" type="Int" value="60256" />
++  </Entity>
++  <Entity CardID="SCH_147t" ID="60256" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Boneweb Spider</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="1" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="20" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="DMF_119" ID="61648" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Wicked Whispers</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Discard your lowest Cost card. Give your minions +1/+1.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1466" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="DMF_119e" ID="61883" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Nightfall</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+1/+1.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1466" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="RLK_534" ID="84267" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Soul Barrage</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>When you play
++or discard this, deal $5 damage randomly split among all enemies.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1776" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="335" name="InvisibleDeathrattle" type="Int" value="1" />
++    <Tag enumID="349" name="ImmuneToSpellpower" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="VAC_940" ID="107797" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Party Fiend</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Battlecry:&lt;/b&gt; Summon two 1/1 Felbeasts. Deal 3 damage to your hero.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="1" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="15" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_940t" ID="107798" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Felbeast</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="1" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="15" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="ETC_084" CardTextBuilderType="7" ID="90996" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Felstring Harp</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Whenever your hero would
++take damage on your turn,
++restore #2 Health instead.
++Lose 1 Durability.</enUS>
++    </Tag>
++    <Tag enumID="32" name="TRIGGER_VISUAL" type="Int" value="1" />
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1809" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="7" />
++    <Tag enumID="203" name="RARITY" type="Int" value="4" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
 +  </Entity>
 +  <Entity CardID="TOY_605" ID="103441" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -4240,6 +4546,28 @@ Y&;R@X`u_m{0RR630Kjn>DJIhv06wmAWdHyG
 literal 0
 HcmV?d00001
 
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/CombatRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/CombatRules.cs
+index 55e43e6..f3838f1 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/CombatRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/CombatRules.cs
+@@ -62,8 +62,15 @@ namespace SabberStoneCore.Actions
+         internal static bool ReplaceDamage(Hero target, int damage)
+         {
+             var weapon = target?.Weapon;
+-            if (damage <= 0 || weapon == null || weapon.Durability <= 0 || weapon[GameTag.SILENCED] != 0
+-                || weapon[ReplaceHeroDamage] == 0) return false;
++            if (damage <= 0 || weapon == null || weapon.Durability <= 0 || weapon[GameTag.SILENCED] != 0)
++                return false;
++            if (weapon.Card.Id == "ETC_084" && target.Game.CurrentPlayer == target.Controller)
++            {
++                weapon.Damage++;
++                target.TakeHeal(weapon, 2);
++                return true;
++            }
++            if (weapon[ReplaceHeroDamage] == 0) return false;
+             weapon.Damage++;
+             return true;
+         }
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
 index bfbd2fa..449a296 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
@@ -4852,10 +5180,10 @@ index 0000000..84365c9
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildWarlock.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildWarlock.cs
 new file mode 100644
-index 0000000..4225f18
+index 0000000..35dacd1
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildWarlock.cs
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,116 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -4885,6 +5213,36 @@ index 0000000..4225f18
 +                TriggerActivation = TriggerActivation.HAND, TriggerSource = TriggerSource.SELF, SingleTask = effect
 +            };
 +            static Power PlayedOrDiscarded(ISimpleTask effect) => new Power { PowerTask = effect, Trigger = Discard(effect) };
++
++            static Power SummonOnDiscard() => new Power { Trigger = Discard(new CustomTask((g,c,s,t,k) => {
++                if (s is not Minion minion || minion.Zone != c.GraveyardZone || c.BoardZone.IsFull) return;
++                c.GraveyardZone.Remove(minion);
++                Generic.SummonBlock(g, minion, -1, minion);
++            })) };
++            Define(84248, "RLK_532", SummonOnDiscard());
++            Define(102641, "WON_098", SummonOnDiscard());
++
++            Define(60256, "SCH_147t", new Power());
++            Define(59605, "SCH_147", new Power {
++                DeathrattleTask = new SummonTask("SCH_147t", 2, SummonSide.DEATHRATTLE),
++                Trigger = Discard(new ActivateDeathrattleTask(EntityType.SOURCE))
++            });
++            Define(61883, "DMF_119e", new Power { Enchant = Enchants.Enchants.GetAutoEnchantFromText("DMF_119e") });
++            Define(61648, "DMF_119", new Power { PowerTask = ComplexTask.Create(
++                new CustomTask((g,c,s,t,k) => DiscardExtreme(c, false)),
++                new AddEnchantmentTask("DMF_119e", EntityType.MINIONS)) });
++
++            Define(84267, "RLK_534", PlayedOrDiscarded(SplitHits.Inline(5,
++                ComplexTask.DamageRandomTargets(1, EntityType.ENEMIES, 1), deathProcessing: false, spellDmg: true)));
++
++            Define(107798, "VAC_940t", new Power());
++            Define(107797, "VAC_940", new Power { PowerTask = new CustomTask((g,c,s,t,k) => {
++                // A full board stops the summon but never cancels the self-damage.
++                new SummonTask("VAC_940t", 2).Process(g,c,s,t,k);
++                c.Hero.TakeDamage((IPlayable)s, 3);
++            }) });
++            // Replace incoming damage before armor in CombatRules.
++            Define(90996, "ETC_084", new Power());
 +
 +            Define(56501, "BT_300", PlayedOrDiscarded(new DrawTask(3)));
 +            Define(102646, "WON_103", new Power {
