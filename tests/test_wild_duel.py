@@ -126,16 +126,18 @@ def test_evaluation_rejects_partial_training_range_overlap(tmp_path, decks):
 
 
 @requires_models
-def test_evaluation_excludes_known_training_seeds_from_checkpoint(tmp_path, decks):
+@pytest.mark.parametrize("seed, options", [(43, []), (50, ["--cross"])], ids=["training", "validation"])
+def test_evaluation_excludes_known_training_seeds_from_checkpoint(tmp_path, decks, seed, options):
     import torch
 
     data = torch.load(CANDIDATE, map_location="cpu", weights_only=True)
-    data["wild"]["training"]["seeds"] = [20, 43]
+    data["wild"]["training"]["seeds"] = [20, seed]
     candidate = tmp_path / "candidate.pt"
     torch.save(data, candidate)
     out = tmp_path / "run"
-    result = duel(decks, out, "--candidate", candidate, "--baseline", BASELINE, "--seeds", "2", "--timeout", "0.001")
-    assert result.returncode == 2 and "overlap" in result.stderr and "43" in result.stderr
+    result = duel(decks, out, "--candidate", candidate, "--baseline", BASELINE, "--seeds", "2",
+                  "--first", str(seed - 1), "--timeout", "0.001", *options)
+    assert result.returncode == 2 and "overlap" in result.stderr and str(seed) in result.stderr
     assert not out.exists()
 
 
@@ -159,3 +161,124 @@ def test_malformed_native_metrics_do_not_discard_other_valid_results(tmp_path, d
     assert result.returncode == 1 and (out / "report.json").exists(), result.stderr
     report = json.loads((out / "report.json").read_bytes())
     assert report["native"]["valid"] == 1 and report["anomalies"][0]["kind"] == "malformed"
+
+
+def test_cross_schedule_rotates_all_24_verified_decks_equally(tmp_path):
+    from collections import Counter, defaultdict
+
+    source = ROOT / "docs/wild-exit/evaluation/decks.json"
+    out = tmp_path / "plan"
+    result = duel(source, out, "--cross", "--schedule-only", "--seeds", "276")
+    assert result.returncode == 0, result.stderr
+    groups = defaultdict(list)
+    counts = Counter()
+    pairs = set()
+    for line in (out / "schedule.jsonl").read_bytes().splitlines():
+        row = json.loads(line)
+        a, b = row["Primary"], row["Opponent"]
+        assert a != b
+        groups[row["Seed"]].append((row["Ownership"], row["Seat"], a, b))
+        counts[a] += 1
+        pairs.add(frozenset((a, b)))
+    assert set(groups) == set(range(42, 318))
+    assert len(pairs) == 276
+    assert counts == dict.fromkeys(json.loads(source.read_bytes()), 46)
+    for games in groups.values():
+        _, _, a, b = min(games)
+        assert sorted(games) == [(0, 1, a, b), (0, 2, a, b), (1, 1, b, a), (1, 2, b, a)]
+
+
+@requires_models
+def test_cpu_cross_duel_uses_requested_pair_and_keeps_both_ownerships(tmp_path, decks):
+    pairs = tmp_path / "pairs.json"
+    pairs.write_text('[["暗牧", "海盗战"]]', encoding="utf-8")
+    out = tmp_path / "run"
+    result = duel(decks, out, "--candidate", CANDIDATE, "--baseline", BASELINE, "--workers", "4",
+                  "--cross", "--seeds", "1", "--pairs", pairs)
+    assert result.returncode == 0, result.stderr
+    rows = [json.loads(line) for line in (out / "games.jsonl").read_bytes().splitlines()]
+    assert sorted((r["Seed"], r["Ownership"], r["Seat"], r["Primary"], r["Opponent"]) for r in rows) == [
+        (42, 0, 1, "暗牧", "海盗战"), (42, 0, 2, "暗牧", "海盗战"),
+        (42, 1, 1, "海盗战", "暗牧"), (42, 1, 2, "海盗战", "暗牧"),
+    ]
+    report = json.loads((out / "report.json").read_bytes())
+    for role, path in (("candidate", CANDIDATE), ("baseline", BASELINE)):
+        assert report[role + "_sha256"] == hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    assert report["complete"] and report["native"]["valid"] == 4 and report["native"]["paired_seeds"] == 1
+    for row in rows:
+        assert row["AvgDecisionMs"] > 0 and row["Winner"] in (0, 1, 2)
+        assert row["OpponentAvgDecisionMs"] > 0 and row["OpponentSteps"] > 0
+        assert row["CandidateSha256"] == report["candidate_sha256"]
+        assert row["BaselineSha256"] == report["baseline_sha256"]
+        assert row["DecksSha256"] == report["decks_sha256"]
+
+
+def test_cross_analysis_counts_draws_excludes_bad_results_and_pairs_only_complete_groups(tmp_path, decks):
+    def game(seed, owner, seat, winner, **fields):
+        primary, opponent = ("暗牧", "海盗战") if owner else ("海盗战", "暗牧")
+        return dict(Seed=seed, Ownership=owner, Seat=seat, Primary=primary, Opponent=opponent,
+                    Winner=winner, AvgDecisionMs=4, Steps=5) | fields
+
+    rows = [
+        game(42, 0, 1, 1), game(42, 0, 2, 0), game(42, 1, 1, 2), game(42, 1, 2, 2),
+        game(43, 0, 1, 1), game(43, 0, 2, 2), game(43, 1, 1, 1), game(43, 1, 2, 1),
+        game(44, 0, 1, 0), game(44, 0, 2, 1),
+        game(45, 0, 1, 1), game(45, 0, 1, 2), game(45, 0, 2, -1, Error="timeout"),
+        game(45, 1, 1, 1, Primary="海盗战", Opponent="暗牧"), game(45, 1, 2, 2, TimedTurns=1.5),
+    ]
+    source = tmp_path / "games.jsonl"
+    source.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    labels = tmp_path / "types.json"
+    labels.write_text('{"海盗战":"快攻", "暗牧":"快攻"}', encoding="utf-8")
+    out = tmp_path / "analysis"
+    result = duel(decks, out, "--cross", "--seeds", "4", "--analyze-only", source, "--archetypes", labels)
+    assert result.returncode == 1, result.stderr
+    assert source.read_bytes() == (out / "games.jsonl").read_bytes()
+    report = json.loads((out / "report.json").read_bytes())
+    assert not report["complete"] and report["error_rate"] == 6 / 16
+    assert sorted(a["kind"] for a in report["anomalies"]) == [
+        "duplicate", "malformed", "missing", "missing", "timeout", "wrong_decks",
+    ]
+    native = report["native"]
+    assert (native["games"], native["valid"], native["wins"], report["losses"], native["draws"]) == (16, 10, 5, 3, 2)
+    assert native["winrate"] == 0.5 and native["avgDecisionMs"] == 4
+    assert native["S1"]["wins"] == 3 and native["S2"]["wins"] == 2
+    assert native["paired_seeds"] == 2 and native["mean_seed_wr"] == 0.625
+    assert native["seed_wr_ci95"] == pytest.approx([0.3800045, 0.8699955])
+    assert native["seed_win_counts"] == [0, 0, 1, 1, 0]
+    assert report["decks"]["海盗战"]["candidate"]["winrate"] == 3/6
+    assert report["decks"]["海盗战"]["baseline"]["winrate"] == 2/4
+    assert report["archetypes"]["快攻"]["candidate"]["winrate"] == 5/10
+    assert report["archetypes"]["快攻"]["baseline"]["winrate"] == 3/10
+
+
+def test_cross_analysis_rejects_mixed_weights_without_scoring_the_wrong_model(tmp_path, decks):
+    source = tmp_path / "games.jsonl"
+    labels = ["海盗战", "暗牧"]
+    games = [dict(Seed=42, Seat=seat, Ownership=i, Primary=labels[i], Opponent=labels[1-i], Winner=1,
+                  Steps=2, AvgDecisionMs=3, OpponentSteps=3, OpponentAvgDecisionMs=5, CandidateSha256="a"*64,
+                  BaselineSha256="b"*64, DecksSha256=hashlib.sha256(decks.read_bytes()).hexdigest())
+             for i in range(2) for seat in (1, 2)]
+    games[-1]["CandidateSha256"] = "c"*64
+    source.write_text("\n".join(map(json.dumps, games)), encoding="utf-8")
+    out = tmp_path / "analysis"
+    result = duel(decks, out, "--cross", "--seeds", "1", "--analyze-only", source)
+    assert result.returncode == 1, result.stderr
+    report = json.loads((out / "report.json").read_bytes())
+    assert not report["complete"] and report["anomalies"][0]["kind"] == "wrong_models"
+    assert report["native"]["paired_seeds"] == 0
+
+
+def test_offline_recheck_matches_first_wild_exit_evaluation(tmp_path):
+    original = ROOT / "docs/wild-exit/evaluation"
+    out = tmp_path / "analysis"
+    result = duel(original / "decks.json", out, "--analyze-only", original / "games.jsonl",
+                  "--first", "7800000", "--seeds", "200")
+    assert result.returncode == 0, result.stderr
+    archived = json.loads((original / "report.json").read_bytes())
+    report = json.loads((out / "report.json").read_bytes())
+    assert (original / "schedule.jsonl").read_bytes() == (out / "schedule.jsonl").read_bytes()
+    assert report["complete"] and report["decks"] == archived["decks"]
+    native = report["native"]
+    assert native == dict(archived["native"], seconds=None)
+    assert (native["valid"], native["wins"], native["paired_seeds"]) == (400, 199, 200)

@@ -23,11 +23,10 @@ def build_worker():
 
 
 def duel_schedule(worker, decks, first, seeds, output, **options):
-    # Both native modes choose the ordered pair with AutoRun.DeckPair(seed).
     command = auto.worker_command(worker, "autostone-duel", match_mode="wild", decks=decks.resolve(),
                                   first=first, seeds=seeds, **options)
     subprocess.run([*command, "schedule_only=1", f"out={output.resolve()}"], cwd=EXP, check=True)
     plan = eval_autostone.read_results(output)
-    if len(plan) != seeds * 2:
+    if len(plan) != seeds * (4 if "cross_pairs" in options else 2):
         raise ValueError("Incomplete native schedule")
     return command, plan

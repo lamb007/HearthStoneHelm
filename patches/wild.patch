@@ -1490,7 +1490,7 @@ index 25fae14..235a393 100644
      };
  
 diff --git a/exp/AutoStoneWorker.cs b/exp/AutoStoneWorker.cs
-index 1a47f3f..327c33e 100644
+index 1a47f3f..ef52b23 100644
 --- a/exp/AutoStoneWorker.cs
 +++ b/exp/AutoStoneWorker.cs
 @@ -3,6 +3,7 @@ using System.Globalization;
@@ -1656,17 +1656,59 @@ index 1a47f3f..327c33e 100644
                  Interlocked.Increment(ref games);
                  Interlocked.Add(ref steps, trace.Steps.Count);
                  Interlocked.Add(ref turnsSeat1, trace.TurnsSeat1);
-@@ -2679,7 +2706,18 @@ internal static partial class TurnValueExperiment
+@@ -2649,7 +2676,13 @@ internal static partial class TurnValueExperiment
+         [property: JsonIgnore] long DecisionTicks, double? MaxDecisionMs = null, double? MaxTurnMs = null,
+         double? AvgTurnMs = null, int? TimedTurns = null,
+         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string Error = null,
+-        int TurnsSeat1 = 0, int TurnsSeat2 = 0, int MissedFreeDamageSeat1 = 0, int MissedFreeDamageSeat2 = 0);
++        int TurnsSeat1 = 0, int TurnsSeat2 = 0, int MissedFreeDamageSeat1 = 0, int MissedFreeDamageSeat2 = 0,
++        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Ownership = null,
++        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string CandidateSha256 = null,
++        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string BaselineSha256 = null,
++        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string DecksSha256 = null,
++        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OpponentSteps = null,
++        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? OpponentAvgDecisionMs = null);
+ 
+     public static int AutoStoneDuel(string[] args) => AutoStoneDuelCore(args, mineHpProbe: false);
+ 
+@@ -2679,7 +2712,45 @@ internal static partial class TurnValueExperiment
              if (logTurns) AutopsyCheckOutputPaths(turnLogPath, search.EvDiagLog);
              if (search.ExplainLog.Length > 0) AutopsyCheckOutputPaths(search.ExplainLog, search.EvDiagLog);
          }
 -        var run = new AutoRun(options, seeds: 50);
 +        var run = new AutoRun(options, seeds: 50, mode: ExperimentMeta.ParseMode(options.GetValueOrDefault("match_mode", "standard")));
++        ImportedDeck[][] pairs = null;
++        if (options.TryGetValue("cross_pairs", out var pairsPath))
++        {
++            if (run.Codes == null || mineHpProbe)
++                throw new ArgumentException("cross_pairs requires a Wild duel.");
++            var labels = JsonSerializer.Deserialize<string[][]>(File.ReadAllText(pairsPath));
++            var decks = run.Decks.ToDictionary(d => d.Label);
++            if (labels is not { Length: > 0 } || labels.Any(pair => pair is not { Length: 2 } || pair[0] == pair[1]))
++                throw new ArgumentException("Expected pairs of distinct deck names.");
++            pairs = labels.Select(pair => pair.Select(name => decks[name]).ToArray()).ToArray();
++        }
++        (ImportedDeck, ImportedDeck) CrossPair(int seed, int ownership)
++        {
++            var pair = pairs[(seed - run.First) % pairs.Length];
++            return (pair[ownership], pair[1 - ownership]);
++        }
++
 +        if (!mineHpProbe && V7Int(options, "schedule_only", 0) == 1)
 +        {
 +            using var schedule = V7Output(outPath);
 +            foreach (int seed in Enumerable.Range(run.First, run.Games / 2))
 +            {
++                if (pairs != null)
++                {
++                    for (int ownership = 0; ownership < 2; ownership++)
++                    {
++                        var (a, b) = CrossPair(seed, ownership);
++                        for (int seat = 1; seat <= 2; seat++)
++                            AutoWrite(schedule, new { Seed = seed, Seat = seat, Ownership = ownership, Primary = a.Label, Opponent = b.Label });
++                    }
++                    continue;
++                }
 +                var (primary, opponent) = run.DeckPair(seed);
 +                for (int seat = 1; seat <= 2; seat++)
 +                    AutoWrite(schedule, new { Seed = seed, Seat = seat, Primary = primary.Label, Opponent = opponent.Label });
@@ -1676,7 +1718,72 @@ index 1a47f3f..327c33e 100644
          var v63 = AutoV63Context.Create(search, run.Brain);
          var truncOpp = AutoTruncOppContext.Create(search, options, run);
          int lethalMs = V7Int(options, "lethal_ms", 15);
-@@ -2875,7 +2913,7 @@ internal static partial class TurnValueExperiment
+@@ -2702,11 +2773,18 @@ internal static partial class TurnValueExperiment
+         var writers = logTurns ? AutopsyOpenOutputs(outPath, turnLogPath) : (V7Output(outPath), null);
+         using var output = writers.Item1;
+         using var turnOutput = writers.Item2;
+-        var results = new AutoDuelGame[run.Games];
++        int ownerships = pairs == null ? 1 : 2;
++        string candidateHash = pairs == null ? null : V7Required(options, "model_sha256");
++        string baselineHash = pairs == null ? null : V7Required(options, "opp_model_sha256");
++        string decksHash = pairs == null ? null : Convert.ToHexStringLower(
++            System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(options["decks"])));
++        var results = new AutoDuelGame[checked(run.Games * ownerships)];
+         int probeCount = 0;
+         var timer = Stopwatch.StartNew();
+-        run.Play(1, (index, seed, seat, _, primary, opponent) =>
++        run.Play(ownerships, (index, seed, seat, ownership, primary, opponent) =>
+         {
++            // Only the decks change. Both policies keep the original seed, seat and group 0.
++            if (pairs != null) (primary, opponent) = CrossPair(seed, ownership);
+             var (deck1, deck2) = seat == 1 ? (primary, opponent) : (opponent, primary);
+             var trace = new AutoMatchTrace(seed, deck1, deck2, run.Brain, captureOpening: false, privileged: false);
+             var learner = new AutoStoneSeatPolicy(model, seed, seat, primary, 0, lethalMs, search, trace, group: 0, mullDraws,
+@@ -2715,9 +2793,10 @@ internal static partial class TurnValueExperiment
+                 trace, learner, lethalCap, defenseCap);
+             int winner = -1, turns = 0;
+             string errorMessage = null;
++            AutoStoneSeatPolicy adversary = null;
+             try
+             {
+-                var adversary = opponentModel == null ? null : new AutoStoneSeatPolicy(
++                adversary = opponentModel == null ? null : new AutoStoneSeatPolicy(
+                     opponentModel, seed, 3 - seat, opponent, 0, lethalMs, opponentSearch, trace,
+                     group: 0, mullDraws, v63, truncOpp: truncOpp);
+                 (winner, turns) = AutoPlayMatch(run, seed, seat, primary, opponent, trace, learner, adversary, settings,
+@@ -2734,7 +2813,12 @@ internal static partial class TurnValueExperiment
+                 AutoLatency(learner.MaxDecisionTicks, learner.DecisionCount > 0 ? 1 : 0),
+                 AutoLatency(learner.MaxTurnTicks, learner.TimedTurns > 0 ? 1 : 0),
+                 AutoLatency(learner.DecisionTicks, learner.TimedTurns), learner.TimedTurns, errorMessage,
+-                trace.TurnsSeat1, trace.TurnsSeat2, trace.MissedFreeDamageSeat1, trace.MissedFreeDamageSeat2);
++                trace.TurnsSeat1, trace.TurnsSeat2, trace.MissedFreeDamageSeat1, trace.MissedFreeDamageSeat2,
++                Ownership: pairs == null ? null : ownership, CandidateSha256: candidateHash,
++                BaselineSha256: baselineHash, DecksSha256: decksHash,
++                OpponentSteps: pairs == null ? null : adversary?.DecisionCount,
++                OpponentAvgDecisionMs: pairs == null || adversary == null ? null :
++                    AutoLatency(adversary.DecisionTicks, adversary.DecisionCount));
+             results[index] = result;
+             if (!mineHpProbe) AutoWrite(output, result);
+             if (winner >= 0 && autopsy != null)
+@@ -2765,7 +2849,7 @@ internal static partial class TurnValueExperiment
+         var stats = Count(valid);
+         Console.WriteLine(JsonSerializer.Serialize(new
+         {
+-            games = run.Games, valid = stats.games, errors = run.Games - stats.games, stats.wins, stats.draws, stats.winrate,
++            games = results.Length, valid = stats.games, errors = results.Length - stats.games, stats.wins, stats.draws, stats.winrate,
+             S1 = SeatStats(1), S2 = SeatStats(2),
+             avgDecisionMs = AutoLatency(valid.Sum(g => g.DecisionTicks), valid.Sum(g => (long)g.Steps)),
+             avgSteps = valid.Length == 0 ? (double?)null : valid.Average(g => g.Steps),
+@@ -2777,7 +2861,7 @@ internal static partial class TurnValueExperiment
+             MissedFreeDamageSeat2 = valid.Sum(g => g.MissedFreeDamageSeat2),
+             seconds = timer.Elapsed.TotalSeconds
+         }));
+-        return valid.Length == run.Games ? 0 : 1;
++        return valid.Length == results.Length ? 0 : 1;
+ 
+         static (int games, int wins, int draws, double? winrate) Count(AutoDuelGame[] games)
+         {
+@@ -2875,7 +2959,7 @@ internal static partial class TurnValueExperiment
                  if (ev.EventType == AutoPlay + 1 && (TryCard(ev.SourceCardId)?.IsSecret == true ||
                      ev.SourceCardId == "UNKNOWN_SECRET" && !string.IsNullOrEmpty(ev.TargetCardId)))
                      secretLeaks++;
@@ -1685,7 +1792,7 @@ index 1a47f3f..327c33e 100644
                      (!string.IsNullOrEmpty(ev.SourceCardId) || !string.IsNullOrEmpty(ev.TargetCardId)))
                      hiddenChooseLeaks++;
              }
-@@ -2896,7 +2934,7 @@ internal static partial class TurnValueExperiment
+@@ -2896,7 +2980,7 @@ internal static partial class TurnValueExperiment
                          a.TargetIsOwnHero, a.TargetIsEnemyHero)).Count() < step.Actions.Length)
                      duplicate++;
                  if (step.Actions.Any(a => a.SourceTokenIdx < 1 &&
@@ -2203,6 +2310,65 @@ index ce8d0dc..b95a33b 100644
                  optional_settings = ("two_layer", "root_dedupe_pos", "anti_optimism", "exact_lethal",
                                       "ev_prior_lambda", "ev_rerank_top", "ev_worlds", "ev_rerank_rollout", "end_turn_completion")
                  for key in optional_settings:
+diff --git a/exp/eval_autostone.py b/exp/eval_autostone.py
+index 6236947..12c1c4a 100644
+--- a/exp/eval_autostone.py
++++ b/exp/eval_autostone.py
+@@ -189,6 +189,8 @@ def read_results(path):
+                 continue
+             row = json.loads(line)
+             key = row["Seed"], row["Seat"]
++            if "Ownership" in row:
++                key += (row["Ownership"],)
+             if key in rows:
+                 raise ValueError(f"Duplicate duel seed/seat {key} in {path}")
+             rows[key] = row
+@@ -222,9 +224,14 @@ def summarize(rows, baseline=None, seconds=None):
+         return dict(games=len(games), wins=wins, winrate=rate_success(wins, len(games)),
+                     wilson_ci95=wilson(wins, len(games)))
+ 
+-    pairs = [int(win(row)) + int(win(valid[seed, 2]))
+-             for (seed, seat), row in valid.items() if seat == 1 and (seed, 2) in valid]
+-    seed_rates = [pair / 2 for pair in pairs]
++    cross = any(len(key) == 3 for key in rows)
++    positions = [(1, 0), (2, 0), (1, 1), (2, 1)] if cross else [(1,), (2,)]
++    pairs = []
++    for seed in sorted({key[0] for key in valid}):
++        group = [(seed, *position) for position in positions]
++        if all(key in valid for key in group):
++            pairs.append(sum(win(valid[key]) for key in group))
++    seed_rates = [wins / len(positions) for wins in pairs]
+     seed_mean = mean(seed_rates) if seed_rates else None
+     seed_ci = [None, None]
+     if len(seed_rates) > 1:
+@@ -245,7 +252,7 @@ def summarize(rows, baseline=None, seconds=None):
+                    draws=sum(r["Winner"] == 0 for r in games),
+                    S1=seat_stats([r for r in games if r["Seat"] == 1]),
+                    S2=seat_stats([r for r in games if r["Seat"] == 2]),
+-                   paired_seeds=len(pairs), both_win=pairs.count(2), split=pairs.count(1), both_lose=pairs.count(0),
++                   paired_seeds=len(pairs),
+                    mean_seed_wr=seed_mean, seed_wr_ci95=seed_ci,
+                    avgDecisionMs=avg_decision_ms,
+                    avgTurnMs=avg_decision_ms if avg_turn_ms is None else avg_turn_ms,
+@@ -255,6 +262,18 @@ def summarize(rows, baseline=None, seconds=None):
+                    planReuseHits=hits, planReuseMisses=misses, planReuseRate=rate_success(hits, hits + misses),
+                    lethalHits=sum(r.get("LethalHits", 0) for r in games),
+                    lethalBoostHits=sum(r.get("LethalBoostHits", 0) for r in games), seconds=seconds)
++    if cross:
++        opposite = [(r["OpponentAvgDecisionMs"], r["OpponentSteps"])
++                    for r in games if r.get("OpponentAvgDecisionMs") is not None]
++        summary.update(games_per_seed=4, seed_win_counts=[pairs.count(i) for i in range(5)],
++                       opponentAvgDecisionMs=rate_success(sum(ms * n for ms, n in opposite),
++                                                           sum(n for _, n in opposite)))
++        for seat in (1, 2):
++            stats = summary[f"S{seat}"]
++            stats["draws"] = sum(r["Winner"] == 0 and r["Seat"] == seat for r in games)
++            stats["losses"] = stats["games"] - stats["wins"] - stats["draws"]
++    else:
++        summary.update(both_win=pairs.count(2), split=pairs.count(1), both_lose=pairs.count(0))
+     if baseline is not None:
+         summary["baseline"] = comparison(rows, baseline)
+     return summary
 diff --git a/exp/tests/AggroPriestProof.cs b/exp/tests/AggroPriestProof.cs
 new file mode 100644
 index 0000000..7721a76
