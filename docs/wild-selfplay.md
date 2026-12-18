@@ -3,10 +3,10 @@
 应用 HearthPilot 补丁后，在仓库根目录用 .NET 10 运行。两边均使用 FasterStone 的快速启发式策略，适合生成起步训练样本，无需模型或显卡。
 
 ```sh
-dotnet run --project hearthpilot/exp -c Release -- wild-selfplay decks=hearthpilot/exp/standard-decks-v3722.json first=42 seeds=1 out=runs/wild-42/games.jsonl
+dotnet run --project hearthpilot/exp -c Release -- wild-selfplay decks=docs/wild-run/pool.json first=42 seeds=1 out=runs/wild-42/games.jsonl
 ```
 
-使用[采集命令](wild-collection.md)生成 `train.json`，或将 `decks` 换成自己的 UTF-8 JSON 文件即可指定套牌。键为套牌名，值为套牌代码。下面的标准套牌也能用于狂野对局。
+使用[采集命令](wild-collection.md)生成 `train.json`，或示例使用经校验的[训练牌表](wild-run/pool.json)。标准预设中的克苏恩术和兆示术含狂野禁牌背叛者高弗雷，因此不要直接把 52 套标准预设整体传给狂野自博弈。将 `decks` 换成自己的 UTF-8 JSON 文件即可指定套牌。键为套牌名，值为套牌代码。下面的标准套牌也能用于狂野对局。
 
 ```json
 {

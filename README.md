@@ -57,6 +57,8 @@
 
 首次克隆请使用 `git clone --recurse-submodules <仓库地址>`。已有工作区在拉取更新后执行 `git submodule update --init --recursive`。详见[上游版本与同步流程](docs/upstreams.md)。 编译或运行前请执行 `python scripts/prepare_pilot.py` 应用狂野引擎补丁。
 
+Windows 玩家可在主控台使用[狂野只读 AI 提示](docs/wild-advisor.md)。手动选择套牌和导入的狂野模型后，自行排队、换牌和操作。
+
 ## 平台兼容性与路线图
 
 | 操作系统与硬件架构 | 当前支持状态 | 详细说明 |
