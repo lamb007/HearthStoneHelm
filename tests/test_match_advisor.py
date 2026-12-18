@@ -275,3 +275,24 @@ def test_wild_target_failure_never_uses_a_guess_or_old_continuation(tmp_path, mo
         assert "盾牌格挡" in advisor.match["recommendation"]
     finally:
         advisor.close()
+
+
+def test_wild_forge_advice_names_the_hand_card(tmp_path, monkeypatch):
+    advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
+    client.ready_info["implementedCards"].extend(["YOG_502", "YOG_502t"])
+    lines[67] = lines[67].replace(b"MINION", b"SPELL")
+    lines[68] = lines[68].replace(b"value=2", b"value=4")
+    lines[69] = lines[69].replace(b"ATK value=3", b"FORGE value=1")
+    lines[70] = lines[70].replace(b"HEALTH", b"DECK_ACTION_COST")
+    play = lines[88].replace(b"option 3", b"option 5").replace(b"error=NONE", b"error=REQ_ENOUGH_MANA")
+    replay = (b"".join(lines[:90]) + play).replace(b"FIR_929", b"YOG_502")
+    log.write_bytes(replay.replace("活体烈焰".encode(), "清理污染".encode()))
+    client.advise.return_value = {"ok": True, "line": [
+        {"type": "FORGE_CARD", "sourceEntityId": 34, "source": "YOG_502"},
+    ]}
+    try:
+        advisor.poll()
+        text = advisor.match["recommendation"]
+        assert "锻造" in text and "清理污染" in text
+    finally:
+        advisor.close()
