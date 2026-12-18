@@ -4,7 +4,7 @@
 
 按[引擎准备步骤](upstreams.md)应用补丁并重新编译。主控台选择狂野只读模式，导入并选定套牌，再[导入和启用狂野模型](wild-models.md)。首次使用默认标准模式。游戏中的天梯切换、排队和操作由玩家完成。选择标准模式可以回到原有流程。
 
-[当前扫描](wild-scan/current.md)中，6,506 个可构筑版本有 3,319 个标记已实现。25 套样本中只有海盗战能通过导入，另有 [249 种缺口](wild-scan/sample-gaps.csv)。[最初的扫描](wild-scan/report.md)保留用于对比。
+[当前扫描](wild-scan/current.md)中，6,506 个可构筑版本有 3,558 个标记已实现（54.7%）。[24 套目标](wild24/71.md)均可原码导入。全部样本通过 24/25，霍格宇宙战仍缺 [6 种主牌](wild-scan/current-gaps.csv)，三条备牌记录均属于奇利亚斯，未配置乐队经理备牌。历史对照见[首轮扫描](wild-scan/report.md)与[海盗战基线](wild-scan/baseline.md)。
 
 训练者可依次查看[训练套牌采集](wild-collection.md)、[自博弈](wild-selfplay.md)、[通用与专项训练](wild-training.md)、[配对评测](wild-evaluation.md)和[模型交付](wild-models.md)。另见[本次 GPU 训练记录](wild-run/README.md)。
 
@@ -48,7 +48,7 @@ python scripts/wild_scan.py --cards-only
 python -m unittest discover -s tests -p test_wild_scan.py -v
 ```
 
-默认输出至 `hearthpilot/data/wild/report/`，每次运行更新该目录的报告。扫描原始 25 套样本时，报告还会列出排除霍格宇宙战后的 24 套结果。用 [复验命令](wild24/21.md) 检查手动导入、选定、复制再导入和镜像对战。更新仓库快照时保留首轮的 `report.md` 和 `missing.csv`。输入文件每套牌以 `###` 和唯一名称开头，代码单独占一行。`--priority` 可重复指定。客户端与命令行默认共用 `arriver/cards.json`，正常使用无需联网。也可用 `--cards` 指定原扫描缓存 `hearthpilot/data/wild/260747/cards.json` 等同版文件。缺失时下载固定版本，损坏时停止校验。执行 `python scripts/wild_scan.py --refresh-cards` 可显式重新获取，SHA-256 匹配后才替换原文件。镜像地址可由 `HS_JSON_URL` 指定，同样需要通过校验。升级版本时在 `arriver/card_data.py` 同步更新 `BUILD`、`SHA256` 后再刷新并提交数据。
+默认输出至 `hearthpilot/data/wild/report/`，每次运行更新该目录的报告。扫描原始 25 套样本时，报告还会列出排除霍格宇宙战后的 24 套结果。用[全量复验命令](wild24/71.md)检查手动导入、选定、复制再导入和镜像对战。更新仓库快照时保留首轮的 `report.md` 和 `missing.csv`。输入文件每套牌以 `###` 和唯一名称开头，代码单独占一行。`--priority` 可重复指定。客户端与命令行默认共用 `arriver/cards.json`，正常使用无需联网。也可用 `--cards` 指定原扫描缓存 `hearthpilot/data/wild/260747/cards.json` 等同版文件。缺失时下载固定版本，损坏时停止校验。执行 `python scripts/wild_scan.py --refresh-cards` 可显式重新获取，SHA-256 匹配后才替换原文件。镜像地址可由 `HS_JSON_URL` 指定，同样需要通过校验。升级版本时在 `arriver/card_data.py` 同步更新 `BUILD`、`SHA256` 后再刷新并提交数据。
 
 套牌导入按可收藏英雄外观（`HERO_SKINS` 中的 `HERO`）的 DBF ID 识别职业。推演使用同职业基础英雄，原始代码保留外观。升级卡牌库后，在仓库根目录运行 `python -m scripts.generate_hero_skins` 重新生成 `hearthpilot/exp/DeckHeroes.cs`，将更新纳入 HearthPilot 补丁。运行 `python -m unittest discover -s tests -p test_hero_skins.py -v` 验证所有外观、弃牌术与非法构筑。
 

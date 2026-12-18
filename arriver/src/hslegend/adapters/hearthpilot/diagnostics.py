@@ -5,18 +5,36 @@ import re
 import subprocess
 import sys
 from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from card_data import BUILD, DEFAULT_CARDS, catalog
 
 PROJECT = Path(__file__).resolve().parents[5] / "tools/WildScan"
 STATUS = {True: "已实现", False: "效果未实现", None: "引擎未收录"}
+_scanner = ContextVar("wild_scan_dotnet", default=None)
 
 
-def scan(ids, decks):
+def _build():
     dotnet = os.getenv("HEARTHPILOT_DOTNET") or "dotnet"
     subprocess.run([dotnet, "build", PROJECT, "-c", "Release", "--nologo", "-v:q"],
                    check=True, stdout=sys.stderr)
+    return dotnet
+
+
+@contextmanager
+def scan_session():
+    """Build once for a verification run against an unchanged checkout."""
+    token = _scanner.set(_build())
+    try:
+        yield
+    finally:
+        _scanner.reset(token)
+
+
+def scan(ids, decks):
+    dotnet = _scanner.get() or _build()
     data = json.dumps({"Ids": sorted(ids), "Codes": list(decks.values())}).encode()
     raw = subprocess.check_output([dotnet, PROJECT / "bin/Release/net10.0/Experiment.dll"], input=data)
     result = json.loads(raw)
