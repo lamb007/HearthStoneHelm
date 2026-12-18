@@ -2078,10 +2078,10 @@ index 0000000..32604a1
 +}
 diff --git a/exp/tests/CthunPriestProof.cs b/exp/tests/CthunPriestProof.cs
 new file mode 100644
-index 0000000..8e1f0c0
+index 0000000..27a718a
 --- /dev/null
 +++ b/exp/tests/CthunPriestProof.cs
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,174 @@
 +using SabberStoneCore.Model.Decisions;
 +using SabberStoneCore.Actions;
 +using SabberStoneCore.Config;
@@ -2222,6 +2222,14 @@ index 0000000..8e1f0c0
 +            var p = Setup();
 +            Play(p, "VAC_457");
 +            Check(!p.BoardZone.Any() && !p.Opponent.BoardZone.Any(), "No resurrection without deaths");
++            var tied = p.Game.CloneExact(history: true).Player1;
++            Summon(tied.Opponent, "CS2_120").Destroy();
++            Summon(tied.Opponent, "CS2_182").Destroy();
++            Summon(tied.Opponent, "CS2_182").Destroy();
++            tied.Game.DeathProcessingAndAuraUpdate();
++            Play(tied, "VAC_457");
++            Check(!tied.BoardZone.Any() && tied.Opponent.BoardZone.Single().Card.Id == "CS2_182",
++                "Only the opponent has deaths, tied most expensive entries summon just once");
 +            Play(p, "TSC_210");
 +            Check(p.Choice == null, "No dredge on an empty deck");
 +            var solo = Summon(p, "CS2_182");
@@ -9153,10 +9161,10 @@ index 0000000..3efda57
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/CthunPriest.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/CthunPriest.cs
 new file mode 100644
-index 0000000..a5952c8
+index 0000000..399662a
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/CthunPriest.cs
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,133 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -9280,6 +9288,7 @@ index 0000000..a5952c8
 +                            .GroupBy(d => d.Definition.ReadDefinition().Cost)
 +                            .OrderByDescending(group => group.Key).FirstOrDefault()?.ToArray();
 +                        if (candidates == null) continue;
++                        if (candidates.Length > 1) g.OnRandomHappened(true);
 +                        var chosen = candidates[candidates.Length == 1 ? 0 : g.Random.Next(candidates.Length)];
 +                        var minion = (Minion)Entity.FromCard(owner, chosen.Definition.Materialize());
 +                        Generic.SummonBlock(g, minion, -1, s);
