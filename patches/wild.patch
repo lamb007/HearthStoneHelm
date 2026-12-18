@@ -3177,10 +3177,10 @@ index 0000000..e0de395
 +}
 diff --git a/exp/tests/PriestCopyProof.cs b/exp/tests/PriestCopyProof.cs
 new file mode 100644
-index 0000000..f11f0e6
+index 0000000..f7d4a41
 --- /dev/null
 +++ b/exp/tests/PriestCopyProof.cs
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,185 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -3302,6 +3302,9 @@ index 0000000..f11f0e6
 +        Play(swap, "SCH_159");
 +        Check(swap.HandZone.Select(c => c.Cost).SequenceEqual([3, 2]) &&
 +              swap.Opponent.HandZone.SequenceEqual(hand), "Illucia copies the enemy hand and leaves originals in place");
++        var view = FairBotState.Create(swap.Game, swap.PlayerId, 42, DeckStyle.Control);
++        Check(view.Facts.Own.Hand.All(card => card.Tags.All(pair => !PayloadRules.IsInternalTag(pair.Key) ||
++              !hand.Any(original => original.Id == pair.Value))), "No private original IDs in the advisor hand");
 +        var branch = Clone(swap);
 +        Play(swap, "CS2_120");
 +        Play(branch, "CS2_182");
@@ -13364,10 +13367,20 @@ index 7166471..09b962a 100644
  			// fire in the cleanup step, as after any other action, and so do deaths.
  			Game.DeathProcessingAndAuraUpdate();
 diff --git a/fasterstone/plugin/FairBotState.cs b/fasterstone/plugin/FairBotState.cs
-index 28ae69b..36063f6 100644
+index 28ae69b..1634458 100644
 --- a/fasterstone/plugin/FairBotState.cs
 +++ b/fasterstone/plugin/FairBotState.cs
-@@ -1468,6 +1468,8 @@ public sealed class FairBotState
+@@ -721,6 +721,9 @@ internal sealed class FairTags : IReadOnlyDictionary<GameTag, int>
+     internal FairTags(IEnumerable<KeyValuePair<GameTag, int>> native, int progress, int total, bool quest)
+     {
+ #if ENGINE_SOURCE
++        // A copied card reveals its definition, never the original's hidden hand/deck slot.
++        if (native is EntityData linked && linked.ContainsKey(SabberStoneCore.Actions.PayloadRules.OriginalEntity))
++            native = native.Where(pair => pair.Key != SabberStoneCore.Actions.PayloadRules.OriginalEntity);
+         if (!quest && native is EntityData cached)
+         {
+             Count = cached.GetSortedTagPairs(out keys, out values);
+@@ -1468,6 +1471,8 @@ public sealed class FairBotState
              // Tome forms are sampled from the artificial RNG. Guesses in a fair view count as misses.
              actor.NativeTags.Remove(SabberStoneCore.Actions.TurnQueueRules.TomeSelection);
              actor.NativeTags.Remove(SabberStoneCore.Actions.DiscoverRealRules.CorrectAnswer);
@@ -13376,7 +13389,7 @@ index 28ae69b..36063f6 100644
          }
          SabberStoneCore.Actions.DiscoverRealRules.RedactSuspiciousOffers(copy);
          foreach (var actor in copy.IdEntityDic.Values.Where(e => e.Controller.PlayerId != owner))
-@@ -1563,6 +1565,13 @@ public sealed class FairBotState
+@@ -1563,6 +1568,13 @@ public sealed class FairBotState
                      : samplingLedger.Sample(source, chooser, seed, retained, originals);
              bool sharedOriginals = fixedKnown != null;
              var worldChooser = world.Player1.PlayerId == owner ? world.Player1 : world.Player2;
@@ -13390,7 +13403,21 @@ index 28ae69b..36063f6 100644
              // Sampled own-deck slots carry the bot's belief of their origin.
              var sampledOrigins = new Dictionary<int, bool>();
  #else
-@@ -2533,6 +2542,9 @@ public sealed class FairBotState
+@@ -1981,6 +1993,13 @@ public sealed class FairBotState
+         foreach (var frame in assembleFrames)
+             foreach (var field in assembleBodyFields)
+                 if (ids.TryGetValue((int)field.GetValue(frame), out int mapped)) field.SetValue(frame, mapped);
++        // Keep private copy links in the simulation only, following the same anonymous slots.
++        foreach (var actor in visible)
++        {
++            const GameTag original = SabberStoneCore.Actions.PayloadRules.OriginalEntity;
++            if (ids.TryGetValue(actor[original], out int mapped)) actor[original] = mapped;
++            else if (privateIds.Contains(actor[original])) actor.NativeTags.Remove(original);
++        }
+         // Ido's retained-card tag points back to the spell's canonical slot.
+         foreach (var actor in visible)
+             if (ids.TryGetValue(actor[(GameTag)32120], out int mapped)) actor[(GameTag)32120] = mapped;
+@@ -2533,6 +2552,9 @@ public sealed class FairBotState
              case PlayerTaskType.HERO_ATTACK when target is ICharacter heroTarget:
                  task = HeroAttackTask.Any(player, heroTarget, skipPrePhase: true);
                  break;
