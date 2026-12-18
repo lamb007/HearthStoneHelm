@@ -45,7 +45,7 @@ index ed4f4e4..0f5ce0d 100644
              return "发现 / 抉择（弹出选项后自动推荐）"
          return f"{t} {src}" + (f" → {tgt}" if tgt else "")
 diff --git a/client/power_log_parser.py b/client/power_log_parser.py
-index 97e1f85..d55f75b 100644
+index 97e1f85..3c6c050 100644
 --- a/client/power_log_parser.py
 +++ b/client/power_log_parser.py
 @@ -93,13 +93,19 @@ def _event_card_id(cid, card_type):
@@ -74,7 +74,7 @@ index 97e1f85..d55f75b 100644
  
  ARRIVAL_LOCKS = {"BE_EVENT_100e": "MINION", "BE_EVENT_101e": "SPELL"}
 -PLAYER_SYNC_ENCHANTMENTS = frozenset({"BE_EVENT_103e", "BE_EVENT_108e"})
-+PLAYER_SYNC_ENCHANTMENTS = frozenset({"BE_EVENT_103e", "BE_EVENT_108e", "TTN_811e", "VAC_409e"})
++PLAYER_SYNC_ENCHANTMENTS = frozenset({"BE_EVENT_103e", "BE_EVENT_108e", "TTN_811e", "VAC_409e", "DEEP_020e", "GDB_145e"})
  HAND_LOCK_ENCHANTMENTS = frozenset({"CATA_215e", "EDR_526e", "EDR_234e2", "JAIL_987e", *ARRIVAL_LOCKS})
  PREPARE_ENCHANTMENTS = frozenset({"CAP_407e", "JAIL_907e", "JAIL_907e02"})
  SLEEP_ENCHANTMENTS = frozenset({"MEND_044e3"})
@@ -201,7 +201,15 @@ index 97e1f85..d55f75b 100644
                  return ("choice_update", None)
          elif self.pending_choice["type"] == "TARGET":
              choice_pid = self.player_names.get(self.pending_choice["player"])
-@@ -1442,10 +1467,48 @@ class PowerLogTracker:
+@@ -1293,6 +1318,7 @@ class PowerLogTracker:
+             opts.append({
+                 "entityId": eid,
+                 "cardId": cid,
++                "costKnown": bool(e.tag("COST")),
+                 "cost": e.itag("COST"),
+                 "attack": e.itag("ATK"),
+                 "health": e.itag("HEALTH"),
+@@ -1442,10 +1468,48 @@ class PowerLogTracker:
              return self.pending_choice["id"]
          return self.options_id
  
@@ -252,7 +260,7 @@ index 97e1f85..d55f75b 100644
          if kind == "END_TURN":
              # The client logs INVALID as the placeholder for its END_TURN row.
              return ("END_TURN", 0) in self.options
-@@ -1456,7 +1519,7 @@ class PowerLogTracker:
+@@ -1456,7 +1520,7 @@ class PowerLogTracker:
              return False
          ent = self.entities.get(source_id)
          target_id = step.get("targetEntityId", 0)
@@ -261,7 +269,7 @@ index 97e1f85..d55f75b 100644
              if (ent is None or ent.tag("ZONE") != "HAND" or target_id
                      or ent.itag("LITERALLY_UNPLAYABLE") != 0 or ent.itag("CANT_PLAY") != 0
                      or all(legal_targets)):
-@@ -1464,6 +1527,9 @@ class PowerLogTracker:
+@@ -1464,6 +1528,9 @@ class PowerLogTracker:
              state = self._hand_action_state(ent)
              pid = ent.itag("CONTROLLER") or self.local_player_id or 1
              mana = self._available_mana(pid)
@@ -271,7 +279,7 @@ index 97e1f85..d55f75b 100644
              if mana is not None and mana < ent.itag("DECK_ACTION_COST", 1):
                  return False
              if kind == "PREPARE_CARD":
-@@ -1476,7 +1542,7 @@ class PowerLogTracker:
+@@ -1476,7 +1543,7 @@ class PowerLogTracker:
                  state = self._hand_action_state(ent)
                  if state["cantPlay"]:
                      return False
@@ -280,7 +288,7 @@ index 97e1f85..d55f75b 100644
                      errors = {error for error, _ in entries if error != "NONE"}
                      if self._play_blocked_by_other_option(ent, errors, legal_targets[0]):
                          return False
-@@ -1547,6 +1613,7 @@ class PowerLogTracker:
+@@ -1547,6 +1614,7 @@ class PowerLogTracker:
          req = {
              "type": "mulligan",
              "deckName": self.deck_name,
@@ -288,7 +296,7 @@ index 97e1f85..d55f75b 100644
              "opponentClass": self._hero_class_of(opp_pid),
              "hasCoin": has_coin,
              "offered": offered,
-@@ -1578,6 +1645,8 @@ class PowerLogTracker:
+@@ -1578,6 +1646,8 @@ class PowerLogTracker:
                  "damage": weapon_ent.itag("DAMAGE"),
                  "storedSpellCardId": self._stored_spell_card_id(weapon_ent),
              }
@@ -297,7 +305,7 @@ index 97e1f85..d55f75b 100644
          return {
              "entityId": hero.id,
              "class": self._hero_class_of(pid),
-@@ -1609,12 +1678,12 @@ class PowerLogTracker:
+@@ -1609,12 +1679,12 @@ class PowerLogTracker:
          }
  
      def _old_god_abilities(self, entity):
@@ -313,7 +321,7 @@ index 97e1f85..d55f75b 100644
          parents, creators = [], []
          for child in self.entities.values():
              if not child.card_id.startswith(entity.card_id + "t") or child.tag("CARDTYPE") not in ("", "SPELL"):
-@@ -1628,14 +1697,16 @@ class PowerLogTracker:
+@@ -1628,14 +1698,16 @@ class PowerLogTracker:
          # Unrecognized Old Gods retain the original discovery from either tag.
          children = (parents or creators) if defaults is not None else parents + creators
          if children:
@@ -332,7 +340,7 @@ index 97e1f85..d55f75b 100644
              return []
          used = set()
          for child in self.entities.values():
-@@ -1660,18 +1731,19 @@ class PowerLogTracker:
+@@ -1660,18 +1732,19 @@ class PowerLogTracker:
              ct = e.tag("CARDTYPE")
              if ct not in ("MINION", "LOCATION"):
                  continue
@@ -356,7 +364,7 @@ index 97e1f85..d55f75b 100644
              )
              if ct == "MINION":
                  if "NUM_TURNS_IN_PLAY" not in e.tags and (e.itag("JUST_PLAYED") == 1 or e.itag("ATTACKABLE_BY_RUSH") == 1):
-@@ -1691,6 +1763,8 @@ class PowerLogTracker:
+@@ -1691,6 +1764,8 @@ class PowerLogTracker:
                              num_turns_in_play = max(2, num_turns_in_play)
              dormant_turns = self._attached_dormant_turns(e) if ct == "MINION" else 0
              dormant = max(e.itag("DORMANT"), dormant_turns)
@@ -365,7 +373,7 @@ index 97e1f85..d55f75b 100644
              dto = {
                  "entityId": e.id,
                  "zonePosition": e.itag("ZONE_POSITION"),
-@@ -1731,7 +1805,7 @@ class PowerLogTracker:
+@@ -1731,7 +1806,7 @@ class PowerLogTracker:
              }
              if ct == "MINION":
                  dto["enchantments"] = self._attached_enchantment_ids(e)
@@ -374,7 +382,7 @@ index 97e1f85..d55f75b 100644
                  dto["usedAbilities"] = used_abilities
                  dto["oldGodAbilities"] = self._old_god_abilities(e)
                  dto["oldGodActivationsThisTurn"] = raw_attacks
-@@ -1812,12 +1886,13 @@ class PowerLogTracker:
+@@ -1812,12 +1887,13 @@ class PowerLogTracker:
                      own_hand.append((e.itag("ZONE_POSITION", 99), {
                          "entityId": e.id, "cardId": e.card_id,
                          "cardType": ct, "zonePosition": e.itag("ZONE_POSITION"),
@@ -389,7 +397,7 @@ index 97e1f85..d55f75b 100644
                          "darkGiftCardId": self._dark_gift_card_id(e),
                          "storedSpellCardId": self._stored_spell_card_id(e),
                          **self._hand_action_state(e),
-@@ -1841,7 +1916,7 @@ class PowerLogTracker:
+@@ -1841,7 +1917,7 @@ class PowerLogTracker:
                          "questTotal": e.itag("QUEST_PROGRESS_TOTAL"),
                      })
                  if zone != "DECK" and e.card_id and creator == 0 and ct not in ("HERO", "HERO_POWER", "ENCHANTMENT"):
@@ -398,7 +406,7 @@ index 97e1f85..d55f75b 100644
              elif ctrl == opp_pid:
                  if zone == "HAND":
                      enemy_hand_count += 1
-@@ -1901,9 +1976,11 @@ class PowerLogTracker:
+@@ -1901,9 +1977,11 @@ class PowerLogTracker:
          req = {
              "type": "advise",
              "deckName": self.deck_name,
@@ -410,7 +418,7 @@ index 97e1f85..d55f75b 100644
              "ownPlayedCards": sorted({cid for (pid, _), plays in self.played_cards_by_turn.items()
                                        if pid == own_pid for _, cid in plays if cid}),
              "ownLastTurnPlayedCards": [cid for _, cid in self.played_cards_by_turn.get((own_pid, own_prev_turn), ()) if cid],
-@@ -1912,6 +1989,7 @@ class PowerLogTracker:
+@@ -1912,6 +1990,7 @@ class PowerLogTracker:
              "pendingChoice": self.pending_choice is not None,
              "weWentFirst": own_pe.itag("FIRST_PLAYER") == 1,
              "ownGainedArmorThisTurn": self.own_gained_armor_this_turn,
@@ -418,7 +426,7 @@ index 97e1f85..d55f75b 100644
              "ownSeteshTurns": own_setesh_turns,
              "ownHero": self._build_hero_dto(own_pid),
              "enemyHero": self._build_hero_dto(opp_pid),
-@@ -1922,6 +2000,7 @@ class PowerLogTracker:
+@@ -1922,6 +2001,7 @@ class PowerLogTracker:
              "enemyQuests": enemy_quests,
              "enemySecretCount": enemy_secret_count,
              "ownDeckRemaining": own_deck_remaining,
@@ -426,7 +434,7 @@ index 97e1f85..d55f75b 100644
              "ownActiveEnchantments": own_active_enchantments,
              "enemyHandCount": enemy_hand_count,
              "enemyDeckCount": enemy_deck_count,
-@@ -1951,7 +2030,8 @@ class PowerLogTracker:
+@@ -1951,7 +2031,8 @@ class PowerLogTracker:
          oh = req["ownHero"]
          eh = req["enemyHero"]
          w = oh.get("weapon")
@@ -436,7 +444,7 @@ index 97e1f85..d55f75b 100644
          progress = (req[prefix + field] for prefix in ("own", "enemy") for field in PROGRESS_FIELDS)
          return (
              req["turn"],
-@@ -1969,8 +2049,10 @@ class PowerLogTracker:
+@@ -1969,8 +2050,10 @@ class PowerLogTracker:
              eh["armor"],
              eh["cantAttack"],
              req["ownGainedArmorThisTurn"],
@@ -553,7 +561,7 @@ index 80cc141..ad8b4b3 100644
          self.tags(32, TRADEABLE=1, COST=7, DECK_ACTION_COST=1)
          self.options("NONE", "REQ_ENOUGH_MANA")
 diff --git a/client/tests/test_live_history.py b/client/tests/test_live_history.py
-index 396154e..32009b6 100644
+index 396154e..b988c60 100644
 --- a/client/tests/test_live_history.py
 +++ b/client/tests/test_live_history.py
 @@ -58,6 +58,19 @@ class LiveHistoryTests(unittest.TestCase):
@@ -625,7 +633,7 @@ index 396154e..32009b6 100644
      def test_state_signature_tracks_equipped_hammer_spell(self):
          self.turn(1)
          self.tracker.local_player_id = 1
-@@ -267,6 +315,30 @@ class LiveHistoryTests(unittest.TestCase):
+@@ -267,6 +315,40 @@ class LiveHistoryTests(unittest.TestCase):
          self.assertEqual("TLC_622", self.tracker.build_advise_request()["ownHero"]["weapon"]["storedSpellCardId"])
          self.assertNotEqual(before, self.tracker.state_signature())
  
@@ -653,11 +661,21 @@ index 396154e..32009b6 100644
 +        self.assertEqual(["TTN_800t2"], request["ownBoard"][0]["usedAbilities"])
 +        self.assertEqual(["VAC_409e"], [e["cardId"] for e in request["ownActiveEnchantments"]])
 +
++    def test_battlecry_and_portal_persist_across_requests(self):
++        self.entity(60, "CS2_182", 1, "HAND", "MINION")
++        self.entity(70, "DEEP_020e", 1, "PLAY", "ENCHANTMENT", ATTACHED=2)
++        self.entity(71, "GDB_145e", 1, "PLAY", "ENCHANTMENT", ATTACHED=2)
++        for bonus in (2, 4):
++            self.power(f"TAG_CHANGE Entity=71 tag=TAG_SCRIPT_DATA_NUM_1 value={bonus}")
++            active = self.tracker.build_advise_request()["ownActiveEnchantments"]
++            self.assertEqual([("DEEP_020e", 0), ("GDB_145e", bonus)],
++                             [(e["cardId"], e["scriptData1"]) for e in active])
++
      def test_player_attached_event_enchantments_are_synced(self):
          self.entity(60, "CS2_182", 1, "HAND", "MINION")
          self.entity(61, "CS2_120", 1, "HAND", "MINION")
 diff --git a/exp/AdvisorEngine.cs b/exp/AdvisorEngine.cs
-index c110545..7cc037c 100644
+index c110545..0a3c918 100644
 --- a/exp/AdvisorEngine.cs
 +++ b/exp/AdvisorEngine.cs
 @@ -6,6 +6,7 @@ using System.Text.Json;
@@ -676,7 +694,15 @@ index c110545..7cc037c 100644
          public string StoredSpellCardId { get; set; }
      }
  
-@@ -91,6 +93,7 @@ internal static partial class TurnValueExperiment
+@@ -66,6 +68,7 @@ internal static partial class TurnValueExperiment
+         public int EntityId { get; set; }
+         public string CardId { get; set; }
+         public string CardType { get; set; }
++        public bool CostKnown { get; set; } = true;
+         public int Cost { get; set; }
+         public int Attack { get; set; }
+         public int Health { get; set; }
+@@ -91,6 +94,7 @@ internal static partial class TurnValueExperiment
          public bool? Prepare { get; set; }
          public bool Preparing { get; set; }
          public bool Prepared { get; set; }
@@ -684,7 +710,7 @@ index c110545..7cc037c 100644
          public bool? Tradeable { get; set; }
          [JsonIgnore] internal bool ApplyDarkGiftStats { get; set; }
      }
-@@ -182,6 +185,57 @@ internal static partial class TurnValueExperiment
+@@ -182,6 +186,58 @@ internal static partial class TurnValueExperiment
  
      internal sealed class AdvisorRequest
      {
@@ -701,6 +727,7 @@ index c110545..7cc037c 100644
 +            OwnGainedArmorThisTurn = live.OwnGainedArmorThisTurn;
 +            OwnArmorChangedThisTurn = live.OwnArmorChangedThisTurn;
 +            OwnDeckStartedWithCthun = live.OwnDeckStartedWithCthun;
++            OwnDeckGenerated = live.OwnDeckGenerated;
 +            OwnCthunUsedAbilities = live.OwnCthunUsedAbilities;
 +            OwnCthunDiscount = live.OwnCthunDiscount;
 +            EnemyCthunUsedAbilities = live.EnemyCthunUsedAbilities;
@@ -742,7 +769,7 @@ index c110545..7cc037c 100644
          public string ChoiceLayout { get; set; } = "";
          public RewindContextDto RewindContext { get; set; }
          public string Type { get; set; } = "advise"; // "advise" | "mulligan" | "choose" | "ping"
-@@ -205,6 +259,7 @@ internal static partial class TurnValueExperiment
+@@ -205,6 +261,7 @@ internal static partial class TurnValueExperiment
          public bool WeWentFirst { get; set; } = true;
          public bool? IsOwnTurn { get; set; }
          public bool OwnGainedArmorThisTurn { get; set; }
@@ -750,7 +777,7 @@ index c110545..7cc037c 100644
          public bool OwnDeckStartedWithCthun { get; set; }
          public string[] OwnCthunUsedAbilities { get; set; } = [];
          public string[] EnemyCthunUsedAbilities { get; set; } = [];
-@@ -224,6 +279,7 @@ internal static partial class TurnValueExperiment
+@@ -224,6 +281,7 @@ internal static partial class TurnValueExperiment
          public int EnemyHeroPortal { get; set; }
          public int EnemyDrSummons { get; set; }
          public int[] EnemySpellSchools { get; set; } = [];
@@ -758,7 +785,7 @@ index c110545..7cc037c 100644
          public string[] OwnPlayedCards { get; set; } = [];
          public string[] OwnLastTurnPlayedCards { get; set; } = [];
          public string[] OpponentLastTurnOtherPlayedCards { get; set; } = [];
-@@ -241,6 +297,7 @@ internal static partial class TurnValueExperiment
+@@ -241,6 +299,7 @@ internal static partial class TurnValueExperiment
          public LiveSecretDto[] OwnSecrets { get; set; } = [];
          public LiveSecretDto[] EnemyQuests { get; set; } = [];
          public int EnemySecretCount { get; set; }
@@ -766,7 +793,7 @@ index c110545..7cc037c 100644
          public string[] OwnDeckRemaining { get; set; }
          public string[] OwnDeadMinions { get; set; } = [];
          public string[] EnemyDeadMinions { get; set; } = [];
-@@ -349,6 +406,7 @@ internal static partial class TurnValueExperiment
+@@ -349,6 +408,7 @@ internal static partial class TurnValueExperiment
          var enemyHeroCard = ResolveHeroCard(req.EnemyHero.CardId, enemyCls);
          var dummyCard = TryCard("CS2_182") ?? TryCard("GAME_005");
  
@@ -774,7 +801,7 @@ index c110545..7cc037c 100644
          var config = new GameConfig
          {
              Player1Name = "You", Player2Name = "Opponent",
-@@ -357,7 +415,7 @@ internal static partial class TurnValueExperiment
+@@ -357,7 +417,7 @@ internal static partial class TurnValueExperiment
              // Give enough dummy cards so StartGame + MainReady complete without fatigue.
              Player1Deck = Enumerable.Repeat(dummyCard, 10).ToList(),
              Player2Deck = Enumerable.Repeat(dummyCard, 10).ToList(),
@@ -783,7 +810,7 @@ index c110545..7cc037c 100644
              EnableCorpses = true, StartPlayer = 1, Shuffle = false,
              RandomSeed = Math.Max(1, req.Turn * 97 + req.OwnHand.Length * 13),
              SkipMulligan = false, History = true, Logging = false
-@@ -370,9 +428,26 @@ internal static partial class TurnValueExperiment
+@@ -370,9 +430,26 @@ internal static partial class TurnValueExperiment
  
          var p1 = game.Player1;
          var p2 = game.Player2;
@@ -812,7 +839,7 @@ index c110545..7cc037c 100644
              req.OwnDeckRemaining?.Contains("BE_013") == true ||
              req.OwnHand.Any(card => card.CardId == "BE_013") ||
              req.OwnBoard.Any(card => card.CardId == "BE_013") ||
-@@ -414,7 +489,7 @@ internal static partial class TurnValueExperiment
+@@ -414,7 +491,7 @@ internal static partial class TurnValueExperiment
  
          // Boards first so board auras (e.g., BE_729 spells cost +1) are active before syncing hand costs!
          var boardPairs = new List<(Minion Minion, LiveBoardEntityDto Live)>();
@@ -821,7 +848,7 @@ index c110545..7cc037c 100644
          PopulateBoard(game, p2, req.EnemyBoard, false, warnings, entityLabels, liveIds, boardPairs);
  
          // Own Hand (create at printed cost first, let live board auras apply, then adjust only permanent delta)
-@@ -424,7 +499,7 @@ internal static partial class TurnValueExperiment
+@@ -424,7 +501,7 @@ internal static partial class TurnValueExperiment
              if (!CanAddLiveCard(p1.HandZone, warnings, "Own hand")) break;
              bool isMinionFallback = string.Equals(hc.CardType, "MINION", StringComparison.OrdinalIgnoreCase);
              var card = SafeLookupCard(hc.CardId, fallbackMinion: isMinionFallback, warnings, "己方手牌");
@@ -830,7 +857,7 @@ index c110545..7cc037c 100644
              // TradeCardTask reads the card definition. Keep this override local to the live entity.
              if (hc.Tradeable is bool tradeable && tradeable != (card[GameTag.TRADEABLE] == 1))
              {
-@@ -449,6 +524,8 @@ internal static partial class TurnValueExperiment
+@@ -449,6 +526,8 @@ internal static partial class TurnValueExperiment
                  tags[GameTag.TAG_SCRIPT_DATA_NUM_1] = hc.ScriptData1;
              if (hc.ScriptData2 != 0) tags[GameTag.TAG_SCRIPT_DATA_NUM_2] = hc.ScriptData2;
              if (hc.PoweredUp && card.Id == "BE_EVENT_104") tags[(GameTag)31164] = 1;
@@ -839,7 +866,7 @@ index c110545..7cc037c 100644
              var ent = Entity.FromCard(p1, card, tags);
              RestoreLiveHandMember(p1.HandZone, ent);
              if (ent is Weapon hw && hc.Health > 0)
-@@ -519,6 +596,9 @@ internal static partial class TurnValueExperiment
+@@ -519,6 +598,9 @@ internal static partial class TurnValueExperiment
          }
  
          AttachLivePlayerEnchantments(game, p1, req.OwnActiveEnchantments, liveIds, warnings, "BE_EVENT_103e");
@@ -849,7 +876,7 @@ index c110545..7cc037c 100644
  
          // Enemy Hand placeholders (masked by FairBotState anyway)
          for (int i = 0; i < req.EnemyHandCount; i++)
-@@ -542,6 +622,7 @@ internal static partial class TurnValueExperiment
+@@ -542,6 +624,7 @@ internal static partial class TurnValueExperiment
          }
  
          // Own remaining deck (exact known cards!)
@@ -857,7 +884,7 @@ index c110545..7cc037c 100644
          foreach (var rawId in req.OwnDeckRemaining ?? Array.Empty<string>())
          {
              var cid = rawId?.Trim();
-@@ -549,7 +630,9 @@ internal static partial class TurnValueExperiment
+@@ -549,7 +632,15 @@ internal static partial class TurnValueExperiment
              if (!CanAddLiveCard(p1.DeckZone, warnings, "Own deck")) break;
              var c = TryCard(cid);
              if (c == null || !c.Implemented) c = dummyCard;
@@ -865,10 +892,16 @@ index c110545..7cc037c 100644
 +            else if (ownZilliax != null && cid is DeckbuildingRules.Zilliax or ZilliaxDeluxe.Cosmetic) c = ownZilliax;
 +            var card = Entity.FromCard(p1, c, new Dictionary<GameTag, int> { [GameTag.ZONE] = (int)Zone.DECK }, p1.DeckZone);
 +            if (mode == GenerationFormat.Wild && !generated.Remove(cid)) card[CostRules.LiveOriginalOwner] = p1.Id;
++        }
++        if (mode == GenerationFormat.Wild)
++        {
++            // The portal replaces the restored deck when its aura activates.
++            AttachLivePlayerEnchantments(game, p1, req.OwnActiveEnchantments, liveIds, warnings, "DEEP_020e");
++            AttachLivePlayerEnchantments(game, p1, req.OwnActiveEnchantments, liveIds, warnings, "GDB_145e");
          }
          // Enemy remaining deck placeholders
          for (int i = 0; i < req.EnemyDeckCount; i++)
-@@ -564,7 +647,7 @@ internal static partial class TurnValueExperiment
+@@ -564,7 +655,7 @@ internal static partial class TurnValueExperiment
          if (earlierOwnOldGod != null && req.OwnLastTurnPlayedCards?.Select(TryCard).Any(IsOldGod) == true)
              earlierOwnOldGod = null;
          game.SyncLiveTurnHistory(req.OwnGainedArmorThisTurn, opponentLastTurnPlayedMinions,
@@ -877,7 +910,7 @@ index c110545..7cc037c 100644
          var handManaSpent = handPairs
              .Select(pair => (pair.Ent, pair.Live, Threshold: pair.Ent.Card.Id switch
              {
-@@ -580,7 +663,14 @@ internal static partial class TurnValueExperiment
+@@ -580,7 +671,14 @@ internal static partial class TurnValueExperiment
                      0, pair.Threshold)))
              .ToArray();
          game.SyncLiveHandManaSpent(handManaSpent);
@@ -892,7 +925,7 @@ index c110545..7cc037c 100644
          if (req.OwnSeteshTurns > 0) game.SyncLiveSeteshCountdown(req.OwnSeteshTurns);
          if (req.OwnDeadMinions != null && req.OwnDeadMinions.Length > 0)
              game.SyncLiveOwnDeadMinions(req.OwnDeadMinions);
-@@ -773,6 +863,11 @@ internal static partial class TurnValueExperiment
+@@ -773,6 +871,11 @@ internal static partial class TurnValueExperiment
          if (dto.SpellsPlayedThisGame > 0)
              ctrl[GameTag.RETAIL_NUM_SPELLS_PLAYED_THIS_GAME] = Math.Min(dto.SpellsPlayedThisGame, 2048);
  
@@ -904,7 +937,7 @@ index c110545..7cc037c 100644
          ctrl.Hero.BaseHealth = Math.Max(1, dto.BaseHealth);
          ctrl.Hero.Damage = Math.Max(0, dto.Damage);
          ctrl.Hero.Armor = Math.Max(0, dto.Armor);
-@@ -801,6 +896,10 @@ internal static partial class TurnValueExperiment
+@@ -801,6 +904,10 @@ internal static partial class TurnValueExperiment
          }
          if (ctrl.Hero.HeroPower != null)
          {
@@ -915,7 +948,7 @@ index c110545..7cc037c 100644
              ctrl.Hero.HeroPower[GameTag.COST] = Math.Max(0, dto.HeroPowerCost);
              ctrl.Hero.HeroPower.IsExhausted = dto.HeroPowerExhausted;
              entityLabels[ctrl.Hero.HeroPower.Id] = ctrl.Hero.HeroPower.Card.Id;
-@@ -817,6 +916,11 @@ internal static partial class TurnValueExperiment
+@@ -817,6 +924,11 @@ internal static partial class TurnValueExperiment
                  [GameTag.DURABILITY] = Math.Max(1, dto.Weapon.Durability),
                  [GameTag.DAMAGE] = Math.Max(0, dto.Weapon.Damage)
              });
@@ -927,7 +960,7 @@ index c110545..7cc037c 100644
              ctrl.Hero.Weapon = wEnt;
              ctrl.Hero.EquippedWeapon = wEnt.Id;
              if (!string.IsNullOrEmpty(dto.Weapon.StoredSpellCardId))
-@@ -848,8 +952,14 @@ internal static partial class TurnValueExperiment
+@@ -848,8 +960,14 @@ internal static partial class TurnValueExperiment
          ctrl.Hero.AttackDamage = dto.Attack > 0 ? Math.Max(0, dto.Attack - weaponAtk - heroAuraAtk) : 0;
      }
  
@@ -943,7 +976,7 @@ index c110545..7cc037c 100644
          if (card.Id is not ("TLC_100t1" or "TLC_100t2" or "TLC_100t3") ||
              modularPart1 <= 0 || modularPart2 <= 0)
              return card;
-@@ -867,13 +977,13 @@ internal static partial class TurnValueExperiment
+@@ -867,13 +985,13 @@ internal static partial class TurnValueExperiment
  
      private static void PopulateBoard(Game game, Controller ctrl, LiveBoardEntityDto[] items, bool isOwn,
          List<string> warnings, Dictionary<int, string> entityLabels, Dictionary<int, int> liveIds,
@@ -959,7 +992,7 @@ index c110545..7cc037c 100644
              var tags = new Dictionary<GameTag, int>
              {
                  [GameTag.ZONE] = (int)Zone.PLAY,
-@@ -932,6 +1042,7 @@ internal static partial class TurnValueExperiment
+@@ -932,6 +1050,7 @@ internal static partial class TurnValueExperiment
                  ent[GameTag.EXHAUSTED] = b.Exhausted ? 1 : 0;
                  if (b.Cooldown > 0) ent[GameTag.LOCATION_ACTION_COOLDOWN] = b.Cooldown;
                  location.Location.UsesCompleted = ent[GameTag.DAMAGE];
@@ -967,7 +1000,7 @@ index c110545..7cc037c 100644
                  if (card.Id == "FIR_907" && b.ScriptData1 > 0)
                      location.Location.UsesCompleted = Math.Max(location.Location.UsesCompleted, b.ScriptData1 - 1);
              }
-@@ -1039,6 +1150,11 @@ internal static partial class TurnValueExperiment
+@@ -1039,6 +1158,11 @@ internal static partial class TurnValueExperiment
              // Bare IDs lack the cursed or devoured entity ID in TAG_SCRIPT_DATA_NUM_1.
              if (id is "GIL_614e2" or "LOOT_161e") continue;
              var ec = TryCard(id);
@@ -979,7 +1012,7 @@ index c110545..7cc037c 100644
              if (RequiresCapturedCard(ec)) continue;
              if (IsPureStatEnchantment(ec) && (b.Dormant <= 0 || b.Attack != m.Card.ATK || b.Health != m.Card.Health))
                  continue;
-@@ -1112,6 +1228,12 @@ internal static partial class TurnValueExperiment
+@@ -1112,6 +1236,12 @@ internal static partial class TurnValueExperiment
      private static void SyncLiveDormantMinion(Game game, Minion m, LiveBoardEntityDto b, List<string> warnings)
      {
          if (b.Dormant <= 0 || b.Silenced || DormantRules.HasState(m)) return;
@@ -992,7 +1025,7 @@ index c110545..7cc037c 100644
          var enchantmentIds = b.Enchantments ?? Array.Empty<string>();
          var statEnchantments = enchantmentIds
              .Select(TryCard)
-@@ -1162,7 +1284,8 @@ internal static partial class TurnValueExperiment
+@@ -1162,7 +1292,8 @@ internal static partial class TurnValueExperiment
          int tgtLive = overrideTargetLiveId > 0 ? overrideTargetLiveId : (liveIds?.GetValueOrDefault(action.Target) ?? 0);
          return new
          {
@@ -1002,7 +1035,101 @@ index c110545..7cc037c 100644
              source = LabelOf(action.Source),
              ability = abilityCardId ?? "",
              target = LabelOf(tgtSim),
-@@ -1519,43 +1642,15 @@ internal static partial class TurnValueExperiment
+@@ -1509,6 +1640,93 @@ internal static partial class TurnValueExperiment
+         ApplyDarkGiftStats = !string.IsNullOrEmpty(o.DarkGiftCardId)
+     };
+ 
++    // A choice in the log is already in progress. Score its remaining effect without
++    // replaying its source or generating a different set of offers.
++    private static bool ResolvesLiveChoice(AdvisorRequest req) =>
++        ExperimentMeta.ParseMode(req.MatchMode) == GenerationFormat.Wild &&
++        req.ChoiceSource is "WON_103" or "REV_507" or "WW_092" or "TOY_054" or "LEG_CS3_028" or "VAC_408" or "DEEP_026"
++            or "TID_714" or "TSC_940" or "TSC_210" or "TSC_654" or "TSC_916";
++
++    private static Game BuildChoiceOutcome(AdvisorRequest req, LiveHandCardDto opt, bool darkGift,
++        ExperimentMeta meta, List<string> warnings, out AdvisorRequest snapshot)
++    {
++        if (!ResolvesLiveChoice(req))
++        {
++            snapshot = BuildPostChoiceRequest(req, opt, darkGift);
++            return BuildLiveSnapshot(snapshot, meta, warnings, out _);
++        }
++
++        var ids = new Dictionary<int, int>();
++        var game = BuildLiveSnapshot(req, meta, warnings, out _, ids);
++        var p = game.Player1;
++        bool fromHand = req.ChoiceSource is "WON_103" or "REV_507";
++        var card = fromHand ? null : p.DeckZone.FirstOrDefault(c => c.Card.Id == opt.CardId);
++        if (card != null && opt.CostKnown) card.Cost = opt.Cost;
++        if (fromHand)
++        {
++            // A display can use a separate offer entity. Fall back to the visible
++            // card and cost when the hand entity ID isn't in the log.
++            var held = p.HandZone.FirstOrDefault(c => opt.EntityId > 0 && ids.GetValueOrDefault(c.Id) == opt.EntityId);
++            held ??= p.HandZone.FirstOrDefault(c => c.Card.Id == opt.CardId && (!opt.CostKnown || c.Cost == opt.Cost));
++            if (held == null) warnings.Add("无法匹配选中的手牌，跳过移除步骤。");
++            if (req.ChoiceSource == "WON_103")
++            {
++                if (held != null) Generic.DiscardBlock(p, held);
++                Generic.Draw(p);
++                Generic.Draw(p);
++            }
++            else if (held != null)
++            {
++                p.HandZone.Remove(held);
++                if (!Generic.ShuffleIntoDeck(p, p.Hero, held)) p.GraveyardZone.Add(held);
++            }
++        }
++        else if (card == null)
++            warnings.Add("无法在剩余牌库中匹配实际选项，保留原局面。");
++        else if (req.ChoiceSource == "WW_092")
++        {
++            var rejected = new List<IPlayable>();
++            foreach (var offer in req.ChoiceOptions.Where(o => o != opt))
++            {
++                var other = p.DeckZone.FirstOrDefault(c => c != card && !rejected.Contains(c) && c.Card.Id == offer.CardId);
++                if (other != null) rejected.Add(other);
++            }
++            Generic.Draw(p, card);
++            DiscoverRealRules.DestroyRejected(p, rejected);
++        }
++        else if (req.ChoiceSource is "TOY_054" or "LEG_CS3_028" or "VAC_408" or "DEEP_026")
++        {
++            Generic.Draw(p, card);
++            if (req.ChoiceSource == "DEEP_026" && card is Minion)
++                p.Hero.TakeHeal(p.Hero, card.Cost);
++            if (req.ChoiceSource == "VAC_408")
++                foreach (var copy in p.HandZone.Concat(p.DeckZone).Concat(p.BoardZone)
++                             .Where(c => c.Card.Identity == card.Card.Identity).ToArray())
++                    Generic.AddEnchantmentBlock(game, Cards.FromId("VAC_408e"), p.Hero, copy);
++        }
++        else
++        {
++            p.DeckZone.PutOnTop(card);
++            switch (req.ChoiceSource)
++            {
++                case "TID_714" when card.Cost > 0:
++                    p.Hero.GainArmor(p.BoardZone.FirstOrDefault(m => m.Card.Id == "TID_714") as IPlayable ?? p.Hero, card.Cost);
++                    break;
++                case "TSC_210" when card is Spell:
++                    Effects.ReduceCost(3).ApplyTo(card);
++                    break;
++                case "TSC_654" when card.Cost <= p.RemainingMana:
++                case "TSC_916" when req.OwnCardsPlayedThisTurn > 1:
++                    Generic.Draw(p);
++                    break;
++            }
++        }
++        game.ProcessTasks();
++        game.DeathProcessingAndAuraUpdate();
++        snapshot = new AdvisorRequest(req) { OwnDeckRemaining = p.DeckZone.Select(c => c.Card.Id).ToArray() };
++        return game;
++    }
++
+     private static AdvisorRequest BuildPostChoiceRequest(AdvisorRequest req, LiveHandCardDto opt, bool isDarkGiftDiscover)
+     {
+         var optSim = CloneWithDarkGiftApply(opt);
+@@ -1519,43 +1737,15 @@ internal static partial class TurnValueExperiment
          var deckRem = isSweetDreams
              ? new[] { opt.CardId }.Concat(req.OwnDeckRemaining ?? []).ToArray()
              : req.OwnDeckRemaining;
@@ -1048,7 +1175,7 @@ index c110545..7cc037c 100644
          };
      }
  
-@@ -1576,34 +1671,13 @@ internal static partial class TurnValueExperiment
+@@ -1576,34 +1766,13 @@ internal static partial class TurnValueExperiment
              HeroPowerExhausted = true, Weapon = req.OwnHero.Weapon,
              SpellsPlayedThisGame = req.OwnHero.SpellsPlayedThisGame
          };
@@ -1089,7 +1216,7 @@ index c110545..7cc037c 100644
          };
      }
  
-@@ -1612,30 +1686,14 @@ internal static partial class TurnValueExperiment
+@@ -1612,30 +1781,14 @@ internal static partial class TurnValueExperiment
      {
          int mana = req.OwnHero.BaseMana - req.OwnHero.UsedMana + req.OwnHero.TempMana;
          if (requirePlayable && mana < opt.Cost) return null;
@@ -1128,7 +1255,7 @@ index c110545..7cc037c 100644
          };
          var gNow = BuildLiveSnapshot(nowReq, meta, warnings ?? [], out _);
          var wCard = TryCard("BE_055t");
-@@ -1682,33 +1740,14 @@ internal static partial class TurnValueExperiment
+@@ -1682,33 +1835,14 @@ internal static partial class TurnValueExperiment
                  }
              }).ToArray();
          }
@@ -1167,7 +1294,7 @@ index c110545..7cc037c 100644
          };
  
          var gPlain = BuildLiveSnapshot(probeReq, meta, warnings ?? [], out _);
-@@ -1827,8 +1866,13 @@ internal static partial class TurnValueExperiment
+@@ -1827,8 +1961,13 @@ internal static partial class TurnValueExperiment
      // validate-decks <raw.json>
      public static int ValidateDecks(string[] args)
      {
@@ -1183,8 +1310,29 @@ index c110545..7cc037c 100644
          using var doc = JsonDocument.Parse(File.ReadAllText(args[0]));
          var results = new List<object>();
          foreach (var el in doc.RootElement.EnumerateArray())
+@@ -2208,9 +2347,8 @@ internal static partial class TurnValueExperiment
+                     {
+                         var opt = optList[oi];
+                         var wOpt = new List<string>();
+-                        var optReq = BuildPostChoiceRequest(req, opt, isDarkGiftDiscover);
+-                        var gOpt = BuildLiveSnapshot(optReq, meta, wOpt, out _);
+-                        int seedC = unchecked(9173 * gOpt.Turn + optReq.OwnHand.Length * 37 + oi * 13 + 17);
++                        var gOpt = BuildChoiceOutcome(req, opt, isDarkGiftDiscover, meta, wOpt, out _);
++                        int seedC = unchecked(9173 * gOpt.Turn + gOpt.Player1.HandZone.Count * 37 + oi * 13 + 17);
+                         var viewC = pilot.Options.FairViewFactory(gOpt, gOpt.Player1.PlayerId, seedC, LabDeckStyles.StyleFor(LabArchetype(primary)));
+                         double tVal = 0;
+                         FairBotState endState = viewC;
+@@ -2242,7 +2380,7 @@ internal static partial class TurnValueExperiment
+                     double bestReplyC = evals.Count > 0 ? evals.Max(e => e.TacticalVal) : 0;
+                     // If all options are unplayable this turn (e.g. 0 mana left right after playing Discover source),
+                     // or evaluating Dark Gift payoffs (whose bonus stats/keywords matter on play), run a fast next-turn probe.
+-                    bool allTied = evals.Count > 1 && (evals.Max(e => e.TacticalVal) - evals.Min(e => e.TacticalVal)) < 0.05;
++                    bool allTied = !ResolvesLiveChoice(req) && evals.Count > 1 && (evals.Max(e => e.TacticalVal) - evals.Min(e => e.TacticalVal)) < 0.05;
+                     var nextTurnBonus = new double[evals.Count];
+                     if (allTied || isDarkGiftDiscover)
+                     {
 diff --git a/exp/AutoStoneAdvisor.cs b/exp/AutoStoneAdvisor.cs
-index 988619f..53e4652 100644
+index 988619f..093ecff 100644
 --- a/exp/AutoStoneAdvisor.cs
 +++ b/exp/AutoStoneAdvisor.cs
 @@ -46,8 +46,11 @@ internal static partial class TurnValueExperiment
@@ -1294,6 +1442,28 @@ index 988619f..53e4652 100644
                      var before = BuildLiveSnapshot(ctx.Before, meta, [], out _, ids);
                      int seed = unchecked(before.Turn * 9173 + before.Player1.HandZone.Count * 37);
                      int ResolveSimId(int liveId)
+@@ -721,10 +741,8 @@ internal static partial class TurnValueExperiment
+             {
+                 try
+                 {
+-                    var snapshot = BuildPostChoiceRequest(req, options[i], darkGift);
+-                    var game = BuildLiveSnapshot(snapshot, meta, [], out _);
+-                    int slot = Array.FindIndex(snapshot.OwnHand, c => c.EntityId == options[i].EntityId);
+-                    if (slot >= 0 && snapshot.OwnHand.Length > req.OwnHand.Length)
++                    var game = BuildChoiceOutcome(req, options[i], darkGift, meta, [], out var snapshot);
++                    if (!ResolvesLiveChoice(req) && snapshot.OwnHand.Length > req.OwnHand.Length)
+                     {
+                         int sourceId = game.Player1.HandZone.Last().Id;
+                         playable[i] = game.Player1.Options().Any(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD &&
+@@ -736,7 +754,7 @@ internal static partial class TurnValueExperiment
+             }
+             var values = OptionValues();
+             bool allTied = values.Max() - values.Min() < 0.05;
+-            if (allTied || darkGift || playable.Any(p => !p))
++            if (!ResolvesLiveChoice(req) && (allTied || darkGift || playable.Any(p => !p)))
+             {
+                 var probes = new List<(int Option, int Sample)>();
+                 for (int i = 0; i < options.Length; i++)
 diff --git a/exp/AutoStoneSrbRender.cs b/exp/AutoStoneSrbRender.cs
 index 25fae14..235a393 100644
 --- a/exp/AutoStoneSrbRender.cs
@@ -1606,7 +1776,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..fac7634 100644
+index e6a49a1..0f5a640 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1617,7 +1787,7 @@ index e6a49a1..fac7634 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,59 @@ internal static class Experiment
+@@ -28,6 +29,60 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1639,6 +1809,7 @@ index e6a49a1..fac7634 100644
 +        if (args.FirstOrDefault() == "wild-golganneth-verify") return TurnValueExperiment.VerifyShaman();
 +        if (args.FirstOrDefault() == "wild-zephrys-verify") return ZephrysProof.Run();
 +        if (args.FirstOrDefault() == "wild-counter-verify") return CounterProof.Run();
++        if (args.FirstOrDefault() == "wild-live-verify") return TurnValueExperiment.VerifyWildLive();
 +        if (args.FirstOrDefault() == "wild-mage-verify") return TurnValueExperiment.VerifyMageControl();
 +        if (args.FirstOrDefault() == "wild-mage-mana-verify") return MageManaProof.Run();
 +        if (args.FirstOrDefault() == "wild-fireball-verify") return FireballProof.Run();
@@ -1677,7 +1848,7 @@ index e6a49a1..fac7634 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +90,7 @@ internal static class Experiment
+@@ -36,6 +91,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1685,7 +1856,7 @@ index e6a49a1..fac7634 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +105,7 @@ internal static class Experiment
+@@ -50,6 +106,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1693,7 +1864,7 @@ index e6a49a1..fac7634 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +212,7 @@ internal static class Experiment
+@@ -156,7 +213,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1702,7 +1873,7 @@ index e6a49a1..fac7634 100644
              return 2;
          }
          try
-@@ -214,7 +270,7 @@ internal static class Experiment
+@@ -214,7 +271,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1711,7 +1882,7 @@ index e6a49a1..fac7634 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +319,13 @@ internal static class Experiment
+@@ -263,9 +320,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1728,7 +1899,7 @@ index e6a49a1..fac7634 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +339,7 @@ internal static class Experiment
+@@ -279,7 +340,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1737,7 +1908,7 @@ index e6a49a1..fac7634 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +353,7 @@ internal static class Experiment
+@@ -293,7 +354,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -2808,10 +2979,10 @@ index 0000000..27a718a
 +}
 diff --git a/exp/tests/DirtyPriestProof.cs b/exp/tests/DirtyPriestProof.cs
 new file mode 100644
-index 0000000..aa5cd8b
+index 0000000..df095b5
 --- /dev/null
 +++ b/exp/tests/DirtyPriestProof.cs
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,172 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -2841,15 +3012,7 @@ index 0000000..aa5cd8b
 +        }
 +        catch (ArgumentException e) when (e.Message.Contains("invalid cards for PRIEST: VAC_408")) { }
 +
-+        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
-+        Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
-+              Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligans");
-+        foreach (var player in new[] { game.Player1, game.Player2 })
-+        {
-+            foreach (var card in player.HandZone.ToArray()) player.SetasideZone.Add(player.HandZone.Remove(card));
-+            foreach (var card in player.DeckZone.ToArray()) player.SetasideZone.Add(player.DeckZone.Remove(card));
-+        }
-+        game.Player1.BaseMana = 10;
++        var game = PriestFixture.EmptyGame(deck, meta);
 +        Controller Setup() => game.CloneExact(history: true).Player1;
 +
 +        foreach (bool forge in new[] { false, true })
@@ -4088,10 +4251,10 @@ index 0000000..7030c34
 +}
 diff --git a/exp/tests/HighlanderPriestProof.cs b/exp/tests/HighlanderPriestProof.cs
 new file mode 100644
-index 0000000..a5bddd2
+index 0000000..2b4160d
 --- /dev/null
 +++ b/exp/tests/HighlanderPriestProof.cs
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,191 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -4115,15 +4278,7 @@ index 0000000..a5bddd2
 +              "Twenty unique main cards and one separate Mysterious Visitor in the band");
 +        foreach (var id in new[] { "MIS_919", "TSC_209", "TTN_429", "WW_384" })
 +            Check(!meta.IsStandard(Cards.FromId(id)), id + " entered Standard");
-+        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
-+        Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
-+              Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligans");
-+        foreach (var player in new[] { game.Player1, game.Player2 })
-+        {
-+            foreach (var card in player.HandZone.ToArray()) player.SetasideZone.Add(player.HandZone.Remove(card));
-+            foreach (var card in player.DeckZone.ToArray()) player.SetasideZone.Add(player.DeckZone.Remove(card));
-+        }
-+        game.Player1.BaseMana = 10;
++        var game = PriestFixture.EmptyGame(deck, meta);
 +        Controller Setup() => game.CloneExact(history: true).Player1;
 +
 +        Minion Summon(Controller p, string id)
@@ -6851,10 +7006,10 @@ index 0000000..e0de395
 +}
 diff --git a/exp/tests/PriestCopyProof.cs b/exp/tests/PriestCopyProof.cs
 new file mode 100644
-index 0000000..f7d4a41
+index 0000000..cdaf8fc
 --- /dev/null
 +++ b/exp/tests/PriestCopyProof.cs
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,177 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -6873,15 +7028,7 @@ index 0000000..f7d4a41
 +        var deck = ImportedDeck.Parse("Copies", Code, meta);
 +        foreach (var id in new[] { "REV_011", "REV_246", "REV_253", "SCH_159" })
 +            Check(!meta.IsStandard(deck.Main.First(c => c.Id == id)), id + " entered Standard");
-+        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
-+        Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
-+              Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligans");
-+        foreach (var player in new[] { game.Player1, game.Player2 })
-+        {
-+            foreach (var card in player.HandZone.ToArray()) player.SetasideZone.Add(player.HandZone.Remove(card));
-+            foreach (var card in player.DeckZone.ToArray()) player.SetasideZone.Add(player.DeckZone.Remove(card));
-+        }
-+        game.Player1.BaseMana = 10;
++        var game = PriestFixture.EmptyGame(deck, meta);
 +        Controller Setup() => game.CloneExact(history: true).Player1;
 +
 +        var p = Setup();
@@ -7038,6 +7185,33 @@ index 0000000..f7d4a41
 +    static void Check(bool condition, string message)
 +    {
 +        if (!condition) throw new InvalidDataException(message);
++    }
++}
+diff --git a/exp/tests/PriestFixture.cs b/exp/tests/PriestFixture.cs
+new file mode 100644
+index 0000000..f159fad
+--- /dev/null
++++ b/exp/tests/PriestFixture.cs
+@@ -0,0 +1,21 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Model;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class PriestFixture
++{
++    internal static Game EmptyGame(ImportedDeck deck, ExperimentMeta meta)
++    {
++        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++        WarlockFixture.Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
++              Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligans");
++        foreach (var player in new[] { game.Player1, game.Player2 })
++        {
++            foreach (var card in player.HandZone.ToArray()) player.SetasideZone.Add(player.HandZone.Remove(card));
++            foreach (var card in player.DeckZone.ToArray()) player.SetasideZone.Add(player.DeckZone.Remove(card));
++        }
++        game.Player1.BaseMana = 10;
++        return game;
 +    }
 +}
 diff --git a/exp/tests/RampProof.cs b/exp/tests/RampProof.cs
@@ -9772,6 +9946,117 @@ index 0000000..910766b
 +    private static void Check(bool condition, string message)
 +    {
 +        if (!condition) throw new InvalidDataException(message);
++    }
++}
+diff --git a/exp/tests/WildLiveProof.cs b/exp/tests/WildLiveProof.cs
+new file mode 100644
+index 0000000..68462e1
+--- /dev/null
++++ b/exp/tests/WildLiveProof.cs
+@@ -0,0 +1,105 @@
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++using static WarlockFixture;
++
++internal static partial class TurnValueExperiment
++{
++    internal static int VerifyWildLive()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        AdvisorRequest Live() => new() {
++            MatchMode = "wild", IsOwnTurn = true, Turn = 9,
++            OwnHero = new() { EntityId = 20, BaseMana = 10 },
++            EnemyHero = new() { EntityId = 21 },
++            OwnDeckRemaining = ["CS2_182", "CS2_182"]
++        };
++        var req = Live();
++        req.OwnDeckGenerated = ["CS2_182"];
++        var choice = BuildPostChoiceRequest(req, new() { CardId = "GAME_005", EntityId = 22 }, false);
++        var player = BuildLiveSnapshot(choice, meta, [], out _).Player1;
++        Summon(player, "WW_430");
++        Generic.Draw(player);
++        Generic.Draw(player);
++        Check(player.HandZone.Where(c => c.Card.Id == "CS2_182").Select(c => c.Cost).Order().SequenceEqual([1, 4]),
++            "After a choice only the generated Yeti receives Tae'thelan's discount");
++        req = Live();
++        req.OwnActiveEnchantments = [new() { CardId = "DEEP_020e", EntityId = 30 }];
++        player = BuildLiveSnapshot(req, meta, [], out _).CloneExact(history: true).Player1;
++        Play(player, "EX1_015");
++        Check(player.HandZone.Count == 2, "Live Brann doubles the next Battlecry");
++
++        foreach (int bonus in new[] { 2, 4 })
++        {
++            req.OwnActiveEnchantments = [new() { CardId = "GDB_145e", EntityId = 31, ScriptData1 = bonus }];
++            player = BuildLiveSnapshot(req, meta, [], out _).CloneExact(history: true).Player1;
++            Check(player.DeckZone.Count == 30 && player.DeckZone.OfType<Minion>().All(m => m.AttackDamage == m.Card.ATK + bonus),
++                "Live portal restores current growth");
++            Check(player.Game.Process(EndTurnTask.Any(player)) &&
++                player.DeckZone.OfType<Minion>().All(m => m.AttackDamage == m.Card.ATK + bonus + 2),
++                "Live portal keeps growing after restore");
++        }
++        req = Live();
++        req.ChoiceSource = "TID_714";
++        req.OwnDeckRemaining = ["CS2_182", "CS2_120", "GAME_005"];
++        req.ChoiceOptions = [
++            new() { EntityId = 40, CardId = "CS2_182", Cost = 3 },
++            new() { EntityId = 41, CardId = "GAME_005", Cost = 0 }
++        ];
++        Controller PickLive(int index)
++        {
++            return BuildChoiceOutcome(req, req.ChoiceOptions[index], false, meta, [], out _)
++                .CloneExact(history: true).Player1;
++        }
++        player = PickLive(0);
++        var other = PickLive(1);
++        Check(player.DeckZone.Count == 3 && player.DeckZone.TopCard.Card.Id == "CS2_182" &&
++            player.Hero.Armor == 3 && player.HandZone.IsEmpty, "Dredge the discounted card and gain its cost in armor");
++        Check(other.DeckZone.TopCard.Card.Id == "GAME_005" && other.Hero.Armor == 0 && other.HandZone.IsEmpty,
++            "Independent live Dredge option");
++        req = Live();
++        req.ChoiceSource = "WON_103";
++        req.OwnDeckRemaining = ["GAME_005", "CS2_120", "CS2_120"];
++        req.OwnHand = [
++            new() { EntityId = 50, CardId = "CS2_182", Cost = 1 },
++            new() { EntityId = 51, CardId = "CS2_182", Cost = 4 }
++        ];
++        req.ChoiceOptions = [req.OwnHand[1], req.OwnHand[0]];
++        player = PickLive(0);
++        other = PickLive(1);
++        Check(player.HandZone.Count == 3 && player.HandZone.Single(c => c.Card.Id == "CS2_182").Cost == 1 &&
++            player.DeckZone.Count == 1 && player.GraveyardZone.Any(c => c.Card.Id == "CS2_182"),
++            "Discard the selected hand entity, then draw two");
++        Check(other.HandZone.Single(c => c.Card.Id == "CS2_182").Cost == 4 && req.OwnHand.Length == 2,
++            "Opposite choice leaves the other copy and original snapshot intact");
++
++        req = Live();
++        req.ChoiceSource = "WW_092";
++        req.OwnDeckRemaining = ["GAME_005", "GAME_005", "WW_441", "CS2_120", "CS2_182"];
++        req.ChoiceOptions = [
++            new() { EntityId = 60, CardId = "WW_441", Cost = 3 },
++            new() { EntityId = 61, CardId = "CS2_120", Cost = 2 },
++            new() { EntityId = 62, CardId = "CS2_182", Cost = 4 }
++        ];
++        player = PickLive(2);
++        other = PickLive(0);
++        Check(player.DeckZone.Count == 0 && player.HandZone.Count == 3 &&
++            player.HandZone.Count(c => c.Card.Id == "GAME_005") == 2,
++            "Destroy both rejected cards before Furnace Fuel draws");
++        Check(other.DeckZone.Count == 2 && other.HandZone.Single().Card.Id == "WW_441",
++            "Taking Furnace Fuel keeps its destruction effect dormant");
++        req.ChoiceSource = "TOY_054";
++        player = PickLive(2);
++        Check(player.HandZone.Single().Card.Id == "CS2_182" && player.DeckZone.Count == 4 &&
++            player.DeckZone.All(c => c.Card.Id != "CS2_182"), "Draw the chosen deck entity exactly once");
++        req.ChoiceSource = "REV_507";
++        req.OwnHand = req.ChoiceOptions;
++        player = PickLive(1);
++        Check(player.HandZone.Count == 2 && player.HandZone.All(c => c.Card.Id != "CS2_120") &&
++            player.DeckZone.Count == 6, "Shuffle selected evidence back instead of discarding or duplicating it");
++        Console.WriteLine("PASS Wild live snapshots");
++        return 0;
 +    }
 +}
 diff --git a/exp/tests/WildOrderProof.cs b/exp/tests/WildOrderProof.cs
@@ -20461,7 +20746,7 @@ index bfbd2fa..a57c39f 100644
                  if (selected == null || selected[PayloadRules.Value] != 0) continue;
                  selected[PayloadRules.Value] = 1;
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs
-index 7e7716a..dddf608 100644
+index 7e7716a..8f611c5 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs
 @@ -7,7 +7,7 @@ using SabberStoneCore.Model.Entities;
@@ -20524,7 +20809,7 @@ index 7e7716a..dddf608 100644
                  game.Facts.MarkDiscover(chooser.Choice);
              return true;
          }
-@@ -320,6 +331,11 @@ namespace SabberStoneCore.Actions
+@@ -320,19 +331,33 @@ namespace SabberStoneCore.Actions
                  || proxy.Zone != chooser.SetasideZone) return false;
              if (origin == DiscoverEntitySource.EnemyHandGuess) return true;
              if (!chooser.Game.IdEntityDic.TryGetValue(proxy[BoundEntity], out var real)) return false;
@@ -20536,7 +20821,21 @@ index 7e7716a..dddf608 100644
              return origin == DiscoverEntitySource.Deck ? real.Zone == chooser.DeckZone :
                  origin == DiscoverEntitySource.EnemyDeck ? real.Zone == chooser.Opponent.DeckZone :
                  origin == DiscoverEntitySource.EnemyDeckMinions ? real.Zone == chooser.Opponent.DeckZone && real is Minion :
-@@ -332,7 +348,7 @@ namespace SabberStoneCore.Actions
+                 real.Zone == chooser.Opponent.HandZone;
+         }
+ 
++        public static void DestroyRejected(Controller chooser, List<IPlayable> others)
++        {
++            // Fracking destroys both rejects together. Fuel must never draw the other reject.
++            var deck = chooser.DeckZone;
++            others.RemoveAll(card => card.Zone != deck);
++            foreach (var other in others) chooser.GraveyardZone.Add(deck.Remove(other));
++            foreach (var other in others) DrawReplacementRules.OnOffboardDestruction(other);
++        }
++
+         internal static int Resolve(Controller chooser, IEntity source, Choice choice, int selected,
+             DiscoverEntitySource origin, DiscoverEntityAction action, RejectedOfferAction rejected, string discount)
+         {
              var game = chooser.Game;
              if (origin == DiscoverEntitySource.EnemyHandGuess) return selected;
              var real = game.IdEntityDic[game.IdEntityDic[selected][BoundEntity]];
@@ -20545,16 +20844,13 @@ index 7e7716a..dddf608 100644
              var others = choice.Choices.Where(id => id != selected).Select(id => game.IdEntityDic[game.IdEntityDic[id][BoundEntity]])
                  .Where(p => p.Zone == deck).ToList();
              if (action == DiscoverEntityAction.Draw)
-@@ -349,6 +365,13 @@ namespace SabberStoneCore.Actions
+@@ -349,6 +374,10 @@ namespace SabberStoneCore.Actions
                  if (others.Count > 1) others.Shuffle(game.Random);
                  foreach (var other in others) if (other.Zone == deck) { deck.Remove(other); deck.Add(other, 0); }
              }
 +            else if (rejected == RejectedOfferAction.Destroy && origin == DiscoverEntitySource.BottomDeck)
 +            {
-+                // Fracking destroys both rejects together. Fuel must never draw the other reject.
-+                others.RemoveAll(card => card.Zone != deck);
-+                foreach (var other in others) other.Controller.GraveyardZone.Add(deck.Remove(other));
-+                foreach (var other in others) DrawReplacementRules.OnOffboardDestruction(other);
++                DestroyRejected(chooser, others);
 +            }
              else if (rejected == RejectedOfferAction.Destroy)
                  foreach (var other in others) if (other.Zone == deck)
@@ -21310,10 +21606,10 @@ index d47cfed..672c307 100644
                  .Concat(TheLostCityPools.Declarations)
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/AggroPriest.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/AggroPriest.cs
 new file mode 100644
-index 0000000..675bab1
+index 0000000..6e75b13
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/AggroPriest.cs
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,67 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -21334,13 +21630,7 @@ index 0000000..675bab1
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(106709, "VAC_419", new Power { PowerTask = new DamageTask(4, EntityType.HEROES, true) });
 +            Define(102596, "WON_062", new Power { PowerTask = new DamageTask(3, EntityType.HEROES) });
@@ -21531,10 +21821,10 @@ index 0000000..de4338f
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/BlacksmithingWarrior.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/BlacksmithingWarrior.cs
 new file mode 100644
-index 0000000..3efda57
+index 0000000..a2a9369
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/BlacksmithingWarrior.cs
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,41 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -21551,13 +21841,7 @@ index 0000000..3efda57
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(80585, "DED_527e", new Power { Enchant = new Enchant(GameTag.DURABILITY, EffectOperator.ADD, 2) });
 +            Define(64197, "DED_527", new Power { AfterTradeTask = new AddEnchantmentTask("DED_527e", EntityType.SOURCE) });
@@ -21584,10 +21868,10 @@ index 0000000..3efda57
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ChampionsDruid.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ChampionsDruid.cs
 new file mode 100644
-index 0000000..7b83fb0
+index 0000000..b03fadd
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ChampionsDruid.cs
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,99 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -21607,13 +21891,7 @@ index 0000000..7b83fb0
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(56682, "BT_131", new Power {
 +                PowerTask = new CustomTask((g, c, s, t, stack) => {
@@ -21834,10 +22112,10 @@ index 0000000..399662a
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/DirtyPriest.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/DirtyPriest.cs
 new file mode 100644
-index 0000000..3073b92
+index 0000000..e07c234
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/DirtyPriest.cs
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,78 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -21857,12 +22135,7 @@ index 0000000..3073b92
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Power Protocol(string id, int copies) => new Power {
 +                PowerTask = StateTaskList.Suspendable("client/" + id + "/v1",
@@ -21923,10 +22196,10 @@ index 0000000..3073b92
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/DragonDruid.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/DragonDruid.cs
 new file mode 100644
-index 0000000..fc3f056
+index 0000000..fac9504
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/DragonDruid.cs
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,49 @@
 +using System;
 +using SabberStoneCore.Conditions;
 +using SabberStoneCore.EffectSystem;
@@ -21943,13 +22216,7 @@ index 0000000..fc3f056
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            var holding = new SelfCondition(LegacyPoweredUpRules.HoldingDragon);
 +            void DragonGlow(Card card) => card.PoweredUpWhen(LegacyPoweredUpRules.HoldingDragon);
@@ -21984,10 +22251,10 @@ index 0000000..fc3f056
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/DruidCopies.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/DruidCopies.cs
 new file mode 100644
-index 0000000..14e804c
+index 0000000..99e7b05
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/DruidCopies.cs
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,92 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -22012,13 +22279,7 @@ index 0000000..14e804c
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(65583, "DED_002", new Power {
 +                PowerTask = StateTaskList.Suspendable("client/DED_002/v1",
@@ -22311,10 +22572,10 @@ index 0000000..068d4dd
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDH.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDH.cs
 new file mode 100644
-index 0000000..8e0cfdb
+index 0000000..1ef44de
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDH.cs
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,116 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -22335,12 +22596,7 @@ index 0000000..8e0cfdb
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card => {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(67880, "AV_204t2", new Power());
 +            Define(66951, "AV_204", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
@@ -22438,10 +22694,10 @@ index 0000000..8e0cfdb
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDruid.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDruid.cs
 new file mode 100644
-index 0000000..7e21d30
+index 0000000..bfe0940
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDruid.cs
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,46 @@
 +using System;
 +using SabberStoneCore.Actions;
 +using SabberStoneCore.EffectSystem;
@@ -22459,12 +22715,7 @@ index 0000000..7e21d30
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(97627, "TTN_930", new Power {
 +                Trigger = new Trigger(TriggerType.TURN_START) {
@@ -22572,10 +22823,10 @@ index 0000000..67ae014
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderShaman.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderShaman.cs
 new file mode 100644
-index 0000000..9dde3c8
+index 0000000..f82f35b
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderShaman.cs
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,85 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -22596,11 +22847,7 @@ index 0000000..9dde3c8
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card => {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(103659, "GIFT_06", new Power {
 +                PowerTask = StateTaskList.Suspendable("client/GIFT_06/v1",
@@ -22667,10 +22914,10 @@ index 0000000..9dde3c8
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderWarlock.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderWarlock.cs
 new file mode 100644
-index 0000000..c4fd4d7
+index 0000000..7e14cbe
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderWarlock.cs
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,107 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -22692,12 +22939,7 @@ index 0000000..c4fd4d7
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card => {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +            static void MinionTarget(Card card) => card.SetPlayRequirements(new Dictionary<PlayReq, int> {
 +                { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_MINION_TARGET, 0 }
 +            });
@@ -22861,10 +23103,10 @@ index 0000000..181585e
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/IllusionRogue.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/IllusionRogue.cs
 new file mode 100644
-index 0000000..4612574
+index 0000000..62e6f9b
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/IllusionRogue.cs
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,98 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -22884,12 +23126,7 @@ index 0000000..4612574
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(77556, "REV_938", new Power {
 +                Trigger = new Trigger(TriggerType.DEATH) {
@@ -22970,10 +23207,10 @@ index 0000000..4612574
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Kerrigan.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Kerrigan.cs
 new file mode 100644
-index 0000000..d3755b2
+index 0000000..5e2bd69
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Kerrigan.cs
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,64 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -22994,11 +23231,7 @@ index 0000000..d3755b2
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card => {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +            Define(112846, "SC_004", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
 +                // A full board stops the summon task but must not cancel the damage.
 +                new SummonTask("SC_003", 2).Process(g, c, s, null);
@@ -23044,10 +23277,10 @@ index 0000000..d3755b2
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Kiljaeden.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Kiljaeden.cs
 new file mode 100644
-index 0000000..42f28b7
+index 0000000..4bc5f63
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Kiljaeden.cs
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,90 @@
 +using SabberStoneCore.Actions;
 +using SabberStoneCore.Auras;
 +using SabberStoneCore.Enchants;
@@ -23065,12 +23298,7 @@ index 0000000..42f28b7
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(112361, "GDB_145", new Power { PowerTask = new CustomTask((g, c, s, t, stack) =>
 +            {
@@ -23145,10 +23373,10 @@ index 0000000..42f28b7
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/LibramPaladin.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/LibramPaladin.cs
 new file mode 100644
-index 0000000..3215b67
+index 0000000..c9e8c52
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/LibramPaladin.cs
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,67 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -23168,13 +23396,7 @@ index 0000000..3215b67
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(90808, "ETC_418", new Power {
 +                PowerTask = ComplexTask.DrawFromDeck(1, SelfCondition.IsWeapon)
@@ -23324,10 +23546,10 @@ index 0000000..1a44789
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/LoneRanger.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/LoneRanger.cs
 new file mode 100644
-index 0000000..3a3b643
+index 0000000..4973a26
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/LoneRanger.cs
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,96 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -23377,12 +23599,7 @@ index 0000000..3a3b643
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card => {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +            Define(103471, "WW_0700", new Power {
 +                Trigger = new Trigger(TriggerType.TURN_START) {
 +                    SingleTask = new CustomTask((g, c, s, t, stack) => {
@@ -23431,10 +23648,10 @@ index 0000000..3a3b643
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageControl.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageControl.cs
 new file mode 100644
-index 0000000..6e61aa3
+index 0000000..82e559d
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageControl.cs
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,83 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -23453,13 +23670,7 @@ index 0000000..6e61aa3
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(55206, "ULD_726e", new Power { Enchant = new Enchant(Effects.SetCost(0)) });
 +            Define(54772, "ULD_726", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
@@ -23526,10 +23737,10 @@ index 0000000..6e61aa3
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageMana.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageMana.cs
 new file mode 100644
-index 0000000..fb8fb3d
+index 0000000..b8d47b3
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageMana.cs
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,87 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -23554,13 +23765,7 @@ index 0000000..fb8fb3d
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            // Resolve these auras in order against the current cost (including other discounts).
 +            Define(101880, "WW_430", new Power {
@@ -23625,10 +23830,10 @@ index 0000000..fb8fb3d
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageSpells.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageSpells.cs
 new file mode 100644
-index 0000000..1847700
+index 0000000..45a4ec2
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageSpells.cs
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,179 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -23658,12 +23863,7 @@ index 0000000..1847700
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card => {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(90592, "ETC_532", new Power {
 +                PowerTask = StateTaskList.Suspendable("client/ETC_532/v1",
@@ -23815,10 +24015,10 @@ index 0000000..1847700
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MechPaladin.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MechPaladin.cs
 new file mode 100644
-index 0000000..8e8e660
+index 0000000..a69591a
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MechPaladin.cs
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,77 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -23837,12 +24037,7 @@ index 0000000..8e8e660
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(72887, "TSC_928e", new Power { Enchant = Enchants.Enchants.GetAutoEnchantFromText("TSC_928e") });
 +            Define(72338, "TSC_928", new Power { Trigger = new Trigger(TriggerType.AFTER_SUMMON) {
@@ -24113,10 +24308,10 @@ index 0000000..8309a2c
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Nether.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Nether.cs
 new file mode 100644
-index 0000000..e9a7c1d
+index 0000000..712be1c
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Nether.cs
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,68 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -24136,11 +24331,7 @@ index 0000000..e9a7c1d
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card => {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +            _ = Abilities;
 +            Define(97702, "TTN_960", new Power { PowerTask = new SummonTask(Portal) });
 +            Define(97703, Portal, new Power { Trigger = new Trigger(TriggerType.TURN_END) {
@@ -24387,10 +24578,10 @@ index 0000000..7eed355
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PriestCopies.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PriestCopies.cs
 new file mode 100644
-index 0000000..7a0194a
+index 0000000..ce8695d
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PriestCopies.cs
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,111 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -24410,12 +24601,7 @@ index 0000000..7a0194a
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(78404, "REV_246e2", new Power { Enchant = new Enchant(Effects.ReduceCost(2)) });
 +            Define(77298, "REV_246", new Power { PowerTask = new CustomTask((g, c, s, t, stack) =>
@@ -24509,10 +24695,10 @@ index 0000000..7a0194a
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RampDruid.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RampDruid.cs
 new file mode 100644
-index 0000000..6adb9e4
+index 0000000..ca41a1f
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RampDruid.cs
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,68 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -24530,12 +24716,7 @@ index 0000000..6adb9e4
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(66953, "AV_205", new Power {
 +                PowerTask = new CustomTask((g, c, s, t, stack) => {
@@ -24588,10 +24769,10 @@ index 0000000..6adb9e4
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RogueDraw.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RogueDraw.cs
 new file mode 100644
-index 0000000..ae1fcdb
+index 0000000..47630ad
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/RogueDraw.cs
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,79 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -24609,12 +24790,7 @@ index 0000000..ae1fcdb
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(61159, "DMF_515", new Power {
 +                PowerTask = new CustomTask((g, c, s, t, stack) => Draw(c, CardType.SPELL)),
@@ -24963,10 +25139,10 @@ index 0000000..1e107aa
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Swarm.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Swarm.cs
 new file mode 100644
-index 0000000..ba6db4e
+index 0000000..254b62b
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Swarm.cs
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,86 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -24986,12 +25162,7 @@ index 0000000..ba6db4e
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(112867, "SC_010", new Power { PowerTask = new SummonTask("SC_010", 1) });
 +
@@ -25060,10 +25231,10 @@ index 0000000..ba6db4e
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/SymphonyWarlock.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/SymphonyWarlock.cs
 new file mode 100644
-index 0000000..2f9b4dc
+index 0000000..82b3623
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/SymphonyWarlock.cs
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,140 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -25095,12 +25266,7 @@ index 0000000..2f9b4dc
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(63211, "BAR_913", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
 +                DestroyTop(c, 3);
@@ -25289,10 +25455,10 @@ index dccb10b..2da95e0 100644
                  ctx.RunLegacy(new SetGameTagTask(GameTag.WINDFURY, 1, EntityType.SOURCE));
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorDepths.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorDepths.cs
 new file mode 100644
-index 0000000..a8506f6
+index 0000000..2bdbe3d
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorDepths.cs
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,67 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -25311,12 +25477,7 @@ index 0000000..a8506f6
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(102407, "TOY_907", new Power {
 +                Aura = new AdaptiveCostEffect(p => 0, EffectOperator.SET, new SelfCondition(p => p.Controller.Hero.Armor == 0)),
@@ -25367,10 +25528,10 @@ index 0000000..a8506f6
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorDraw.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorDraw.cs
 new file mode 100644
-index 0000000..48691f0
+index 0000000..e6c6df1
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorDraw.cs
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,49 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -25387,12 +25548,7 @@ index 0000000..48691f0
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(111914, "GDB_142", new Power {
 +                Aura = new AdaptiveCostEffect(p => p.Game.ExpanseDiscount),
@@ -25427,10 +25583,10 @@ index 0000000..48691f0
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorOdyn.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorOdyn.cs
 new file mode 100644
-index 0000000..d218ee3
+index 0000000..3973f83
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorOdyn.cs
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,64 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -25451,12 +25607,7 @@ index 0000000..d218ee3
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            register(97697, "TTN_469", card =>
 +            {
@@ -25502,10 +25653,10 @@ index 0000000..d218ee3
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorTreasures.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorTreasures.cs
 new file mode 100644
-index 0000000..bb02d5e
+index 0000000..3030d6f
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorTreasures.cs
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,122 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -25535,13 +25686,7 @@ index 0000000..bb02d5e
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(104528, "DEEP_020", new Power {
 +                PowerTask = new CustomTask((g, c, s, t, stack) => {
@@ -25636,10 +25781,10 @@ index 0000000..bb02d5e
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildBattlecries.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildBattlecries.cs
 new file mode 100644
-index 0000000..e2f120f
+index 0000000..40a6020
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildBattlecries.cs
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,135 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -25659,13 +25804,7 @@ index 0000000..e2f120f
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(60278, "SCH_428", new Power { PowerTask = new CustomTask((g,c,s,t,k) =>
 +            {
@@ -25781,12 +25920,38 @@ index 0000000..e2f120f
 +        }
 +    }
 +}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildCardDefinitions.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildCardDefinitions.cs
+new file mode 100644
+index 0000000..d66b9b8
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildCardDefinitions.cs
+@@ -0,0 +1,20 @@
++using System;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Model;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class WildCardDefinitions
++    {
++        internal delegate void DefineCard(int dbf, string id, Power power, Action<Card> configure = null);
++
++        internal static DefineCard Bind(Action<int, string, Action<Card>> register) =>
++            (dbf, id, power, configure) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++                configure?.Invoke(card);
++            });
++    }
++}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildCounters.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildCounters.cs
 new file mode 100644
-index 0000000..2457ac2
+index 0000000..fddad0f
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildCounters.cs
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,85 @@
 +using System;
 +using SabberStoneCore.Actions;
 +using SabberStoneCore.Auras;
@@ -25804,12 +25969,7 @@ index 0000000..2457ac2
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +            // The aura tracks both hands. Apply its floor last in CostRules, after even one-use discounts.
 +            Define(101920, "TTN_924e", new Power { Enchant = new Enchant() });
 +            Define(97352, "TTN_924", new Power { Aura = new Aura(AuraType.HANDS, "TTN_924e") });
@@ -25943,10 +26103,10 @@ index 0000000..84365c9
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildShadow.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildShadow.cs
 new file mode 100644
-index 0000000..9128ae5
+index 0000000..01797f3
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildShadow.cs
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,53 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -25971,13 +26131,7 @@ index 0000000..9128ae5
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(59223, "SCH_514", new Power { PowerTask = ComplexTask.Create(
 +                new DamageTask(3, EntityType.HERO, true),
@@ -26008,10 +26162,10 @@ index 0000000..9128ae5
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildShaman.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildShaman.cs
 new file mode 100644
-index 0000000..16e5703
+index 0000000..6e9bce4
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildShaman.cs
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,93 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -26033,11 +26187,7 @@ index 0000000..16e5703
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card => {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(110766, "WORK_013e", new Power { Enchant = new Enchant(Effects.Attack_N(1), Effects.Health_N(1)) });
 +            Define(110765, "WORK_013", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
@@ -26111,10 +26261,10 @@ index 0000000..16e5703
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildTourist.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildTourist.cs
 new file mode 100644
-index 0000000..e9cbf1d
+index 0000000..e408427
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildTourist.cs
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,51 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -26132,12 +26282,7 @@ index 0000000..e9cbf1d
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(111996, "VAC_907t1", new Power { PowerTask = new DrawTask(2) });
 +            Define(111997, "VAC_907t2", new Power { PowerTask = new ArmorTask(5) });
@@ -26173,10 +26318,10 @@ index 0000000..e9cbf1d
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildWarlock.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildWarlock.cs
 new file mode 100644
-index 0000000..35dacd1
+index 0000000..1d8b0e6
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildWarlock.cs
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,110 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -26195,13 +26340,7 @@ index 0000000..35dacd1
 +    {
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+                configure?.Invoke(card);
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +            static Trigger Discard(ISimpleTask effect) => new Trigger(TriggerType.DISCARD) {
 +                TriggerActivation = TriggerActivation.HAND, TriggerSource = TriggerSource.SELF, SingleTask = effect
 +            };
@@ -26357,10 +26496,10 @@ index 0000000..c95da9d
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs
 new file mode 100644
-index 0000000..e81d70c
+index 0000000..867712a
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,76 @@
 +using System;
 +using System.Collections.Generic;
 +using SabberStoneCore.Auras;
@@ -26414,12 +26553,7 @@ index 0000000..e81d70c
 +
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
-+            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
-+            {
-+                card.Implemented = true;
-+                card.ExcludeFromLegacyRandomPools = true;
-+                card.Power = power;
-+            });
++            var Define = WildCardDefinitions.Bind(register);
 +
 +            Define(102983, DeckbuildingRules.Zilliax, new Power());
 +            Define(110446, Cosmetic, new Power());

@@ -328,3 +328,34 @@ def test_wild_zephrys_warns_and_recommends_only_visible_wishes(tmp_path, monkeyp
         assert not advisor.match["warning"]
     finally:
         advisor.close()
+
+
+def test_reno_warning_clears_when_bullet_is_visible(tmp_path, monkeypatch):
+    advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
+    client.ready_info["implementedCards"].extend(["WW_0700p", "WW_0700p1"])
+    lines[18] = lines[18].replace(b"CS2_102", b"WW_0700p")
+    log.write_bytes(b"".join(lines[:90]))
+    client.advise.return_value = {"ok": True, "line": [{"type": "END_TURN"}]}
+    try:
+        advisor.poll()
+        assert "魔法子弹" in advisor.match["warning"]
+        with log.open("ab") as stream:
+            stream.write(b"D 23:00:11.0000000 GameState.DebugPrintPower() - CHANGE_ENTITY - Updating Entity=13 CardID=WW_0700p1\n")
+        advisor.poll()
+        assert not advisor.match["warning"]
+    finally:
+        advisor.close()
+
+
+def test_wild_choice_warns_about_hidden_deck_order(tmp_path, monkeypatch):
+    advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
+    client.ready_info["implementedCards"].extend(["WON_103", "CS2_179", "CORE_EX1_169"])
+    log.write_bytes(b"".join(lines[:90] + lines[-12:-6]).replace(b"EDR_102t", b"WON_103"))
+    client.choose.return_value = {
+        "ok": True, "options": [{"entityId": 802, "cardId": "CS2_179", "recommended": True}]}
+    try:
+        advisor.poll()
+        assert "牌库顺序" in advisor.match["warning"]
+        assert "森金持盾卫士" in advisor.match["recommendation"]
+    finally:
+        advisor.close()

@@ -1711,3 +1711,14 @@ def test_load_config_autofills_and_persists_default_log_root_and_battletag(tmp_p
 
 
 
+
+
+def test_activation_prompts_distinguish_titans_and_old_gods():
+    planner = HearthPilotPlanner(client=SimpleNamespace(), respect_wall_timers=False)
+    for card, ability, label in [("TTN_903", "TTN_903t", "泰坦"), ("BE_013", "BE_013t6", "古神")]:
+        state = _make_state(my_minions=[_make_card("33", card, "MINION", name=label, zone_pos=1)])
+        step = {"type": "ACTIVATE_OLD_GOD", "sourceEntityId": 33, "source": card, "ability": ability}
+        assert planner._describe_raw_step(step).startswith("发动" + label)
+        action = planner._step_to_proposed_action(step, {}, state, revision=10)
+        assert action.raw_instruction.startswith("发动" + label)
+        assert action.normalized_instruction.startswith("发动" + label)
