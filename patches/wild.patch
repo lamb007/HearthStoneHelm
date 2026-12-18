@@ -12,7 +12,7 @@ index ed4f4e4..25b4717 100644
              return f"交易【{src}】"
          if t == "MINION_ATTACK":
 diff --git a/client/power_log_parser.py b/client/power_log_parser.py
-index 97e1f85..4a4e1fc 100644
+index 97e1f85..d0ef718 100644
 --- a/client/power_log_parser.py
 +++ b/client/power_log_parser.py
 @@ -182,7 +182,8 @@ class _ActionBlock:
@@ -195,6 +195,15 @@ index 97e1f85..4a4e1fc 100644
              "opponentClass": self._hero_class_of(opp_pid),
              "hasCoin": has_coin,
              "offered": offered,
+@@ -1841,7 +1896,7 @@ class PowerLogTracker:
+                         "questTotal": e.itag("QUEST_PROGRESS_TOTAL"),
+                     })
+                 if zone != "DECK" and e.card_id and creator == 0 and ct not in ("HERO", "HERO_POWER", "ENCHANTMENT"):
+-                    own_seen_from_deck[e.card_id] += 1
++                    own_seen_from_deck["TOY_330" if e.card_id == "TOY_330t11" else e.card_id] += 1
+             elif ctrl == opp_pid:
+                 if zone == "HAND":
+                     enemy_hand_count += 1
 @@ -1901,9 +1956,11 @@ class PowerLogTracker:
          req = {
              "type": "advise",
@@ -252,13 +261,23 @@ index 80cc141..2c60d20 100644
          self.tags(32, TRADEABLE=1, COST=7, DECK_ACTION_COST=1)
          self.options("NONE", "REQ_ENOUGH_MANA")
 diff --git a/client/tests/test_live_history.py b/client/tests/test_live_history.py
-index 396154e..a8a826c 100644
+index 396154e..d6ac57a 100644
 --- a/client/tests/test_live_history.py
 +++ b/client/tests/test_live_history.py
-@@ -115,6 +115,20 @@ class LiveHistoryTests(unittest.TestCase):
+@@ -115,6 +115,30 @@ class LiveHistoryTests(unittest.TestCase):
          self.entity(21, "CATA_139", 2, "PLAY", "MINION")
          self.assertEqual(flags(2), {21: False})
  
++    def test_zilliax_cosmetic_counts_as_the_main_card_draw(self):
++        self.tracker.local_player_id = 1
++        self.tracker.set_deck("Wild", ["TOY_330", "CS2_182"])
++        self.begin_turn(5, 1)
++        self.entity(20, "TOY_330t11", 1, "HAND", "MINION", MODULAR_ENTITY_PART_1=104949,
++                    MODULAR_ENTITY_PART_2=104951)
++        request = self.tracker.build_advise_request()
++        self.assertEqual(request["ownDeckRemaining"], ["CS2_182"])
++        self.assertEqual(request["ownHand"][0]["cardId"], "TOY_330t11")
++
 +    def test_band_choices_only_consume_the_local_players_selections(self):
 +        self.tracker.local_player_id = 1
 +        self.tracker.player_names["me"] = 1
@@ -277,10 +296,18 @@ index 396154e..a8a826c 100644
          self.tracker.local_player_id = 1
          self.tracker.player_names["me"] = 1
 diff --git a/exp/AdvisorEngine.cs b/exp/AdvisorEngine.cs
-index c110545..ae28cee 100644
+index c110545..b2a76dd 100644
 --- a/exp/AdvisorEngine.cs
 +++ b/exp/AdvisorEngine.cs
-@@ -182,6 +182,56 @@ internal static partial class TurnValueExperiment
+@@ -6,6 +6,7 @@ using System.Text.Json;
+ using System.Text.Json.Serialization;
+ using SabberStoneCore.Actions;
+ using SabberStoneCore.Auras;
++using ZilliaxDeluxe = SabberStoneCore.CardSets.Client.Sets.ZilliaxDeluxe;
+ using SabberStoneCore.Config;
+ using SabberStoneCore.Enchants;
+ using SabberStoneCore.Enums;
+@@ -182,6 +183,56 @@ internal static partial class TurnValueExperiment
  
      internal sealed class AdvisorRequest
      {
@@ -337,7 +364,7 @@ index c110545..ae28cee 100644
          public string ChoiceLayout { get; set; } = "";
          public RewindContextDto RewindContext { get; set; }
          public string Type { get; set; } = "advise"; // "advise" | "mulligan" | "choose" | "ping"
-@@ -224,6 +274,7 @@ internal static partial class TurnValueExperiment
+@@ -224,6 +275,7 @@ internal static partial class TurnValueExperiment
          public int EnemyHeroPortal { get; set; }
          public int EnemyDrSummons { get; set; }
          public int[] EnemySpellSchools { get; set; } = [];
@@ -345,7 +372,7 @@ index c110545..ae28cee 100644
          public string[] OwnPlayedCards { get; set; } = [];
          public string[] OwnLastTurnPlayedCards { get; set; } = [];
          public string[] OpponentLastTurnOtherPlayedCards { get; set; } = [];
-@@ -349,6 +400,7 @@ internal static partial class TurnValueExperiment
+@@ -349,6 +401,7 @@ internal static partial class TurnValueExperiment
          var enemyHeroCard = ResolveHeroCard(req.EnemyHero.CardId, enemyCls);
          var dummyCard = TryCard("CS2_182") ?? TryCard("GAME_005");
  
@@ -353,7 +380,7 @@ index c110545..ae28cee 100644
          var config = new GameConfig
          {
              Player1Name = "You", Player2Name = "Opponent",
-@@ -357,7 +409,7 @@ internal static partial class TurnValueExperiment
+@@ -357,7 +410,7 @@ internal static partial class TurnValueExperiment
              // Give enough dummy cards so StartGame + MainReady complete without fatigue.
              Player1Deck = Enumerable.Repeat(dummyCard, 10).ToList(),
              Player2Deck = Enumerable.Repeat(dummyCard, 10).ToList(),
@@ -362,19 +389,24 @@ index c110545..ae28cee 100644
              EnableCorpses = true, StartPlayer = 1, Shuffle = false,
              RandomSeed = Math.Max(1, req.Turn * 97 + req.OwnHand.Length * 13),
              SkipMulligan = false, History = true, Logging = false
-@@ -370,9 +422,18 @@ internal static partial class TurnValueExperiment
+@@ -370,9 +423,23 @@ internal static partial class TurnValueExperiment
  
          var p1 = game.Player1;
          var p2 = game.Player2;
 +        var submitted = DeckCodeText.TryDecode(DeckCodeText.FindCode(req.DeckCode ?? "", out _));
-+        // Snapshot games start with dummy decks. Only the player's own band is known.
-+        if (mode == GenerationFormat.Wild && submitted?.Cards.Any(card => card.dbId == 90749) == true)
++        // Only the player's submitted sideboards are known. Visible parts take precedence for copies.
++        Card ownZilliax = null;
++        if (mode == GenerationFormat.Wild && submitted?.Cards.Any(card => card.dbId is 90749 or 102983) == true)
 +        {
 +            var deck = ImportedDeck.Parse("live", req.DeckCode, meta);
-+            var remaining = deck.Sideboards[DeckbuildingRules.BandManager].ToList();
-+            foreach (var picked in req.OwnBandPicks) remaining.Remove(picked);
-+            foreach (var id in remaining)
-+                PayloadRules.StoreCard(p1, 90749, Cards.FromId(id), 0);
++            ownZilliax = deck.Main.FirstOrDefault(card => card.Id == DeckbuildingRules.Zilliax);
++            if (deck.Sideboards.TryGetValue(DeckbuildingRules.BandManager, out var band))
++            {
++                var remaining = band.ToList();
++                foreach (var picked in req.OwnBandPicks) remaining.Remove(picked);
++                foreach (var id in remaining)
++                    PayloadRules.StoreCard(p1, 90749, Cards.FromId(id), 0);
++            }
 +        }
          bool startedWithCthun = req.OwnDeckStartedWithCthun ||
 -            DeckCodeText.TryDecode(DeckCodeText.FindCode(req.DeckCode ?? "", out _))?.Cards
@@ -383,7 +415,65 @@ index c110545..ae28cee 100644
              req.OwnDeckRemaining?.Contains("BE_013") == true ||
              req.OwnHand.Any(card => card.CardId == "BE_013") ||
              req.OwnBoard.Any(card => card.CardId == "BE_013") ||
-@@ -1519,43 +1580,15 @@ internal static partial class TurnValueExperiment
+@@ -414,7 +481,7 @@ internal static partial class TurnValueExperiment
+ 
+         // Boards first so board auras (e.g., BE_729 spells cost +1) are active before syncing hand costs!
+         var boardPairs = new List<(Minion Minion, LiveBoardEntityDto Live)>();
+-        PopulateBoard(game, p1, req.OwnBoard, true, warnings, entityLabels, liveIds, boardPairs);
++        PopulateBoard(game, p1, req.OwnBoard, true, warnings, entityLabels, liveIds, boardPairs, ownZilliax);
+         PopulateBoard(game, p2, req.EnemyBoard, false, warnings, entityLabels, liveIds, boardPairs);
+ 
+         // Own Hand (create at printed cost first, let live board auras apply, then adjust only permanent delta)
+@@ -424,7 +491,7 @@ internal static partial class TurnValueExperiment
+             if (!CanAddLiveCard(p1.HandZone, warnings, "Own hand")) break;
+             bool isMinionFallback = string.Equals(hc.CardType, "MINION", StringComparison.OrdinalIgnoreCase);
+             var card = SafeLookupCard(hc.CardId, fallbackMinion: isMinionFallback, warnings, "己方手牌");
+-            card = TryComposeModularLocation(card, hc.ModularPart1, hc.ModularPart2);
++            card = TryComposeModularCard(card, hc.ModularPart1, hc.ModularPart2, ownZilliax);
+             // TradeCardTask reads the card definition. Keep this override local to the live entity.
+             if (hc.Tradeable is bool tradeable && tradeable != (card[GameTag.TRADEABLE] == 1))
+             {
+@@ -549,6 +616,7 @@ internal static partial class TurnValueExperiment
+             if (!CanAddLiveCard(p1.DeckZone, warnings, "Own deck")) break;
+             var c = TryCard(cid);
+             if (c == null || !c.Implemented) c = dummyCard;
++            else if (ownZilliax != null && cid is DeckbuildingRules.Zilliax or ZilliaxDeluxe.Cosmetic) c = ownZilliax;
+             Entity.FromCard(p1, c, new Dictionary<GameTag, int> { [GameTag.ZONE] = (int)Zone.DECK }, p1.DeckZone);
+         }
+         // Enemy remaining deck placeholders
+@@ -848,8 +916,14 @@ internal static partial class TurnValueExperiment
+         ctrl.Hero.AttackDamage = dto.Attack > 0 ? Math.Max(0, dto.Attack - weaponAtk - heroAuraAtk) : 0;
+     }
+ 
+-    private static Card TryComposeModularLocation(Card card, int modularPart1, int modularPart2)
++    private static Card TryComposeModularCard(Card card, int modularPart1, int modularPart2, Card ownZilliax)
+     {
++        if (card.Id is DeckbuildingRules.Zilliax or ZilliaxDeluxe.Cosmetic)
++        {
++            if (modularPart1 > 0 && modularPart2 > 0)
++                return ZilliaxDeluxe.Compose(Cards.FromAssetId(modularPart1), Cards.FromAssetId(modularPart2)) ?? card;
++            return ownZilliax ?? card;
++        }
+         if (card.Id is not ("TLC_100t1" or "TLC_100t2" or "TLC_100t3") ||
+             modularPart1 <= 0 || modularPart2 <= 0)
+             return card;
+@@ -867,13 +941,13 @@ internal static partial class TurnValueExperiment
+ 
+     private static void PopulateBoard(Game game, Controller ctrl, LiveBoardEntityDto[] items, bool isOwn,
+         List<string> warnings, Dictionary<int, string> entityLabels, Dictionary<int, int> liveIds,
+-        List<(Minion Minion, LiveBoardEntityDto Live)> boardPairs)
++        List<(Minion Minion, LiveBoardEntityDto Live)> boardPairs, Card ownZilliax = null)
+     {
+         foreach (var b in items)
+         {
+             if (!CanAddLiveCard(ctrl.BoardZone, warnings, isOwn ? "Own board" : "Enemy board")) break;
+             var card = SafeLookupCard(b.CardId, fallbackMinion: true, warnings, isOwn ? "己方场面" : "敌方场面");
+-            card = TryComposeModularLocation(card, b.ModularPart1, b.ModularPart2);
++            card = TryComposeModularCard(card, b.ModularPart1, b.ModularPart2, ownZilliax);
+             var tags = new Dictionary<GameTag, int>
+             {
+                 [GameTag.ZONE] = (int)Zone.PLAY,
+@@ -1519,43 +1593,15 @@ internal static partial class TurnValueExperiment
          var deckRem = isSweetDreams
              ? new[] { opt.CardId }.Concat(req.OwnDeckRemaining ?? []).ToArray()
              : req.OwnDeckRemaining;
@@ -429,7 +519,7 @@ index c110545..ae28cee 100644
          };
      }
  
-@@ -1576,34 +1609,13 @@ internal static partial class TurnValueExperiment
+@@ -1576,34 +1622,13 @@ internal static partial class TurnValueExperiment
              HeroPowerExhausted = true, Weapon = req.OwnHero.Weapon,
              SpellsPlayedThisGame = req.OwnHero.SpellsPlayedThisGame
          };
@@ -470,7 +560,7 @@ index c110545..ae28cee 100644
          };
      }
  
-@@ -1612,30 +1624,14 @@ internal static partial class TurnValueExperiment
+@@ -1612,30 +1637,14 @@ internal static partial class TurnValueExperiment
      {
          int mana = req.OwnHero.BaseMana - req.OwnHero.UsedMana + req.OwnHero.TempMana;
          if (requirePlayable && mana < opt.Cost) return null;
@@ -509,7 +599,7 @@ index c110545..ae28cee 100644
          };
          var gNow = BuildLiveSnapshot(nowReq, meta, warnings ?? [], out _);
          var wCard = TryCard("BE_055t");
-@@ -1682,33 +1678,14 @@ internal static partial class TurnValueExperiment
+@@ -1682,33 +1691,14 @@ internal static partial class TurnValueExperiment
                  }
              }).ToArray();
          }
@@ -548,7 +638,7 @@ index c110545..ae28cee 100644
          };
  
          var gPlain = BuildLiveSnapshot(probeReq, meta, warnings ?? [], out _);
-@@ -1827,8 +1804,13 @@ internal static partial class TurnValueExperiment
+@@ -1827,8 +1817,13 @@ internal static partial class TurnValueExperiment
      // validate-decks <raw.json>
      public static int ValidateDecks(string[] args)
      {
@@ -975,7 +1065,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..d85f8c3 100644
+index e6a49a1..ab54420 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -986,11 +1076,12 @@ index e6a49a1..d85f8c3 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,16 @@ internal static class Experiment
+@@ -28,6 +29,17 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
 +        if (args.FirstOrDefault() == "wild-pools-verify") return WildPoolProof.Run(args[1]);
++        if (args.FirstOrDefault() == "wild-zilliax-verify") return TurnValueExperiment.VerifyZilliax();
 +        if (args.FirstOrDefault() == "pirate-warrior-verify") return PirateWarriorProof.Run();
 +        if (args.FirstOrDefault() == "wild-order-verify") return WildOrderProof.Run(args[1]);
 +        if (args.FirstOrDefault() == "warrior-depths-verify") return WarriorDepthsProof.Run();
@@ -1003,7 +1094,7 @@ index e6a49a1..d85f8c3 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +47,7 @@ internal static class Experiment
+@@ -36,6 +48,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1011,7 +1102,7 @@ index e6a49a1..d85f8c3 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +62,7 @@ internal static class Experiment
+@@ -50,6 +63,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1019,7 +1110,7 @@ index e6a49a1..d85f8c3 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +169,7 @@ internal static class Experiment
+@@ -156,7 +170,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1028,7 +1119,7 @@ index e6a49a1..d85f8c3 100644
              return 2;
          }
          try
-@@ -214,7 +227,7 @@ internal static class Experiment
+@@ -214,7 +228,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1037,7 +1128,7 @@ index e6a49a1..d85f8c3 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +276,13 @@ internal static class Experiment
+@@ -263,9 +277,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1054,7 +1145,7 @@ index e6a49a1..d85f8c3 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +296,7 @@ internal static class Experiment
+@@ -279,7 +297,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1063,7 +1154,7 @@ index e6a49a1..d85f8c3 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +310,7 @@ internal static class Experiment
+@@ -293,7 +311,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -1114,10 +1205,16 @@ index 3e53f9f..5f32786 100644
  
      private static HashSet<string> Values(IEnumerable<XElement> metas, string element, string attribute) =>
 diff --git a/exp/ImportedDeck.cs b/exp/ImportedDeck.cs
-index 2360826..cfb2216 100644
+index 2360826..2736100 100644
 --- a/exp/ImportedDeck.cs
 +++ b/exp/ImportedDeck.cs
-@@ -18,12 +18,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+@@ -1,4 +1,5 @@
+ using SabberStoneCore.Actions;
++using SabberStoneCore.CardSets.Client.Sets;
+ using SabberStoneCore.Config;
+ using SabberStoneCore.Enums;
+ using SabberStoneCore.Model;
+@@ -18,12 +19,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
              || code.Sideboards.Sum(row => (long)row.qty) > 100)
              throw new ArgumentException($"{label}: invalid number of cards in the code.");
  
@@ -1132,7 +1229,7 @@ index 2360826..cfb2216 100644
          var hero = LocalDecks.PlayerHeroes.Select(Cards.FromId).FirstOrDefault(card => card.Class == heroClass);
          if (hero == null)
              throw new ArgumentException($"{label}: unsupported hero DBF ID {code.Hero}.");
-@@ -31,6 +27,12 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+@@ -31,6 +28,12 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
          var byDbf = code.Cards.Select(row => row.dbId)
              .Concat(code.Sideboards.SelectMany(row => new[] { row.dbId, row.owner }))
              .Distinct().ToDictionary(id => id, Cards.FromAssetId);
@@ -1145,7 +1242,7 @@ index 2360826..cfb2216 100644
          var unsupported = byDbf.Where(entry => entry.Value == null || !entry.Value.Implemented)
              .Select(entry => entry.Value == null ? $"DBF {entry.Key}" : $"{entry.Value.Name} ({entry.Value.Id})").ToArray();
          if (unsupported.Length != 0)
-@@ -53,8 +55,15 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+@@ -53,8 +56,15 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
              if (outsideStandard.Length != 0)
                  throw new ArgumentException($"{label}: outside the {meta.Id} Standard card pool: {string.Join(", ", outsideStandard)}.");
          }
@@ -1162,7 +1259,7 @@ index 2360826..cfb2216 100644
          if (illegal.Length != 0)
              throw new ArgumentException($"{label}: invalid cards for {hero.Class}: {string.Join(", ", illegal)}.");
          if (!LocalCardCatalog.WithinCopyLimits(ids) || main.GroupBy(card => card.Id)
-@@ -64,7 +73,13 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+@@ -64,9 +74,20 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
          var sideboards = sides.ToDictionary(row => row.Source, row => row.Cards.ToArray());
          try
          {
@@ -1176,8 +1273,15 @@ index 2360826..cfb2216 100644
 +            LocalDecks.ValidateRunes(main.Concat(band.Select(Cards.FromId)), hero.Class);
              LocalDecks.ValidateNativeSave(ids, sides, complete: true);
              DeckbuildingRules.Validate(ids, sideboards, format);
++            if (sideboards.TryGetValue(DeckbuildingRules.Zilliax, out var parts))
++            {
++                var modules = parts.Where(id => id != ZilliaxDeluxe.Cosmetic).Select(Cards.FromId).ToArray();
++                main[ids.IndexOf(DeckbuildingRules.Zilliax)] = ZilliaxDeluxe.Compose(modules[0], modules[1]);
++            }
          }
-@@ -85,7 +100,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+         catch (InvalidOperationException error)
+         {
+@@ -85,7 +106,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
              Player1HeroCard = first.Hero, Player2HeroCard = second.Hero,
              Player1Deck = first.Main.ToList(), Player2Deck = second.Main.ToList(),
              Player1Sideboards = first.Sideboards, Player2Sideboards = second.Sideboards,
@@ -2593,6 +2697,167 @@ index 0000000..d8e2599
 +        }
 +    }
 +}
+diff --git a/exp/tests/ZilliaxProof.cs b/exp/tests/ZilliaxProof.cs
+new file mode 100644
+index 0000000..a77e6f2
+--- /dev/null
++++ b/exp/tests/ZilliaxProof.cs
+@@ -0,0 +1,155 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Decisions;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Model.RandomPools;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static partial class TurnValueExperiment
++{
++    internal static int VerifyZilliax()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        // Each 30-card control includes E.T.C. with three separate selections.
++        const string twinCode = "AAEBAZ8FAv3EBcekBg7zDPUM2grZCin5CqECnglD7gTTAqAF1AW0AgABBvWzBsekBvezBsekBu7eBsekBlr9xAXcA/3EBc8G/cQFAAA=";
++        var twin = ImportedDeck.Parse("Twin", twinCode, meta);
++        var haywire = ImportedDeck.Parse("Haywire", "AAEBAZ8FAv3EBcekBg7zDPUM2grZCin5CqECnglD7gTTAqAF1AW0AgABBu7eBsekBvezBsekBvGzBsekBlr9xAXcA/3EBc8G/cQFAAA=", meta);
++        var pylon = ImportedDeck.Parse("Pylon", "AAEBAZ8FAv3EBcekBg7zDPUM2grZCin5CqECnglD7gTTAqAF1AW0AgABBvOzBsekBvazBsekBu7eBsekBlr9xAXcA/3EBc8G/cQFAAA=", meta);
++
++        (Controller, Minion) Start(ImportedDeck deck)
++        {
++            var game = ImportedDeck.CreateGame(deck, pylon, 260747, meta);
++            var p = game.Player1;
++            Check(Simulation.Process(game, ChooseTask.Mulligan(p.Opponent, [])) &&
++                Simulation.Process(game, ChooseTask.Mulligan(p, [])), "both mulligans");
++            p.BaseMana = 10;
++            var z = (Minion)p.HandZone.Concat(p.DeckZone).Single(c => c.Card.Id == "TOY_330");
++            if (z.Zone == p.DeckZone) Generic.AddHandPhase(p, p.DeckZone.Remove(z));
++            Check(!meta.IsStandard(z.Card) && !MatchRandomPool.For(game).All.Any(c => c.Id == "TOY_330"),
++                "unconfigured Zilliax must stay out of Standard and random generation");
++            return (p, z);
++        }
++
++        static void Play(Controller p, IPlayable card)
++        {
++            var plays = p.Options().OfType<PlayCardTask>().Where(t => t.Source == card).ToArray();
++            Check(plays.Length > 0 && plays.All(t => t.ActionTarget == null) && Simulation.Process(p.Game, plays[0]),
++                $"expected legal untargeted play of {card.Card.Id}");
++        }
++
++        static Minion Summon(Controller p)
++        {
++            var yeti = (Minion)Entity.FromCard(p, Cards.FromId("CS2_182"));
++            Generic.SummonBlock(p.Game, yeti, -1, null);
++            p.Game.DeathProcessingAndAuraUpdate();
++            return yeti;
++        }
++
++        {
++            var (p, z) = Start(twin);
++            var target = Summon(p.Opponent);
++            p.Hero.Damage = 10;
++            Check(z.Cost == 9 && z.Card.IsRace(Race.MECHANICAL), "Twin + Perfect cost and tribe");
++            Play(p, z);
++            Check(p.RemainingMana == 1 && p.BoardZone.Count == 2 && p.BoardZone.All(c =>
++                c.AttackDamage == 6 && c.Health == 5 && c.HasTaunt && c.IsRush && c.HasDivineShield && c.HasLifeSteal),
++                "Twin summons one complete copy");
++            var attacks = p.Options().OfType<MinionAttackTask>().Where(t => t.Source == z).ToArray();
++            Check(attacks.Length == 1 && attacks.Single().ActionTarget == target && Simulation.Process(p.Game, attacks[0]),
++                "Rush must only allow attacking the minion");
++            Check(!z.HasDivineShield && z.Health == 5 && p.Hero.Damage == 4 &&
++                p.BoardZone.Single(c => c != z).HasDivineShield, "independent shields and Lifesteal");
++
++            (p, z) = Start(twin);
++            for (int i = 0; i < 6; i++) Summon(p);
++            Play(p, z);
++            Check(p.BoardZone.Count(c => c.Card.Id == "TOY_330") == 1, "no space for a copy");
++        }
++
++        {
++            var (p, z) = Start(haywire);
++            Check(z.Cost == 7 && z.AttackDamage == 7 && z.Health == 6 &&
++                z.HasTaunt && z.IsRush && z.HasDivineShield && z.HasLifeSteal,
++                "Haywire + Perfect with cosmetic first");
++            p.Hero.Armor = 5;
++            p.Hero.Damage = 9;
++            Play(p, z);
++            Check(p.BoardZone.Count == 1 && p.Hero.Armor == 5, "no twin or immediate damage");
++            Check(Simulation.Process(p.Game, EndTurnTask.Any(p)) && p.Hero.Armor == 2 && p.Hero.Damage == 6,
++                "Haywire hits own armor for three, then heals three");
++            Check(Simulation.Process(p.Game, EndTurnTask.Any(p.Opponent)) &&
++                p.Hero.Armor == 2 && p.Hero.Damage == 6 && p.Opponent.Hero.Damage == 0,
++                "no Haywire trigger on opponent turn");
++        }
++
++        {
++            var (p, z) = Start(twin);
++            var etc = p.HandZone.Concat(p.DeckZone).Single(c => c.Card.Id == "ETC_080");
++            if (etc.Zone == p.DeckZone) Generic.AddHandPhase(p, p.DeckZone.Remove(etc));
++            Play(p, etc);
++            Check(p.Choice.Choices.Select(i => p.Game.IdEntityDic[i].Card.AssetId).SequenceEqual([90, 476, 847]),
++                "E.T.C. offers only its own three cards");
++            var fork = p.Game.CloneExact(history: true).Player1;
++            Pick(p, 0, 90);
++            Pick(fork, 2, 847);
++            Check(z.Cost == 9 && fork.Game.IdEntityDic[z.Id].Card.ATK == 6, "independent choices preserve modules");
++        }
++
++        static void Pick(Controller p, int index, int expected)
++        {
++            var decision = p.Game.GetPendingDecisions().Single();
++            var answer = new DecisionAnswer(decision.Id, decision.ControllerId, [p.Choice.Choices[index]]);
++            Check(p.Game.TryAnswer(answer, out _) && p.HandZone.Last().Card.AssetId == expected, "E.T.C. choice");
++        }
++
++        {
++            var (p, z) = Start(pylon);
++            var enemy = Summon(p.Opponent);
++            Check(z.Cost == 7 && z.AttackDamage == 3 && z.Health == 5 && !z.HasTaunt && !z.HasDivineShield,
++                "Pylon + Ticking excludes enemies and cosmetic does not confer Perfect");
++            var friend = Summon(p);
++            Check(z.Cost == 6 && friend.AttackDamage == 4, "discount in hand without board aura");
++            var fork = p.Game.CloneExact(history: true).Player1;
++            Summon(fork);
++            Check(fork.Game.IdEntityDic[z.Id].Cost == 5 && z.Cost == 6, "independent clone discount");
++            Play(p, z);
++            Check(p.RemainingMana == 4 && z.AttackDamage == 3 && friend.AttackDamage == 5 &&
++                enemy.AttackDamage == 4 && Summon(p).AttackDamage == 5, "Pylon applies only to other friendly minions");
++            z.Destroy();
++            p.Game.DeathProcessingAndAuraUpdate();
++            Check(p.BoardZone.All(m => m.AttackDamage == 4), "Pylon ends when source leaves play");
++        }
++
++        {
++            var live = BuildLiveSnapshot(new AdvisorRequest {
++                MatchMode = "wild", DeckCode = twinCode, Turn = 11,
++                OwnHero = new() { EntityId = 20, Class = "PALADIN", BaseMana = 10 },
++                EnemyHero = new() { EntityId = 21, Class = "PALADIN" },
++                OwnHand = [new() { EntityId = 22, CardId = "TOY_330t11", Cost = 9 }],
++                OwnDeckRemaining = ["TOY_330"],
++                EnemyBoard = [
++                    new() { EntityId = 23, CardId = "TOY_330", Attack = 3, Health = 5,
++                        ModularPart1 = 104947, ModularPart2 = 104950 },
++                    new() { EntityId = 24, CardId = "CS2_182", Attack = 5, Health = 5 }
++                ]
++            }, meta, [], out _);
++            var p = live.Player1;
++            Play(p, p.HandZone.Single());
++            Check(p.BoardZone.Count == 2 && p.BoardZone.All(m => m.HasTaunt) &&
++                p.DeckZone.Single().Cost == 9, "live hand and deck use the submitted modules");
++            Check(Summon(p.Opponent).AttackDamage == 5, "opponent uses only its own visible modules");
++        }
++
++        Console.WriteLine("Zilliax OK");
++        return 0;
++
++        static void Check(bool valid, string message)
++        {
++            if (!valid) throw new InvalidDataException(message);
++        }
++    }
++}
 diff --git a/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj b/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
 index db2f8d0..a1c7a91 100644
 --- a/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
@@ -2620,10 +2885,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..d2bb542
+index 0000000..95934ed
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,876 @@
+@@ -0,0 +1,1039 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -3498,6 +3763,169 @@ index 0000000..d2bb542
 +    <Tag enumID="203" name="RARITY" type="Int" value="4" />
 +    <Tag enumID="1200" name="1" type="Int" value="1" />
 +    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TOY_330" CardTextBuilderType="34" ID="102983" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Zilliax Deluxe 3000</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>While building your deck,
++customize your very own
++Zilliax Deluxe 3000!</enUS>
++    </Tag>
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="17" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="676" name="DONT_PICK_FROM_SUBSETS" type="Int" value="1" />
++    <Tag enumID="684" name="HIDE_COST" type="Int" value="1" />
++    <Tag enumID="1724" name="1" type="Int" value="1" />
++    <Tag enumID="2931" name="MAX_SIDEBOARD_CARDS" type="Int" value="3" />
++    <Tag enumID="2936" name="1" type="Int" value="1" />
++    <Tag enumID="3427" name="SIDEBOARD_TYPE" type="Int" value="2" />
++    <Tag enumID="3459" name="MIN_SIDEBOARD_CARDS" type="Int" value="3" />
++    <Tag enumID="3471" name="HIDE_HEALTH_NUMBER" type="Int" value="1" />
++    <Tag enumID="3472" name="HIDE_ATTACK_NUMBER" type="Int" value="1" />
++    <Tag enumID="3476" name="ALLOWED_SIDEBOARD_SUBSET" type="Int" value="18465" />
++    <Tag enumID="4659" name="SIDEBOARD_IGNORES_COLLECTIBLE_RULE" type="Int" value="1" />
++    <Tag enumID="4688" name="19618" type="Int" value="19618" />
++  </Entity>
++  <Entity CardID="TOY_330t11" CardTextBuilderType="34" ID="110446" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Zilliax Deluxe 3000</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>While building your deck,
++customize your very own
++Zilliax Deluxe 3000!</enUS>
++    </Tag>
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="17" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="684" name="HIDE_COST" type="Int" value="1" />
++    <Tag enumID="3376" name="ZILLIAX_CUSTOMIZABLE_COSMETICMODULE" type="Int" value="1" />
++    <Tag enumID="3470" name="ZILLIAX_CUSTOMIZABLE_LINKED_FUNCTIONALMOUDLE" type="Int" value="104951" />
++    <Tag enumID="3471" name="HIDE_HEALTH_NUMBER" type="Int" value="1" />
++    <Tag enumID="3472" name="HIDE_ATTACK_NUMBER" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TOY_330t93" ID="104945" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Haywire Module</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]At the end of your turn,
++deal 3 damage to your hero.</enUS>
++    </Tag>
++    <Tag enumID="32" name="TRIGGER_VISUAL" type="Int" value="1" />
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="4" />
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="676" name="DONT_PICK_FROM_SUBSETS" type="Int" value="1" />
++    <Tag enumID="3377" name="ZILLIAX_CUSTOMIZABLE_FUNCTIONALMODULE" type="Int" value="1" />
++    <Tag enumID="3450" name="ZILLIAX_CUSTOMIZABLE_LINKED_COSMETICMOUDLE" type="Int" value="110442" />
++  </Entity>
++  <Entity CardID="TOY_330t95" ID="104947" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Pylon Module</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your other minions
++have +1 Attack.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="2" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="362" name="AURA" type="Int" value="1" />
++    <Tag enumID="676" name="DONT_PICK_FROM_SUBSETS" type="Int" value="1" />
++    <Tag enumID="3377" name="ZILLIAX_CUSTOMIZABLE_FUNCTIONALMODULE" type="Int" value="1" />
++    <Tag enumID="3450" name="ZILLIAX_CUSTOMIZABLE_LINKED_COSMETICMOUDLE" type="Int" value="110444" />
++  </Entity>
++  <Entity CardID="TOY_330t95e1" ID="108850" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Pylon's Unity</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+1 Attack.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="330" name="ENCHANTMENT_BIRTH_VISUAL" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TOY_330t97" ID="104949" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Twin Module</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Battlecry:&lt;/b&gt; Summon a
++copy of this.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="676" name="DONT_PICK_FROM_SUBSETS" type="Int" value="1" />
++    <Tag enumID="3377" name="ZILLIAX_CUSTOMIZABLE_FUNCTIONALMODULE" type="Int" value="1" />
++    <Tag enumID="3450" name="ZILLIAX_CUSTOMIZABLE_LINKED_COSMETICMOUDLE" type="Int" value="110443" />
++  </Entity>
++  <Entity CardID="TOY_330t98" ID="104950" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Ticking Module</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (1) less for each friendly minion.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="676" name="DONT_PICK_FROM_SUBSETS" type="Int" value="1" />
++    <Tag enumID="3377" name="ZILLIAX_CUSTOMIZABLE_FUNCTIONALMODULE" type="Int" value="1" />
++    <Tag enumID="3450" name="ZILLIAX_CUSTOMIZABLE_LINKED_COSMETICMOUDLE" type="Int" value="110445" />
++  </Entity>
++  <Entity CardID="TOY_330t99" ID="104951" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Perfect Module</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Divine Shield&lt;/b&gt;, &lt;b&gt;Taunt&lt;/b&gt;,
++&lt;b&gt;Lifesteal&lt;/b&gt;, &lt;b&gt;Rush&lt;/b&gt;</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="2" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="5" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="190" name="TAUNT" type="Int" value="1" />
++    <Tag enumID="194" name="DIVINE_SHIELD" type="Int" value="1" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="676" name="DONT_PICK_FROM_SUBSETS" type="Int" value="1" />
++    <Tag enumID="685" name="LIFESTEAL" type="Int" value="1" />
++    <Tag enumID="791" name="RUSH" type="Int" value="1" />
++    <Tag enumID="3377" name="ZILLIAX_CUSTOMIZABLE_FUNCTIONALMODULE" type="Int" value="1" />
++    <Tag enumID="3450" name="ZILLIAX_CUSTOMIZABLE_LINKED_COSMETICMOUDLE" type="Int" value="110446" />
 +  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
@@ -5161,18 +5589,20 @@ index c04672f..620410b 100644
              source is Playable { _costOverlay: null } card && card.NumericCost > payer.RemainingMana;
  
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
-index bfbd2fa..449a296 100644
+index bfbd2fa..a57c39f 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Actions/DeckbuildingRules.cs
-@@ -1,6 +1,7 @@
+@@ -1,7 +1,9 @@
  using System;
  using System.Collections.Generic;
  using System.Linq;
 +using System.Xml.Linq;
  using SabberStoneCore.CardSets.Client;
++using SabberStoneCore.CardSets.Client.Sets;
  using SabberStoneCore.Enums;
  using SabberStoneCore.Model;
-@@ -11,13 +12,26 @@ namespace SabberStoneCore.Actions
+ using SabberStoneCore.Model.Entities;
+@@ -11,13 +13,27 @@ namespace SabberStoneCore.Actions
      /// <summary>Submitted selections become controller payloads before any game action.</summary>
      public static class DeckbuildingRules
      {
@@ -5188,12 +5618,13 @@ index bfbd2fa..449a296 100644
 +        }
 +        public static string WildBan(int dbfId) => WildBans.GetValueOrDefault(dbfId);
 +
-+        public const string Beatrix = "JAIL_397", Underbelly = "JAIL_831", BandManager = "ETC_080";
++        public const string Beatrix = "JAIL_397", Underbelly = "JAIL_831", BandManager = "ETC_080", Zilliax = "TOY_330";
 +        public static bool HasSideboard(string source) => SlotCount(source) > 0;
-+        public static int SlotCount(string source) => source == Beatrix ? 1 : source == Underbelly || source == BandManager ? 3 : 0;
++        public static int SlotCount(string source) => source == Beatrix ? 1 : source == Underbelly || source == BandManager || source == Zilliax ? 3 : 0;
          public static bool Eligible(string source, Card card, FormatType format)
          {
 -            if (card == null || !card.Collectible || !card.Implemented || card.Type != CardType.MINION) return false;
++            if (source == Zilliax) return format == FormatType.FT_WILD && card?.Implemented == true && ZilliaxDeluxe.IsPart(card.Id);
 +            if (card == null || !card.Collectible || !card.Implemented) return false;
 +            if (format == FormatType.FT_WILD && WildBan(card.AssetId) != null) return false;
              if (format != FormatType.FT_WILD && (format != FormatType.FT_STANDARD || !StandardSets.CollectibleIds.Contains(card.Id))) return false;
@@ -5203,7 +5634,7 @@ index bfbd2fa..449a296 100644
              if (source == Beatrix) return card.Cost == 2 && CardClassRules.IsAllowedInDeck(card, CardClass.PALADIN);
              int mask = card[GameTag.MULTIPLE_CLASSES];
              return source == Underbelly && (card.Races.Contains(Race.BEAST) || card.Races.Contains(Race.ALL))
-@@ -30,9 +44,13 @@ namespace SabberStoneCore.Actions
+@@ -30,9 +46,16 @@ namespace SabberStoneCore.Actions
              var ids = main.ToArray();
              foreach (var row in sideboards ?? new Dictionary<string, string[]>())
              {
@@ -5217,10 +5648,13 @@ index bfbd2fa..449a296 100644
 +                foreach (var id in row.Value)
 +                    if (id == null || !Eligible(row.Key, Cards.FromId(id), format))
 +                        throw new InvalidOperationException($"Invalid sideboard card for {row.Key}: {id}");
++                if (row.Key == Zilliax && (row.Value.Distinct().Count() != row.Value.Length
++                    || row.Value.Count(id => id != ZilliaxDeluxe.Cosmetic) > 2))
++                    throw new InvalidOperationException("TOY_330 requires two distinct modules and one cosmetic.");
                  if (row.Value.GroupBy(id => id).Any(g => g.Count() > (Cards.FromId(g.Key).Rarity == Rarity.LEGENDARY ? 1 : 2)))
                      throw new InvalidOperationException("Sideboard exceeds copy limit.");
                  if (row.Key == Beatrix && row.Value.Any(ids.Contains))
-@@ -41,7 +59,7 @@ namespace SabberStoneCore.Actions
+@@ -41,7 +64,7 @@ namespace SabberStoneCore.Actions
              if (complete)
                  foreach (string source in ids.Where(HasSideboard).Distinct())
                      if (sideboards == null || !sideboards.TryGetValue(source, out var slots) || slots.Length != SlotCount(source))
@@ -5229,7 +5663,7 @@ index bfbd2fa..449a296 100644
          }
          internal static void Bind(Controller owner, IReadOnlyDictionary<string, string[]> sideboards, FormatType format)
          {
-@@ -56,6 +74,8 @@ namespace SabberStoneCore.Actions
+@@ -56,6 +79,8 @@ namespace SabberStoneCore.Actions
          {
              foreach (var owner in new[] { game.Player1, game.Player2 })
              {
@@ -5341,6 +5775,28 @@ index 2eaa040..1c1fcc0 100644
              return true;
          }
      }
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/GeneratedDefinitionRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/GeneratedDefinitionRules.cs
+index 151d4ed..cd84317 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/GeneratedDefinitionRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/GeneratedDefinitionRules.cs
+@@ -102,7 +102,7 @@ namespace SabberStoneCore.Actions
+                 AssembleRules.FirstHalf, AssembleRules.SecondHalf })
+                 if (source.Card[tag] != 0 && !tags.ContainsKey(tag)) tags[tag] = source[tag];
+             bool watfin = source.Game.IdEntityDic.TryGetValue(source[GameTag.CREATOR],out var creator) && creator.Card.Id == "JAIL_EVENT_100";
+-            if (!watfin && source.Card.Id != "CATA_470t1" && source.Card.Id != "JAIL_504t3p" && source.Card.Id != "ICC_828t" && source.Card.Id != "JAIL_EVENT_100t") return;
++            if (!watfin && source.Card.Id != DeckbuildingRules.Zilliax && source.Card.Id != "CATA_470t1" && source.Card.Id != "JAIL_504t3p" && source.Card.Id != "ICC_828t" && source.Card.Id != "JAIL_EVENT_100t") return;
+             if (!watfin && source.Card[GameTag.MODULAR_ENTITY_PART_1] == 0) return;
+             // Historical snapshots cannot consult the later live object or the uncomposed registry token.
+             foreach (var tag in source.Card.Tags.Keys)
+@@ -205,7 +205,7 @@ namespace SabberStoneCore.Actions
+         private static ISimpleTask Chain(ISimpleTask first, ISimpleTask second) => first == null ? second :
+             second == null ? first : StateTaskList.Chain(first, second);
+ 
+-        private static Card Build(Card template, Dictionary<GameTag, int> tags, string text, Dictionary<PlayReq, int> requirements)
++        internal static Card Build(Card template, Dictionary<GameTag, int> tags, string text, Dictionary<PlayReq, int> requirements)
+         {
+             var raw = tags.Select(p => new Tag(p.Key, p.Value)).Concat(new[] {
+                 new Tag(GameTag.CARDNAME, template.Name), new Tag(GameTag.CARDTEXT, text)
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/PlayCard.cs b/fasterstone/engine/SabberStoneCore/src/Actions/PlayCard.cs
 index ee98213..0b554e9 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/PlayCard.cs
@@ -5367,10 +5823,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..9570942 100644
+index 9f5e67a..d6c7907 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,23 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,24 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -5383,6 +5839,7 @@ index 9f5e67a..9570942 100644
              Register(BuildABeast.DbfId, "ICC_828p", BuildABeast.Configure);
  
              ClassHeroes.Apply(Register);
++            Sets.ZilliaxDeluxe.Apply(Register);
 +            Sets.PirateWarrior.Apply(Register);
 +            Sets.WildDeckOrder.Apply(Register);
 +            Sets.WarriorDepths.Apply(Register);
@@ -5986,6 +6443,93 @@ index 0000000..35dacd1
 +            var tied = owner.HandZone.Where(p => p.Cost == cost).ToArray();
 +            Generic.DiscardBlock(owner, tied[owner.Game.Random.Next(tied.Length)]);
 +            return cost;
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs
+new file mode 100644
+index 0000000..e81d70c
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs
+@@ -0,0 +1,81 @@
++using System;
++using System.Collections.Generic;
++using SabberStoneCore.Auras;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Triggers;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Model;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    public static class ZilliaxDeluxe
++    {
++        public const string Cosmetic = "TOY_330t11";
++
++        internal static bool IsPart(string id) => id is Cosmetic or "TOY_330t93" or "TOY_330t95"
++            or "TOY_330t97" or "TOY_330t98" or "TOY_330t99";
++
++        // Build a deck-local definition. The registry keeps the collectible unconfigured.
++        public static Card Compose(Card first, Card second)
++        {
++            if (first == null || second == null || first.Id == second.Id || !IsPart(first.Id)
++                || !IsPart(second.Id) || first.Id == Cosmetic || second.Id == Cosmetic) return null;
++
++            var template = Cards.FromId(DeckbuildingRules.Zilliax);
++            var tags = new Dictionary<GameTag, int>(template.Tags) {
++                [GameTag.MODULAR_ENTITY_PART_1] = first.AssetId,
++                [GameTag.MODULAR_ENTITY_PART_2] = second.AssetId,
++                [GameTag.COST] = first.Cost + second.Cost,
++                [GameTag.ATK] = first.ATK + second.ATK,
++                [GameTag.HEALTH] = first.Health + second.Health
++            };
++            tags.Remove(GameTag.HIDE_COST);
++            tags.Remove((GameTag)3471); // HIDE_HEALTH_NUMBER
++            tags.Remove((GameTag)3472); // HIDE_ATTACK_NUMBER
++            foreach (var tag in new[] { GameTag.TAUNT, GameTag.DIVINE_SHIELD, GameTag.LIFESTEAL,
++                GameTag.RUSH, GameTag.BATTLECRY, GameTag.TRIGGER_VISUAL, GameTag.AURA })
++                if (first[tag] != 0 || second[tag] != 0) tags[tag] = 1;
++            var result = GeneratedDefinitionRules.Build(template, tags, first.Text + "\n" + second.Text, new Dictionary<PlayReq, int>());
++            result.Power = new Power {
++                Aura = first.Power.Aura ?? second.Power.Aura,
++                HandEntryTask = first.Power.HandEntryTask ?? second.Power.HandEntryTask,
++                Trigger = first.Power.Trigger ?? second.Power.Trigger,
++                PowerTask = first.Power.PowerTask ?? second.Power.PowerTask
++            };
++            return result;
++        }
++
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++            });
++
++            Define(102983, DeckbuildingRules.Zilliax, new Power());
++            Define(110446, Cosmetic, new Power());
++            Define(104945, "TOY_330t93", new Power { Trigger = new Trigger(TriggerType.TURN_END) {
++                SingleTask = new DamageTask(3, EntityType.HERO)
++            } });
++            Define(108850, "TOY_330t95e1", new Power { Enchant = new Enchant(Effects.Attack_N(1)) });
++            Define(104947, "TOY_330t95", new Power {
++                Aura = new Aura(AuraType.BOARD_EXCEPT_SOURCE, "TOY_330t95e1")
++            });
++            Define(104949, "TOY_330t97", new Power {
++                PowerTask = new SummonCopyTask(EntityType.SOURCE, side: SummonSide.RIGHT)
++            });
++            // The hand effect is removed on hand exit, leaving the board aura slot free for Pylon.
++            Define(104950, "TOY_330t98", new Power {
++                HandEntryTask = new CustomTask((g, c, s, t, k) =>
++                    new AdaptiveCostEffect(p => p.Controller.BoardZone.CountExceptUntouchables).Activate((Playable)s))
++            });
++            Define(104951, "TOY_330t99", new Power());
 +        }
 +    }
 +}
