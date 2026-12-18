@@ -7,17 +7,23 @@ internal static class WildScan
 {
     private record Request(int[] Ids, string[] Codes);
     private record Result(int[] Main, int[] Side, int[] Owners, string Error,
-        string Code, int? Format, int? Hero);
+        string Code, int? Format, int? Hero, string Identity = null);
 
     private static Result Inspect(string code, ExperimentMeta meta)
     {
         code = DeckCodeText.FindCode(code, out _);
         var deck = DeckCodeText.TryDecode(code);
         if (deck == null) return new([], [], [], "套牌代码无效", "", null, null);
-        string error = null;
+        string error = null, identity = null;
         try
         {
-            ImportedDeck.Parse("scan", code, meta);
+            // Compare playable lists, preserving multiplicity and sideboard owners
+            // while ignoring ordering, cosmetic portraits, labels and format.
+            var imported = ImportedDeck.Parse("scan", code, meta);
+            var main = imported.Main.Select(card => card.Id).Order(StringComparer.Ordinal);
+            var side = imported.Sideboards.SelectMany(pair => pair.Value.Select(id => $"{pair.Key}:{id}"))
+                .Order(StringComparer.Ordinal);
+            identity = $"{imported.Hero.Class}/{string.Join(",", main)}/{string.Join(",", side)}";
         }
         catch (ArgumentException e)
         {
@@ -25,7 +31,7 @@ internal static class WildScan
         }
         return new(deck.Cards.Select(c => c.dbId).ToArray(),
             deck.Sideboards.Select(c => c.dbId).ToArray(),
-            deck.Sideboards.Select(c => c.owner).Distinct().ToArray(), error, code, deck.Format, deck.Hero);
+            deck.Sideboards.Select(c => c.owner).Distinct().ToArray(), error, code, deck.Format, deck.Hero, identity);
     }
 
     public static void Main()

@@ -1,4 +1,4 @@
-# 狂野通用模型训练
+# 狂野通用模型与专项模型训练
 
 在仓库根目录应用 HearthPilot 补丁，按项目安装说明准备 .NET 10、Python 3.12、PyTorch、NumPy 和官方标准权重。训练读取固定版本 260747 的 `arriver/cards.json`，首次缺失时会下载并校验。离线运行前请备好该文件。
 
@@ -19,6 +19,22 @@ python scripts/wild_train.py --init hearthpilot/checkpoints/hearthpilot-r12a-eot
 
 输出沿用 AutoStone 的 `config`、`vocab`、`state_dict`，另有 `wild` 字段记录版本、兼容性、数据与来源文件摘要、训练牌表及参数。输出目录须支持硬链接，例如 NTFS。已有文件不会被替换。将训练结果保存在标准模型目录之外，避免标准模式自动检索到新权重。
 
+## 手动增量训练和专项训练
+
+`--resume` 指向已有狂野通用模型。每次运行继承权重与词表，重新创建优化器，只训练本次 `--games` 指定的数据。脚本检查模型结构、构建版本、词表与权重，再用 .NET 导入器复验这批对局中的套牌。请使用新的版本号和输出路径。
+
+沿用上面的 CPU 示例，用另一组种子生成新数据。两个命令分别从 cpu-v1 生成通用模型与主厨德专项模型。将 `--specialist` 后面的值替换成你在自博弈文件中使用的完整套牌代码即可指定其他套牌。
+
+```sh
+dotnet run --project hearthpilot/exp -c Release -- wild-selfplay decks=train.json first=43 seeds=1 out=runs/more.jsonl
+python scripts/wild_train.py --resume runs/cpu-v1.pt --games runs/more.jsonl --version cpu-v2 --out runs/cpu-v2.pt
+python scripts/wild_train.py --resume runs/cpu-v1.pt --games runs/more.jsonl --specialist 'AAECAZICAt3YB6f3Bw71gQfXlwfIrgeqrwfWwAep2Af92QfK5wf87geF9gfl9gep+AeggQicgggAAA==' --version druid-v1 --out runs/druid-v1.pt
+```
+
+专项训练逐局按代码精确匹配先后手，仅学习使用该套牌一方的动作、回合结束和起手局面。镜像局学习双方，跳过无关对局。找不到匹配动作时退出。默认重新加载后检查首局匹配对局中该套牌的决策，`probe.step` 对应原始对局中的下标。另传 `--probe` 时依旧检查该文件首局。
+
+新版本的 `wild.training` 包含直接来源的 `source_version` 和 `source_sha256`。本次训练的对局数、动作数和参赛套牌分别见 `games`、`steps`、`batch_decks`。评测留出套牌时应排除 `decks` 中所有套牌，其中包含上游狂野训练数据和专项训练中的对手。专项模型在 `wild.deck_code` 中单独标明适用套牌。
+
 ## NVIDIA CUDA
 
 服务器需要 NVIDIA 显卡、匹配的驱动程序及启用 CUDA 的 PyTorch。在同一个 Python 环境检查设备，再运行训练。
@@ -28,4 +44,8 @@ python -c "import torch; print(torch.__version__, torch.version.cuda, [torch.cud
 python scripts/wild_train.py --init hearthpilot/checkpoints/hearthpilot-r12a-eotv3-mild-18k.pt --games runs/games.jsonl --probe runs/probe.jsonl --device cuda --seed 42 --epochs 1 --batch-games 1 --lr 0.00001 --version cuda-v1 --out runs/cuda-v1.pt
 ```
 
-没有可用 CUDA 设备时命令提示可用 CPU 及所需依赖并退出。此次验证环境仅有 CPU，未实测 GPU 训练。一次运行会将完整 JSONL 读入主存，扩大数据量时请按可用内存分批准备。每个批次按整局组装张量，显存占用随最长对局和合法动作数量变化。
+没有可用 CUDA 设备时命令提示可用 CPU 及所需依赖并退出。此次验证环境仅有 CPU，未实测 GPU 训练。训练前逐局校验 JSONL 并记录文件偏移量，打乱顺序后按批读取，训练中不得改写数据文件。每个批次按整局组装张量，显存占用随最长对局和合法动作数量变化。
+
+## 模型评测
+
+按[狂野模型配对评测](wild-evaluation.md)使用固定集和独立留出集比较两个版本，保存 JSON 报告供导出时选用。

@@ -24,12 +24,19 @@ class WildSelfPlayTests(unittest.TestCase):
         self.decks = Path(folder.name) / "decks.json"
         self.output = Path(folder.name) / "games.jsonl"
 
-    def play(self, decks, *args):
+    def play(self, decks, *args, seed=42):
         self.decks.write_text(json.dumps(decks), encoding="utf-8")
         return subprocess.run([
             "dotnet", self.worker, "wild-selfplay", f"decks={self.decks}",
-            "first=42", "seeds=1", f"out={self.output}", *args,
+            f"first={seed}", "seeds=1", f"out={self.output}", *args,
         ], capture_output=True, encoding="utf-8", timeout=60)
+
+    def test_dark_wispers_buffs_the_chosen_minion_without_aborting_the_game(self):
+        decks = json.loads((EXP / "standard-decks-v3722.json").read_bytes())
+        pair = {name: decks[name] for name in ("麦琳瑟拉德", "任务牧")}
+        result = self.play(pair, seed=103336)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["games"], 2)
 
     def test_cpu_mirror_produces_trainable_wild_games_from_a_standard_code(self):
         result = self.play({"mirror": self.deck})
