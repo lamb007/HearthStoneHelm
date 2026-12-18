@@ -141,7 +141,10 @@ export interface MacPermissionsState {
   screen: boolean;
 }
 
+export type MatchMode = 'standard' | 'wild';
+
 export interface StatusSnapshot {
+  match_mode: MatchMode | null;
   started_at?: number;
   advising?: boolean;
   match?: {

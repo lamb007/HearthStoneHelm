@@ -370,6 +370,7 @@ def _print_admin_warning(stream=None, ansi=None, repeat: int = 3) -> None:
 
 # ---------------------------------------------------------------- 配置持久化
 DEFAULT_CONFIG = {
+    "match_mode": "standard",
     "name": "",
     "log_root": "",
     "schedule_start": None,
@@ -464,9 +465,13 @@ def load_config() -> dict:
     raw_exists = CONFIG_PATH.is_file()
     try:
         data = json.loads(CONFIG_PATH.read_text(encoding="utf8")) if raw_exists else {}
-        if not isinstance(data, dict):
-            data = {}
-    except Exception:
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        # A damaged config may contain a Wild selection. Avoid overwriting it
+        # during auto-detection or starting Standard before the user chooses.
+        if sys.platform == "win32":
+            return {**DEFAULT_CONFIG, "match_mode": None}
         data = {}
     merged = {**DEFAULT_CONFIG, **data}
     dirty = False
@@ -487,13 +492,15 @@ def load_config() -> dict:
     return merged
 
 
-def save_config(cfg: dict):
+def save_config(cfg: dict) -> bool:
     try:
         CONFIG_PATH.write_text(
             json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf8"
         )
     except Exception as exc:
         _log("WARN", f"配置保存失败：{exc}")
+        return False
+    return True
 
 
 # ---------------------------------------------------------------- 运行日志缓冲
@@ -1366,27 +1373,61 @@ def _advisor_worker(advisor):
 _CLOSE_ADVISOR = "请先关闭只读推荐。"
 
 
+def _match_mode(cfg):
+    if sys.platform != "win32":
+        return "standard"
+    mode = cfg.get("match_mode", "standard")
+    return mode if mode in ("standard", "wild") else None
+
+
+def _automation_blocker():
+    if CTRL.advisor is not None:
+        return _CLOSE_ADVISOR
+    if sys.platform == "win32" and _match_mode(load_config()) != "standard":
+        return "狂野仅支持只读推荐，请先选择标准对局模式。"
+    return None
+
+
 def api_advisor(body):
     """A separate inference-only session. Never start the FSM or its input hooks."""
     from hslegend.adapters.hearthpilot.advisor import ReadOnlyAdvisor
 
     with CTRL.lock:
-        if body.get("enabled") is False:
+        if body.get("enabled") is False and "match_mode" not in body:
             if CTRL.advisor is not None:
                 CTRL.advisor.stop()
                 CTRL.advisor = None
                 _log("SYS", "只读推荐已关闭")
             return {"ok": True, "message": "已关闭推荐"}
+        if CTRL.advisor is not None:
+            if body.get("enabled") is True and "match_mode" not in body:
+                return {"ok": True, "message": "只读推荐已开启"}
+            return {"ok": False, "error": _CLOSE_ADVISOR}
+        if CTRL.automation_thread is not None or CTRL.starting:
+            return {"ok": False, "error": "请先停止挂机。"}
+        if (CTRL.schedule.get("start") or _ENTER_STATE["running"] or _RESTART_STATE["running"]
+                or _QUEUE_STATE["running"] or _MODE_CLICK_LOCK.locked()
+                or _resident_busy_reason() or _resident_will_act()):
+            return {"ok": False, "error": "请先停止自动任务或取消定时计划。"}
+        if "match_mode" in body:
+            mode = body["match_mode"]
+            if mode not in ("standard", "wild") or "enabled" in body:
+                return {"ok": False, "error": "请单独设置对局模式（standard 或 wild）。"}
+            if sys.platform != "win32":
+                return {"ok": False, "error": "仅 Windows 支持切换对局模式。"}
+            cfg = load_config()
+            cfg["match_mode"] = mode
+            if not save_config(cfg) or _match_mode(load_config()) != mode:
+                return {"ok": False, "error": "对局模式保存失败，请检查配置文件权限。"}
+            return {"ok": True, "match_mode": mode}
         if body.get("enabled") is not True:
             return {"ok": False, "error": "缺少推荐开关"}
-        if CTRL.advisor is not None:
-            return {"ok": True, "message": "只读推荐已开启"}
-        if CTRL.automation_thread is not None or CTRL.starting:
-            return {"ok": False, "error": "请先停止挂机，再打开推荐。"}
-        if (CTRL.schedule.get("start") or _ENTER_STATE["running"] or _RESTART_STATE["running"]
-                or _QUEUE_STATE["running"] or _resident_busy_reason() or _resident_will_act()):
-            return {"ok": False, "error": "请先停止自动任务或取消定时计划，再打开推荐。"}
         cfg = load_config()
+        mode = _match_mode(cfg)
+        if mode is None:
+            return {"ok": False, "error": "对局模式无效，请重新选择标准或狂野。"}
+        if mode == "wild":
+            return {"ok": False, "error": "狂野提示尚未就绪，请先选择个人套牌并启用狂野模型。"}
         root = str(cfg.get("log_root") or "").strip()
         if not root or not Path(root).is_dir():
             return {"ok": False, "error": "请先设置有效的炉石日志目录。"}
@@ -1458,8 +1499,8 @@ def _reset_score(fsm):
 
 def _start_automation(reset_stats: bool = True):
     """启动自动化；reset_stats=False 表示浮窗「恢复」续跑，保留已有战绩。"""
-    if CTRL.advisor is not None:
-        return False, _CLOSE_ADVISOR
+    if reason := _automation_blocker():
+        return False, reason
     if uses_box_ai():
         from src.box_api.health import box_health, box_health_error
 
@@ -2855,8 +2896,8 @@ def api_start(body: dict):
     # 网页/浮窗/CLI 的手动「开始」仍然取消尚未开始的定时任务。
     keep_schedule = bool(body.get("keep_schedule"))
     with CTRL.lock:
-        if CTRL.advisor is not None:
-            return {"ok": False, "error": _CLOSE_ADVISOR}
+        if reason := _automation_blocker():
+            return {"ok": False, "error": reason}
         if CTRL.automation_thread is not None:
             return {"ok": False, "error": "自动化已经在运行中。"}
         if CTRL.starting:
@@ -2979,8 +3020,8 @@ def api_prepare(body=None):
     """「开始运行」第一步：校验训练卡组选择 + 开日志浮窗 + 把炉石切到前台，但【不】开始自动对战。"""
     body = body or {}
     with CTRL.lock:
-        if CTRL.advisor is not None:
-            return {"ok": False, "error": _CLOSE_ADVISOR}
+        if reason := _automation_blocker():
+            return {"ok": False, "error": reason}
         if CTRL.automation_thread is not None:
             return {"ok": False, "error": "自动化已经在运行中。"}
         if CTRL.starting:
@@ -3219,8 +3260,8 @@ def _ensure_macos_awake() -> None:
 
 
 def api_schedule(body: dict):
-    if CTRL.advisor is not None:
-        return {"ok": False, "error": _CLOSE_ADVISOR}
+    if reason := _automation_blocker():
+        return {"ok": False, "error": reason}
     body = body or {}
     req_strat = str(body.get("strategy") or "").strip()
     if req_strat:
@@ -3252,8 +3293,8 @@ def api_schedule(body: dict):
     with CTRL.lock:
         if CTRL.automation_thread is not None:
             return {"ok": False, "error": "自动化运行中，请先停止后再设置定时任务。"}
-        if CTRL.advisor is not None:
-            return {"ok": False, "error": _CLOSE_ADVISOR}
+        if reason := _automation_blocker():
+            return {"ok": False, "error": reason}
         CTRL.schedule = {"start": start_dt, "end": end_dt}
         CTRL.phase = "waiting"
         CTRL.stopped_by = None
@@ -3445,7 +3486,7 @@ def api_calibrate(body=None):
     body = body or {}
     if str(body.get("action") or "").strip().lower() in ("close", "stop"):
         return _stop_calibration()
-    if CTRL.starting or CTRL.automation_thread is not None or CTRL.advisor is not None:
+    if CTRL.starting or CTRL.automation_thread is not None or _automation_blocker():
         return {"ok": False, "error": "请停止当前运行再校准。"}
     result = _start_calibration(str(body.get("target") or ""))
     if not result.get("ok"):
@@ -5147,8 +5188,8 @@ def _resident_schedule_hold():
     """
     try:
         with CTRL.lock:
-            if CTRL.advisor is not None:
-                return "只读推荐中"
+            if reason := _automation_blocker():
+                return reason
             start_dt = (CTRL.schedule or {}).get("start")
     except Exception:
         return None
@@ -5290,7 +5331,7 @@ def _resident_start_automation() -> bool:
     卡组开打 —— 这正是要堵的缺口。
     """
     global _RESIDENT_ARM_PENDING
-    if CTRL.advisor is not None:
+    if _automation_blocker():
         return False
     # 双保险：上次是用户手动停止/退出时绝不接管（正常情况下 _bind_resident 根本不
     # 会启动监督线程，这里防的是 start_delay=0 等窄窗口里被误 resume/误调度）。
@@ -5869,6 +5910,8 @@ def api_resident(body: dict = None) -> dict:
         "enabled" in body and body.get("enabled") is not None
     )
     with CTRL.lock:
+        if (start_intent or explicit_on) and (reason := _automation_blocker()):
+            return {"ok": False, "error": reason}
         automation_running = bool(
             CTRL.automation_thread is not None or CTRL.starting
         )
@@ -6145,7 +6188,7 @@ def api_enter_battle(body=None) -> dict:
 
     body = body or {}
     # 常驻倒计时/恢复中：两边同时点会互相打断，先拒绝手动进对战。
-    resident_guard = _resident_busy_reason()
+    resident_guard = _automation_blocker() or _resident_busy_reason()
     if resident_guard:
         return {"ok": False, "error": resident_guard}
     if CTRL.automation_thread is not None or CTRL.starting:
@@ -6256,7 +6299,7 @@ def api_deck_click(body=None) -> dict:
 
     body = body or {}
     # 常驻倒计时/恢复中：两边同时点会互相打断，先拒绝手动点卡组。
-    resident_guard = _resident_busy_reason()
+    resident_guard = _automation_blocker() or _resident_busy_reason()
     if resident_guard:
         return {"ok": False, "error": resident_guard}
     if CTRL.automation_thread is not None or CTRL.starting:
@@ -6298,8 +6341,8 @@ def _mode_click_inner(mode: str) -> dict:
     from config import load_mode_click_points
 
     # 守卫①：FSM 在跑 / 正在启动 → 拒绝（鼠标归 FSM 管，两边同时点会互相打断）
-    if CTRL.advisor is not None:
-        return {"ok": False, "error": _CLOSE_ADVISOR}
+    if reason := _automation_blocker():
+        return {"ok": False, "error": reason}
     if CTRL.automation_thread is not None or CTRL.starting:
         return {"ok": False, "error": "自动化已经在运行中；先 stop 再切模式。"}
     # 守卫②：enter_battle 状态机在跑 → 拒绝
@@ -6325,7 +6368,7 @@ def api_mode_click(body=None) -> dict:
     """
     body = body or {}
     # 常驻倒计时/恢复中：两边同时点会互相打断，先拒绝手动切模式。
-    resident_guard = _resident_busy_reason()
+    resident_guard = _automation_blocker() or _resident_busy_reason()
     if resident_guard:
         return {"ok": False, "error": resident_guard}
     # 守卫③：队列在跑 → 拒绝（队列内部调用走 _mode_click_inner，不受此限）
@@ -6382,8 +6425,8 @@ def api_concede_now(body=None) -> dict:
     前提：正在对战中（不在对局里点了会弹设置菜单，不会有别的副作用）。
     """
     # 队列在跑 → 拒绝（队列内部调用走 _manual_concede_inner，不受此限）
-    if CTRL.advisor is not None:
-        return {"ok": False, "error": _CLOSE_ADVISOR}
+    if reason := _automation_blocker():
+        return {"ok": False, "error": reason}
     with _QUEUE_LOCK:
         if _QUEUE_STATE["running"]:
             return {"ok": False, "error": "命令队列正在执行，等它跑完再投降。"}
@@ -6512,8 +6555,8 @@ def api_queue_submit(body=None) -> dict:
     队列在后台线程里按顺序执行；某一步失败就停下，剩下的标记 skipped。
     提交时上一次队列还没跑完会被拒绝（先 `hsctl queue cancel` 或等它跑完）。
     """
-    if CTRL.advisor is not None:
-        return {"ok": False, "error": _CLOSE_ADVISOR}
+    if reason := _automation_blocker():
+        return {"ok": False, "error": reason}
     body = body or {}
     steps = body.get("steps")
     if not isinstance(steps, list) or not steps:
@@ -6617,8 +6660,8 @@ def api_restart_hearthstone(body=None):
     先做**同步预检**（路径解析），让调用方立刻拿到 ok=false 和原因；预检通过才
     丢到后台线程跑，避免 CLI 卡在这里等几十秒。
     """
-    if CTRL.advisor is not None:
-        return {"ok": False, "error": _CLOSE_ADVISOR}
+    if reason := _automation_blocker():
+        return {"ok": False, "error": reason}
     body = body or {}
     if not body.get("confirm"):
         return {
@@ -6926,6 +6969,7 @@ def status_snapshot():
         ),
         "in_game": active_match,
         "advising": advisor is not None,
+        "match_mode": _match_mode(cfg),
         "match": {**match, "window": _game_window_bounds()} if match else None,
         "games": games,
         "wins": wins,
@@ -7858,7 +7902,7 @@ def _clear_port_file() -> None:
 def _boot_resume_schedule():
     cfg = load_config()
     s, e = cfg.get("schedule_start"), cfg.get("schedule_end")
-    if not s:
+    if not s or _match_mode(cfg) != "standard":
         return
     try:
         start_dt = datetime.fromisoformat(s)
