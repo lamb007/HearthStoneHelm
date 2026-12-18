@@ -1,0 +1,31 @@
+# 狂野通用模型训练
+
+在仓库根目录应用 HearthPilot 补丁，按项目安装说明准备 .NET 10、Python 3.12、PyTorch、NumPy 和官方标准权重。训练读取固定版本 260747 的 `arriver/cards.json`，首次缺失时会下载并校验。离线运行前请备好该文件。
+
+## CPU 验证
+
+先按[狂野自博弈](wild-selfplay.md)生成训练和验证轨迹。下面的示例使用标准牌表参加狂野对局，保留防战用于推理检查。请使用新的输出文件。
+
+```sh
+python -c "import json,pathlib; d=json.loads(pathlib.Path('hearthpilot/exp/standard-decks-v3722.json').read_bytes()); pathlib.Path('train.json').write_text(json.dumps({k:d[k] for k in ('恩佐斯骑','主厨德')})); pathlib.Path('probe.json').write_text(json.dumps({'防战':d['防战']}))"
+dotnet run --project hearthpilot/exp -c Release -- wild-selfplay decks=train.json first=42 seeds=1 out=runs/games.jsonl
+dotnet run --project hearthpilot/exp -c Release -- wild-selfplay decks=probe.json first=42 seeds=1 out=runs/probe.jsonl
+python scripts/wild_train.py --init hearthpilot/checkpoints/hearthpilot-r12a-eotv3-mild-18k.pt --games runs/games.jsonl --probe runs/probe.jsonl --device cpu --seed 42 --epochs 1 --batch-games 1 --lr 0.00001 --version cpu-v1 --out runs/cpu-v1.pt
+```
+
+训练器核对官方标准权重的 SHA-256、轨迹的对局模式、构建版本与特征宽度。旧词表和语义向量保持原顺序，按 Card ID 排序追加所有狂野可构筑扩展包的缺失记录，含衍生牌。总计从 11,084 条增加到 19,923 条。新增向量从零开始，模型依据双方选择的合法动作做行为克隆，按终局结果学习局面价值。训练集未出现的新卡没有单独学到的语义。
+
+脚本在 CPU 重新加载并验证权重，取验证文件首局的第一个多选动作局面推理。省略 `--probe` 时取训练文件首局。输出 JSON 中的 `probe.step` 和 `probe.choice` 是从零起算的 Steps 和 Actions 下标，`win_probability` 是当前行动方的预测胜率。两局训练仅验证流程和合法动作，无法证明模型强度。运行 `python -m pytest tests/test_wild_train.py` 可复验。标准权重位于其他目录时，设置环境变量 `HELM_STANDARD_PT` 指向该文件。
+
+输出沿用 AutoStone 的 `config`、`vocab`、`state_dict`，另有 `wild` 字段记录版本、兼容性、数据与来源文件摘要、训练牌表及参数。输出目录须支持硬链接，例如 NTFS。已有文件不会被替换。将训练结果保存在标准模型目录之外，避免标准模式自动检索到新权重。
+
+## NVIDIA CUDA
+
+服务器需要 NVIDIA 显卡、匹配的驱动程序及启用 CUDA 的 PyTorch。在同一个 Python 环境检查设备，再运行训练。
+
+```sh
+python -c "import torch; print(torch.__version__, torch.version.cuda, [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())])"
+python scripts/wild_train.py --init hearthpilot/checkpoints/hearthpilot-r12a-eotv3-mild-18k.pt --games runs/games.jsonl --probe runs/probe.jsonl --device cuda --seed 42 --epochs 1 --batch-games 1 --lr 0.00001 --version cuda-v1 --out runs/cuda-v1.pt
+```
+
+没有可用 CUDA 设备时命令提示可用 CPU 及所需依赖并退出。此次验证环境仅有 CPU，未实测 GPU 训练。一次运行会将完整 JSONL 读入主存，扩大数据量时请按可用内存分批准备。每个批次按整局组装张量，显存占用随最长对局和合法动作数量变化。
