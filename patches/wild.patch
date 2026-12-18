@@ -554,7 +554,7 @@ index 396154e..0104c56 100644
          self.entity(60, "CS2_182", 1, "HAND", "MINION")
          self.entity(61, "CS2_120", 1, "HAND", "MINION")
 diff --git a/exp/AdvisorEngine.cs b/exp/AdvisorEngine.cs
-index c110545..ecebbcf 100644
+index c110545..9288836 100644
 --- a/exp/AdvisorEngine.cs
 +++ b/exp/AdvisorEngine.cs
 @@ -6,6 +6,7 @@ using System.Text.Json;
@@ -703,15 +703,7 @@ index c110545..ecebbcf 100644
              // TradeCardTask reads the card definition. Keep this override local to the live entity.
              if (hc.Tradeable is bool tradeable && tradeable != (card[GameTag.TRADEABLE] == 1))
              {
-@@ -451,6 +523,7 @@ internal static partial class TurnValueExperiment
-             if (hc.PoweredUp && card.Id == "BE_EVENT_104") tags[(GameTag)31164] = 1;
-             var ent = Entity.FromCard(p1, card, tags);
-             RestoreLiveHandMember(p1.HandZone, ent);
-+            if (hc.PoweredUp && card.Id == "WW_384") DiscoverRealRules.RestoreQuickdraw(ent);
-             if (ent is Weapon hw && hc.Health > 0)
-             {
-                 hw.AttackDamage = Math.Max(0, hc.Attack);
-@@ -519,6 +592,7 @@ internal static partial class TurnValueExperiment
+@@ -519,6 +591,7 @@ internal static partial class TurnValueExperiment
          }
  
          AttachLivePlayerEnchantments(game, p1, req.OwnActiveEnchantments, liveIds, warnings, "BE_EVENT_103e");
@@ -719,7 +711,7 @@ index c110545..ecebbcf 100644
  
          // Enemy Hand placeholders (masked by FairBotState anyway)
          for (int i = 0; i < req.EnemyHandCount; i++)
-@@ -549,6 +623,7 @@ internal static partial class TurnValueExperiment
+@@ -549,6 +622,7 @@ internal static partial class TurnValueExperiment
              if (!CanAddLiveCard(p1.DeckZone, warnings, "Own deck")) break;
              var c = TryCard(cid);
              if (c == null || !c.Implemented) c = dummyCard;
@@ -727,7 +719,7 @@ index c110545..ecebbcf 100644
              Entity.FromCard(p1, c, new Dictionary<GameTag, int> { [GameTag.ZONE] = (int)Zone.DECK }, p1.DeckZone);
          }
          // Enemy remaining deck placeholders
-@@ -564,7 +639,7 @@ internal static partial class TurnValueExperiment
+@@ -564,7 +638,7 @@ internal static partial class TurnValueExperiment
          if (earlierOwnOldGod != null && req.OwnLastTurnPlayedCards?.Select(TryCard).Any(IsOldGod) == true)
              earlierOwnOldGod = null;
          game.SyncLiveTurnHistory(req.OwnGainedArmorThisTurn, opponentLastTurnPlayedMinions,
@@ -736,7 +728,17 @@ index c110545..ecebbcf 100644
          var handManaSpent = handPairs
              .Select(pair => (pair.Ent, pair.Live, Threshold: pair.Ent.Card.Id switch
              {
-@@ -773,6 +848,11 @@ internal static partial class TurnValueExperiment
+@@ -580,6 +654,9 @@ internal static partial class TurnValueExperiment
+                     0, pair.Threshold)))
+             .ToArray();
+         game.SyncLiveHandManaSpent(handManaSpent);
++        // Initial hand entries belong to turn zero until SyncLiveTurnHistory finishes.
++        foreach (var (ent, _, live) in handPairs)
++            if (live.PoweredUp && ent.Card.Id == "WW_384") DiscoverRealRules.RestoreQuickdraw(ent);
+         p1.NumCardsPlayedThisTurn = Math.Max(0, req.OwnCardsPlayedThisTurn);
+         if (req.OwnSeteshTurns > 0) game.SyncLiveSeteshCountdown(req.OwnSeteshTurns);
+         if (req.OwnDeadMinions != null && req.OwnDeadMinions.Length > 0)
+@@ -773,6 +850,11 @@ internal static partial class TurnValueExperiment
          if (dto.SpellsPlayedThisGame > 0)
              ctrl[GameTag.RETAIL_NUM_SPELLS_PLAYED_THIS_GAME] = Math.Min(dto.SpellsPlayedThisGame, 2048);
  
@@ -748,7 +750,7 @@ index c110545..ecebbcf 100644
          ctrl.Hero.BaseHealth = Math.Max(1, dto.BaseHealth);
          ctrl.Hero.Damage = Math.Max(0, dto.Damage);
          ctrl.Hero.Armor = Math.Max(0, dto.Armor);
-@@ -801,6 +881,8 @@ internal static partial class TurnValueExperiment
+@@ -801,6 +883,8 @@ internal static partial class TurnValueExperiment
          }
          if (ctrl.Hero.HeroPower != null)
          {
@@ -757,7 +759,7 @@ index c110545..ecebbcf 100644
              ctrl.Hero.HeroPower[GameTag.COST] = Math.Max(0, dto.HeroPowerCost);
              ctrl.Hero.HeroPower.IsExhausted = dto.HeroPowerExhausted;
              entityLabels[ctrl.Hero.HeroPower.Id] = ctrl.Hero.HeroPower.Card.Id;
-@@ -848,8 +930,14 @@ internal static partial class TurnValueExperiment
+@@ -848,8 +932,14 @@ internal static partial class TurnValueExperiment
          ctrl.Hero.AttackDamage = dto.Attack > 0 ? Math.Max(0, dto.Attack - weaponAtk - heroAuraAtk) : 0;
      }
  
@@ -773,7 +775,7 @@ index c110545..ecebbcf 100644
          if (card.Id is not ("TLC_100t1" or "TLC_100t2" or "TLC_100t3") ||
              modularPart1 <= 0 || modularPart2 <= 0)
              return card;
-@@ -867,13 +955,13 @@ internal static partial class TurnValueExperiment
+@@ -867,13 +957,13 @@ internal static partial class TurnValueExperiment
  
      private static void PopulateBoard(Game game, Controller ctrl, LiveBoardEntityDto[] items, bool isOwn,
          List<string> warnings, Dictionary<int, string> entityLabels, Dictionary<int, int> liveIds,
@@ -789,7 +791,7 @@ index c110545..ecebbcf 100644
              var tags = new Dictionary<GameTag, int>
              {
                  [GameTag.ZONE] = (int)Zone.PLAY,
-@@ -1112,6 +1200,12 @@ internal static partial class TurnValueExperiment
+@@ -1112,6 +1202,12 @@ internal static partial class TurnValueExperiment
      private static void SyncLiveDormantMinion(Game game, Minion m, LiveBoardEntityDto b, List<string> warnings)
      {
          if (b.Dormant <= 0 || b.Silenced || DormantRules.HasState(m)) return;
@@ -802,7 +804,7 @@ index c110545..ecebbcf 100644
          var enchantmentIds = b.Enchantments ?? Array.Empty<string>();
          var statEnchantments = enchantmentIds
              .Select(TryCard)
-@@ -1162,7 +1256,8 @@ internal static partial class TurnValueExperiment
+@@ -1162,7 +1258,8 @@ internal static partial class TurnValueExperiment
          int tgtLive = overrideTargetLiveId > 0 ? overrideTargetLiveId : (liveIds?.GetValueOrDefault(action.Target) ?? 0);
          return new
          {
@@ -812,7 +814,7 @@ index c110545..ecebbcf 100644
              source = LabelOf(action.Source),
              ability = abilityCardId ?? "",
              target = LabelOf(tgtSim),
-@@ -1519,43 +1614,15 @@ internal static partial class TurnValueExperiment
+@@ -1519,43 +1616,15 @@ internal static partial class TurnValueExperiment
          var deckRem = isSweetDreams
              ? new[] { opt.CardId }.Concat(req.OwnDeckRemaining ?? []).ToArray()
              : req.OwnDeckRemaining;
@@ -858,7 +860,7 @@ index c110545..ecebbcf 100644
          };
      }
  
-@@ -1576,34 +1643,13 @@ internal static partial class TurnValueExperiment
+@@ -1576,34 +1645,13 @@ internal static partial class TurnValueExperiment
              HeroPowerExhausted = true, Weapon = req.OwnHero.Weapon,
              SpellsPlayedThisGame = req.OwnHero.SpellsPlayedThisGame
          };
@@ -899,7 +901,7 @@ index c110545..ecebbcf 100644
          };
      }
  
-@@ -1612,30 +1658,14 @@ internal static partial class TurnValueExperiment
+@@ -1612,30 +1660,14 @@ internal static partial class TurnValueExperiment
      {
          int mana = req.OwnHero.BaseMana - req.OwnHero.UsedMana + req.OwnHero.TempMana;
          if (requirePlayable && mana < opt.Cost) return null;
@@ -938,7 +940,7 @@ index c110545..ecebbcf 100644
          };
          var gNow = BuildLiveSnapshot(nowReq, meta, warnings ?? [], out _);
          var wCard = TryCard("BE_055t");
-@@ -1682,33 +1712,14 @@ internal static partial class TurnValueExperiment
+@@ -1682,33 +1714,14 @@ internal static partial class TurnValueExperiment
                  }
              }).ToArray();
          }
@@ -977,7 +979,7 @@ index c110545..ecebbcf 100644
          };
  
          var gPlain = BuildLiveSnapshot(probeReq, meta, warnings ?? [], out _);
-@@ -1827,8 +1838,13 @@ internal static partial class TurnValueExperiment
+@@ -1827,8 +1840,13 @@ internal static partial class TurnValueExperiment
      // validate-decks <raw.json>
      public static int ValidateDecks(string[] args)
      {
