@@ -33,6 +33,7 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -58,6 +59,14 @@ _ASSEMBLE_CARD_IDS = frozenset({
 _EITHER_SIDE_CARD_IDS = frozenset({
     "CAP_004", "JAIL_442", "JAIL_452", "JAIL_455", "JAIL_461",
 })
+
+
+@cache
+def _hero_portraits() -> frozenset[str]:
+    from card_data import catalog
+
+    return frozenset(c["id"] for c in catalog().values()
+                     if c.get("type") == "HERO" and c.get("set") == "HERO_SKINS")
 
 
 def _is_assemble_card(card_id: Optional[str]) -> bool:
@@ -666,16 +675,7 @@ class HearthPilotPlanner:
         """Only visible, active entities affect this decision. Ignore play history and hero skins."""
         if not self._wild:
             return set()
-        tracker = self._tracker
-        active = {
-            e.card_id for e in tracker.entities.values()
-            if e.card_id and e.tag("CARDTYPE") != "HERO"
-            and (e.tag("ZONE") in ("PLAY", "SECRET")
-                 or (e.tag("ZONE") == "HAND" and e.itag("CONTROLLER") == tracker.local_player_id))
-        }
-        if tracker.pending_choice:
-            active.update(cid for _, cid in tracker.pending_choice["entities"] if cid)
-        return active - self._implemented
+        return self._tracker.active_card_ids(_hero_portraits()) - self._implemented
 
     def approximation_warning(self) -> str | None:
         affected = self.unsupported_cards()
@@ -860,6 +860,7 @@ class HearthPilotPlanner:
             self._in_game_reset_block = False
             self._game_reset_block_depth = 0
             self._timeline_choice_cache.clear()
+            self._cached_follow_choice = None
 
     def win_prob_percent(self) -> Optional[float]:
         return self._last_win_prob
@@ -977,6 +978,7 @@ class HearthPilotPlanner:
                 self._in_game_reset_block = False
                 self._game_reset_block_depth = 0
                 self._timeline_choice_cache.clear()
+            self._cached_follow_choice = None
             if self._fixed_log_path is None:
                 self.sync_decks_log(path.parent / "Decks.log")
             try:
@@ -1306,6 +1308,9 @@ class HearthPilotPlanner:
 
             payload = self._tracker.advisor_request()
             if payload is None or payload.get("type") == "mulligan":
+                if self._wild:
+                    # No authoritative options. Never guess a button or a panel slot.
+                    return [], None
                 # Rewind Timeline prompt (TIME_000ta Keep / TIME_000tb Rewind):
                 gen_cards = getattr(state, "general_choice_cards", None) or {}
                 choice_cnt = getattr(state, "discover_choice_count", None)
@@ -1383,6 +1388,13 @@ class HearthPilotPlanner:
                 return self._plan_advise(client, payload, state, revision)
             return [], self._last_win_prob
 
+    def _should_report(self, sig: tuple[Any, ...]) -> bool:
+        # Wild uses a new report for each snapshot, even when the move repeats.
+        if not self._wild and self._last_logged_plan_sig == sig:
+            return False
+        self._last_logged_plan_sig = sig
+        return True
+
     def _plan_choose(
         self, client: Any, payload: dict[str, Any], state: Any, revision: int
     ) -> tuple[list[ProposedAction], Optional[float]]:
@@ -1423,8 +1435,7 @@ class HearthPilotPlanner:
                 return [], win_pct or self._last_win_prob
             name = _safe_card_name(chosen_cid) or str(chosen_eid)
             sig = ("choose_target", turn, choice_id, str(chosen_eid))
-            if self._wild or self._last_logged_plan_sig != sig:
-                self._last_logged_plan_sig = sig
+            if self._should_report(sig):
                 w_str = f"胜率 {win_pct:.1f}% · " if win_pct is not None else ""
                 self._report(f"[策略推荐] T{turn} 目标选择（{w_str}{elapsed_ms:.0f}ms）：锁定 → 「{name}」")
             action = ProposedAction(
@@ -1460,10 +1471,9 @@ class HearthPilotPlanner:
             slot_1based = ui_index + 1
             src_name = _safe_card_name(choice_source) or choice_source
             sig = ("choose_assemble", turn, choice_id, ui_index, chosen_cid)
-            if self._wild or self._last_logged_plan_sig != sig:
-                self._last_logged_plan_sig = sig
+            if self._should_report(sig):
                 w_str = f"胜率 {win_pct:.1f}% · " if win_pct is not None else ""
-                print(
+                self._report(
                     f"[策略推荐] T{turn} 拼装选择（{w_str}{elapsed_ms:.0f}ms · 「{src_name}」）："
                     f"选 {slot_1based}号位部件并确认"
                 )
@@ -1485,8 +1495,7 @@ class HearthPilotPlanner:
             ], win_pct or self._last_win_prob
         name = _safe_card_name(chosen_cid) or f"{ui_index + 1}号位"
         sig = ("choose_discover", turn, choice_id, ui_index, chosen_cid)
-        if self._wild or self._last_logged_plan_sig != sig:
-            self._last_logged_plan_sig = sig
+        if self._should_report(sig):
             alts: list[str] = []
             for opt in options:
                 if not isinstance(opt, dict) or opt is best:
@@ -1531,6 +1540,9 @@ class HearthPilotPlanner:
             return {"ok": False}
         choice_source = str(payload.get("choiceSource") or "")
         turn = int(payload.get("turn") or 0)
+
+        if self._wild and choice_source not in ("BE_036", "CATA_200"):
+            return {"ok": False}
 
         # 1) Honor lookahead CHOOSE step cached from the immediately preceding `advise` call if available
         cached = self._cached_follow_choice
@@ -1578,6 +1590,8 @@ class HearthPilotPlanner:
                 (i for i, c in enumerate(sim_hand) if str(c.get("entityId")) == str(eid)),
                 None,
             )
+            if self._wild and (target_pos is None or sim_hand[target_pos]["cardId"] != opt.get("cardId")):
+                return {"ok": False}
             if target_pos is not None:
                 if choice_source == "CATA_200":
                     # 古神的眼线：将选中的手牌变形成为 0 费幸运币 GAME_005
@@ -1592,14 +1606,19 @@ class HearthPilotPlanner:
                             hc["cost"] = max(0, int(hc.get("cost") or 0) - red)
                 else:
                     sim_hand[target_pos]["cost"] = max(0, int(sim_hand[target_pos].get("cost") or 0) - 1)
-            prob = 0.5
+            prob = None
             if callable(req_fn) and len(raw_opts) > 1:
                 try:
                     w_resp = req_fn({**base_req, "ownHand": sim_hand})
                     if isinstance(w_resp, dict) and w_resp.get("ok"):
-                        prob = float(w_resp.get("winProb") or w_resp.get("neuralWinProb") or 0.5)
+                        raw = w_resp.get("winProb")
+                        prob = float(w_resp.get("neuralWinProb") if raw is None else raw)
                 except Exception:
-                    prob = 0.5
+                    pass
+            if prob is None or not 0 <= prob <= 1:
+                if self._wild:
+                    return {"ok": False}
+                prob = 0.5
             scored.append((prob, -idx, opt))
 
         scored.sort(reverse=True)
@@ -1707,7 +1726,8 @@ class HearthPilotPlanner:
             # Only return the primary planned sequence (plus validated head)
             if idx == 0 and raw_steps:
                 if (
-                    len(raw_steps) >= 2
+                    not self._wild
+                    and len(raw_steps) >= 2
                     and isinstance(raw_steps[1], dict)
                     and str(raw_steps[1].get("type") or "").upper() == "CHOOSE"
                 ):
@@ -1758,8 +1778,7 @@ class HearthPilotPlanner:
                     line_descs.append(f"{i}. {pa.raw_instruction}")
             plan_text = " → ".join(line_descs)
             sig = ("advise", turn, opt_id, plan_text)
-            if self._wild or self._last_logged_plan_sig != sig:
-                self._last_logged_plan_sig = sig
+            if self._should_report(sig):
                 top_score = 0.0
                 if candidates_raw and isinstance(candidates_raw[0], dict):
                     try:
@@ -1790,32 +1809,7 @@ class HearthPilotPlanner:
     def _allows_advice_step(self, step: dict[str, Any]) -> bool:
         """Validate `step` against live `DebugPrintOptions`, fixing upstream Old God target rules."""
         if self._wild:
-            if not isinstance(step, dict) or not step.get("type"):
-                return False
-            if step["type"] != "END_TURN":
-                source = self._tracker.entities.get(step.get("sourceEntityId"))
-                hand_action = step["type"] in ("PLAY_CARD", "TRADE_CARD", "PREPARE_CARD")
-                if (source is None or source.itag("CONTROLLER") != self._tracker.local_player_id
-                        or source.tag("ZONE") != ("HAND" if hand_action else "PLAY")):
-                    return False
-                if source.tag("CARDTYPE") != "HERO":
-                    if source.card_id not in self._implemented or step.get("source") != source.card_id:
-                        return False
-                target_id = step.get("targetEntityId")
-                if target_id:
-                    target = self._tracker.entities.get(target_id)
-                    if target is None or target.tag("ZONE") not in ("PLAY", "HAND"):
-                        return False
-                    if target.tag("CARDTYPE") == "HERO":
-                        own = target.itag("CONTROLLER") == self._tracker.local_player_id
-                        label = "__OWN_HERO__" if own else "__ENEMY_HERO__"
-                    else:
-                        label = target.card_id
-                    if not label or label != step.get("target"):
-                        return False
-                elif step.get("target"):
-                    return False
-            return self._tracker.allows_advice(step)
+            return self._tracker.allows_advice(step, implemented=self._implemented, portraits=_hero_portraits())
         if self._tracker.allows_advice(step):
             return True
         if str(step.get("type") or "") != "ACTIVATE_OLD_GOD":

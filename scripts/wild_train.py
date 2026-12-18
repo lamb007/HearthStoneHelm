@@ -16,7 +16,7 @@ from torch.nn import functional as F
 from env_bootstrap import DEFAULT_CHECKPOINT_SHA256
 from wild_scan import BUILD, ROOT, catalog, wild
 from wild_checkpoint import load_wild
-from hslegend.adapters.hearthpilot.diagnostics import diagnose
+from hslegend.adapters.hearthpilot.diagnostics import validate_training_decks
 
 sys.path.insert(0, str(ROOT / "hearthpilot/exp"))
 import train_autostone as auto
@@ -170,15 +170,12 @@ def train(args):
             raise ValueError("Expected a Wild general model")
         if source["version"] == args.version:
             raise ValueError("Choose a new version")
-        report = diagnose({code: code for code in decks})
-        for code, result in report["decks"].items():
-            if not result["ok"]:
-                raise ValueError(f"Invalid deck {code}: {result['error']}")
         training.update(source_version=source["version"], batch_decks=decks,
                         decks=sorted(set(source["training"]["decks"]).union(decks)))
         model, vocab = auto.load_checkpoint(args.resume, args.device)
     else:
         model, vocab = standard_model(args.init, args.device)
+    validate_training_decks(training["decks"])
     with args.games.open("rb") as stream:
         loss = fit(model, vocab, offsets, args, stream)
     if sha256(args.games) != training["games_sha256"]:

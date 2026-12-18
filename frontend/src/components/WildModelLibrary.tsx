@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, App, Button, Collapse, Modal, Space, Tag, Typography } from 'antd';
-import { api, type WildModel, type WildModelAction, type WildModelResult } from '../api';
+import { api, type WildModel } from '../api';
+import { useWildLibrary } from './useWildLibrary';
 
 function label(model: WildModel) {
   return model.version + (model.kind === 'general' ? ' · 通用' : ' · 专项');
@@ -28,36 +29,17 @@ function Evaluation({ report }: { report: WildModel['evaluation'] }) {
 
 export function WildModelLibrary({ disabled }: { disabled: boolean }) {
   const { message } = App.useApp();
-  const [library, setLibrary] = useState<Extract<WildModelResult, { ok: true }>>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const selected = library?.models.find(m => m.id === library.selected_id);
-
-  const apply = async (action: WildModelAction) => {
-    setBusy(true);
-    setError('');
-    try {
-      const result = await api.wildModels(action);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      setLibrary(result);
-      if (action instanceof File) {
-        message.success('模型已导入，当前选择未变。请查看评测后手动启用。');
-      } else if (action.action !== 'list') {
-        message.success(action.action === 'rollback' ? '已回滚至上一版本' : '已启用狂野模型');
-        setOpen(false);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '读取狂野模型失败');
-    } finally {
-      setBusy(false);
+  const { library, busy, error, apply } = useWildLibrary(api.wildModels, action => {
+    if (action instanceof File) {
+      message.success('模型已导入，当前选择未变。请查看评测后手动启用。');
+    } else if (action.action !== 'list') {
+      message.success(action.action === 'rollback' ? '已回滚至上一版本' : '已启用狂野模型');
+      setOpen(false);
     }
-  };
-  useEffect(() => { void apply({ action: 'list' }); }, []);
+  });
+  const selected = library?.models.find(m => m.id === library.selected_id);
 
   return (
     <Space direction="vertical" style={{ width: '100%' }}>
@@ -69,7 +51,7 @@ export function WildModelLibrary({ disabled }: { disabled: boolean }) {
           版本与回滚
         </Button>
       </Space>
-      {!open && error && <Alert type="error" showIcon message={error} />}
+      {!open && error && <Alert type="error" showIcon message={error.error} />}
       <Modal open={open} title="狂野模型 · 本地版本" footer={null} closable={!busy}
         onCancel={() => !busy && setOpen(false)} width={620}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
@@ -80,7 +62,7 @@ export function WildModelLibrary({ disabled }: { disabled: boolean }) {
             if (file) void apply(file);
           }} />
           <Button loading={busy} disabled={disabled} onClick={() => input.current?.click()}>导入模型包</Button>
-          {error && <Alert type="error" showIcon message={error} />}
+          {error && <Alert type="error" showIcon message={error.error} />}
           {library?.models.map(model => 'error' in model ?
             <Alert key={model.id} type="error"
               message={<>{model.id === library.selected_id ? '现用' : model.id === library.previous_id ? '上一版本' : '历史版本'} · {model.version} #{model.id.slice(0, 8)}</>}

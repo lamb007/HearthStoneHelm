@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, App, Button, Input, Modal, Popconfirm, Select, Space, Typography } from 'antd';
-import { api, type WildDeckAction, type WildDeckResult } from '../api';
+import { api, type WildDeckResult } from '../api';
+import { useWildLibrary } from './useWildLibrary';
 
 type Failure = Extract<WildDeckResult, { ok: false }>;
 
@@ -26,34 +27,14 @@ function Problems({ result }: { result: Failure }) {
 
 export function WildDeckLibrary({ disabled }: { disabled: boolean }) {
   const { message } = App.useApp();
-  const [library, setLibrary] = useState<Extract<WildDeckResult, { ok: true }>>();
-  const [error, setError] = useState<Failure>();
-  const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<{ id?: string; name: string; code: string }>();
-  const locked = disabled || busy;
-
-  const apply = async (body: WildDeckAction) => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      const result = await api.wildDecks(body);
-      if (!result.ok) {
-        setError(result);
-        return;
-      }
-      setLibrary(result);
-      setDraft(undefined);
-      if (body.action === 'save') {
-        message.success(body.id ? '已更新套牌' : '已导入，请在套牌库中手动选定');
-      }
-    } catch (err) {
-      setError({ ok: false, error: err instanceof Error ? err.message : '读取套牌库失败' });
-    } finally {
-      setBusy(false);
+  const { library, busy, error, setError, apply } = useWildLibrary(api.wildDecks, body => {
+    setDraft(undefined);
+    if (body.action === 'save') {
+      message.success(body.id ? '已更新套牌' : '已导入，请在套牌库中手动选定');
     }
-  };
-
-  useEffect(() => { void apply({ action: 'list' }); }, []);
+  });
+  const locked = disabled || busy;
 
   return (
     <Space direction="vertical" style={{ width: '100%' }}>

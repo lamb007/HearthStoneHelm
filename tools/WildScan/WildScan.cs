@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SabberStoneCore.Config;
 using SabberStoneCore.Model;
 
 // Run the production importer as well as inspecting every referenced card:
@@ -38,7 +39,7 @@ internal static class WildScan
     {
         var request = JsonSerializer.Deserialize<Request>(Console.OpenStandardInput());
         // Match AutoStoneAdvisor, including its validation of Standard deck codes.
-        var meta = ExperimentMeta.Load("black-empire");
+        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
         var decks = request.Codes.Select(code => Inspect(code, meta)).ToArray();
         var ids = request.Ids.Concat(decks.SelectMany(d => d.Main.Concat(d.Side).Concat(d.Owners)));
         var cards = ids.Distinct().ToDictionary(id => id, id => Cards.FromAssetId(id)?.Implemented);

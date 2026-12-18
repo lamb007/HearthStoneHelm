@@ -188,3 +188,15 @@ def test_rejects_standard_or_incompatible_wild_as_resume_source(cpu_run, tmp_pat
         assert result.returncode == 2 and "260747" in result.stderr
         assert not new.exists()
         assert hashlib.sha256(source.read_bytes()).hexdigest() == before
+
+
+def test_initial_training_rejects_malformed_deck_codes(cpu_run, tmp_path):
+    _, _, probe, _, _ = cpu_run
+    game = json.loads(probe.read_bytes().splitlines()[0])
+    game["PrimaryCode"] = "broken"
+    games = tmp_path / "broken.jsonl"
+    games.write_text(json.dumps(game))
+    target = tmp_path / "wild.pt"
+    result = train("--init", STANDARD, "--games", games, "--out", target, "--version", "broken")
+    assert result.returncode == 2 and "Invalid deck broken" in result.stderr
+    assert not target.exists()

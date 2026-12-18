@@ -198,3 +198,80 @@ def test_wild_unknown_discover_choice_does_not_displace_a_supported_slot(tmp_pat
         assert "选 3号位「激活」" in text and "UNKNOWN_802" not in text and "%" not in text
     finally:
         advisor.close()
+
+
+def wild_replay(tmp_path, monkeypatch):
+    from hslegend.adapters.hearthpilot.planner import WildSession
+
+    session = tmp_path / "Hearthstone_2026_12_16_14_00_00"
+    session.mkdir()
+    lines = (Path(__file__).parent / "fixtures/wild_warrior.power.log").read_bytes().splitlines(True)
+    client = Mock(ready_info={
+        "ownDeckCards": ["FIR_929", "FIR_929"],
+        "implementedCards": ["TLC_602", "CORE_EX1_606", "FIR_929", "CS2_102", "CS2_182", "BE_009"],
+    })
+    monkeypatch.setattr(HearthPilotPlanner, "_ensure_client", lambda self: client)
+    advisor = ReadOnlyAdvisor(tmp_path, "wild", lambda _: None, wild=WildSession("自组", "deck", "model.pt", "v1", ()))
+    return advisor, client, session / "Power.log", lines
+
+
+def test_wild_generated_hero_in_hand_is_not_a_portrait(tmp_path, monkeypatch):
+    advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
+    lines[67] = lines[67].replace(b"MINION", b"HERO")
+    log.write_bytes(b"".join(lines[:90]).replace(b"FIR_929", b"WW_0700"))
+    client.advise.return_value = {"ok": True, "winProb": .8, "line": [
+        {"type": "PLAY_CARD", "sourceEntityId": 34, "source": "WW_0700"},
+    ]}
+    try:
+        advisor.poll()
+        assert "孤胆游侠雷诺" in advisor.match["warning"]
+        assert advisor.match["recommendation"] is None
+    finally:
+        advisor.close()
+
+
+def test_wild_masked_assemble_does_not_guess_a_slot(tmp_path, monkeypatch):
+    advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
+    choice = b"".join(lines[-5:]).replace(b"EX1_160a", b"").replace(b"EX1_160b", b"").replace(b"EX1_160", b"BE_004")
+    log.write_bytes(b"".join(lines[:90]) + choice)
+    client.choose.return_value = {"ok": False}
+    try:
+        advisor.poll()
+        assert advisor.match["recommendation"] is None
+    finally:
+        advisor.close()
+
+
+def test_wild_target_failure_never_uses_a_guess_or_old_continuation(tmp_path, monkeypatch):
+    advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
+    client.ready_info["implementedCards"].append("CATA_200")
+    board = b"".join(lines[:90]).replace(b"FIR_929", b"CATA_200")
+    board += b"D 23:00:10.1000000 GameState.DebugPrintGame() - PlayerID=1, PlayerName=One\n"
+    log.write_bytes(board)
+    client.advise.return_value = {"ok": True, "winProb": .8, "line": [
+        {"type": "PLAY_CARD", "sourceEntityId": 34, "source": "CATA_200"},
+        {"type": "CHOOSE", "targetEntityId": 32, "target": "CORE_EX1_606"},
+    ]}
+    client.choose.return_value = {"ok": False}
+    client.request.return_value = {"ok": False}
+    choice = b"".join(lines[-5:]).replace(b"Player=1", b"Player=One").replace(b"GENERAL", b"TARGET")
+    choice = choice.replace(b"EX1_160a", b"TLC_602").replace(b"EX1_160b", b"CORE_EX1_606").replace(b"EX1_160", b"CATA_200")
+    choice = choice.replace(b"SETASIDE", b"HAND").replace(b"id=811", b"id=31").replace(b"id=812", b"id=32")
+    try:
+        advisor.poll()
+        assert "古神的眼线" in advisor.match["recommendation"]
+        with log.open("ab") as stream:
+            stream.write(choice)
+        advisor.poll()
+        assert advisor.match["recommendation"] is None
+        with log.open("ab") as stream:
+            stream.write(board + choice)
+        advisor.poll()
+        assert advisor.match["recommendation"] is None
+        client.request.side_effect = [{"ok": True, "winProb": 0}, {"ok": True, "winProb": .4}]
+        with log.open("ab") as stream:
+            stream.write(choice.replace(b"id=5", b"id=6"))
+        advisor.poll()
+        assert "盾牌格挡" in advisor.match["recommendation"]
+    finally:
+        advisor.close()

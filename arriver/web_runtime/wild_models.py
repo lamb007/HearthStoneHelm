@@ -14,6 +14,10 @@ MAX_PACKAGE = 128 * 1024 * 1024
 MAX_MANIFEST = 4 * 1024 * 1024
 
 
+def valid_model_id(value):
+    return isinstance(value, str) and bool(re.fullmatch("[a-f0-9]{64}", value))
+
+
 def describe(path, evaluation):
     with zipfile.ZipFile(path) as checkpoint:
         entries = checkpoint.infolist()
@@ -101,7 +105,7 @@ def install(root, package):
 
 
 def verify(root, model_id, deck_code=None):
-    if not isinstance(model_id, str) or not re.fullmatch("[a-f0-9]{64}", model_id):
+    if not valid_model_id(model_id):
         raise ValueError("请选择已导入的狂野模型。")
     folder = root / model_id
     path = folder / "model.pt"
@@ -115,6 +119,14 @@ def verify(root, model_id, deck_code=None):
         raise ValueError("模型权重损坏，请重新导入原模型包。") from exc
     if deck_code is not None and info["kind"] == "specialist" and info["deck_code"] != deck_code:
         raise ValueError("专项模型与当前套牌不匹配，请选择对应套牌或启用通用模型。")
+    # The offline exporter needs only weights. Activation also needs a usable
+    # opponent catalog for the Wild advisor worker.
+    from hslegend.adapters.hearthpilot.diagnostics import validate_training_decks
+
+    try:
+        validate_training_decks(info["training"]["decks"])
+    except ValueError as exc:
+        raise ValueError(f"模型中的训练套牌无效，请检查训练数据。{exc}") from exc
     return dict(info, path=str(path))
 
 
@@ -124,8 +136,7 @@ def selection(root):
         return None, None
     data = json.loads(path.read_bytes())
     current, previous = data["id"], data.get("previous_id")
-    if not all(isinstance(i, str) and re.fullmatch("[a-f0-9]{64}", i)
-               for i in (current, previous) if i is not None):
+    if not valid_model_id(current) or (previous is not None and not valid_model_id(previous)):
         raise ValueError("狂野模型选择记录损坏，请检查 selected.json。")
     return current, previous
 
@@ -154,7 +165,7 @@ def update(root, body, deck_code=None):
                 path.replace(root / path.name)
     elif action != "list":
         raise ValueError("未知的狂野模型操作。")
-    ids = {p.name for p in root.glob("?" * 64) if re.fullmatch("[a-f0-9]{64}", p.name)}
+    ids = {p.name for p in root.glob("?" * 64) if valid_model_id(p.name)}
     models = [inspect_model(root / model_id, deck_code) for model_id in
               dict.fromkeys([current, previous, *sorted(ids)]) if model_id]
     return dict(models=models, selected_id=current, previous_id=previous)

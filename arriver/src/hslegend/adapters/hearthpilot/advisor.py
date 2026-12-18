@@ -97,7 +97,7 @@ class ReadOnlyAdvisor:
             return (payload["type"], tracker.advisor_choice_id(payload), self._state.game_generation,
                     json.dumps(payload, sort_keys=True), repr(tracker.option_entries), repr(tracker.sub_options),
                     self._planner.unsupported_cards())
-        if self._state.general_choice_pending:
+        if not self.wild and self._state.general_choice_pending:
             return "choice", self._state.general_choice_id, self._state.game_generation
         return None
 
