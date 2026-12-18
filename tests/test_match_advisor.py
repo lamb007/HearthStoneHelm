@@ -296,3 +296,23 @@ def test_wild_forge_advice_names_the_hand_card(tmp_path, monkeypatch):
         assert "锻造" in text and "清理污染" in text
     finally:
         advisor.close()
+
+
+def test_wild_zephrys_warns_and_recommends_only_visible_wishes(tmp_path, monkeypatch):
+    advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
+    client.ready_info["implementedCards"].extend(["ULD_003", "CORE_CS2_029", "CS2_179", "CORE_EX1_169"])
+    log.write_bytes(b"".join(lines[:-6]).replace(b"EDR_102t", b"ULD_003"))
+    client.choose.return_value = {
+        "ok": True,
+        "options": [
+            {"entityId": 801, "cardId": "CORE_CS2_029", "recommended": True},
+            {"entityId": 802, "cardId": "CS2_179"},
+        ],
+    }
+    try:
+        advisor.poll()
+        text = advisor.match["recommendation"]
+        assert "选 2号位「森金持盾卫士」" in text and "火球" not in text
+        assert "杰弗里斯" in advisor.match["warning"] and "客户端" in advisor.match["warning"]
+    finally:
+        advisor.close()
