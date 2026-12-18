@@ -1331,6 +1331,18 @@ index c110545..0a3c918 100644
                      var nextTurnBonus = new double[evals.Count];
                      if (allTied || isDarkGiftDiscover)
                      {
+diff --git a/exp/AdvisorLiveSmoke.Retail372.cs b/exp/AdvisorLiveSmoke.Retail372.cs
+index f6be449..fb7101e 100644
+--- a/exp/AdvisorLiveSmoke.Retail372.cs
++++ b/exp/AdvisorLiveSmoke.Retail372.cs
+@@ -1073,6 +1073,6 @@ internal static partial class TurnValueExperiment
+     }
+ 
+     [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "LoadSnapshotWithPools")]
+-    private static extern Game RestoreRetail372Snapshot(Game _, byte[] data,
++    internal static extern Game RestoreRetail372Snapshot(Game _, byte[] data,
+         OfflinePoolManifest pools, GameConfig config = null);
+ }
 diff --git a/exp/AutoStoneAdvisor.cs b/exp/AutoStoneAdvisor.cs
 index 988619f..093ecff 100644
 --- a/exp/AutoStoneAdvisor.cs
@@ -8523,10 +8535,10 @@ index 0000000..28f3157
 +}
 diff --git a/exp/tests/ShowdownProof.cs b/exp/tests/ShowdownProof.cs
 new file mode 100644
-index 0000000..7d28947
+index 0000000..b36ddc7
 --- /dev/null
 +++ b/exp/tests/ShowdownProof.cs
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,176 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -8576,6 +8588,7 @@ index 0000000..7d28947
 +        p = Setup();
 +        Cast(p, "SW_041");
 +        Cast(p, "YOG_401");
++        p = TurnValueExperiment.RestoreRetail372Snapshot(null, p.Game.SaveSnapshot(), meta.Manifest).Player1;
 +        End(p);
 +        Check(!p.HandZone.Any(), "Both Sigils wait through the opponent's turn");
 +        End(p.Opponent);
@@ -10656,10 +10669,10 @@ index 0000000..b44f83d
 +}
 diff --git a/exp/tests/ZilliaxProof.cs b/exp/tests/ZilliaxProof.cs
 new file mode 100644
-index 0000000..a77e6f2
+index 0000000..08e1c2e
 --- /dev/null
 +++ b/exp/tests/ZilliaxProof.cs
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,158 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -10778,6 +10791,9 @@ index 0000000..a77e6f2
 +            var fork = p.Game.CloneExact(history: true).Player1;
 +            Summon(fork);
 +            Check(fork.Game.IdEntityDic[z.Id].Cost == 5 && z.Cost == 6, "independent clone discount");
++            var restored = RestoreRetail372Snapshot(null, p.Game.SaveSnapshot(), meta.Manifest).Player1;
++            Summon(restored);
++            Check(restored.Game.IdEntityDic[z.Id].Cost == 5 && z.Cost == 6, "Ticking tracks friendly minions after restore");
 +            Play(p, z);
 +            Check(p.RemainingMana == 4 && z.AttackDamage == 3 && friend.AttackDamage == 5 &&
 +                enemy.AttackDamage == 4 && Summon(p).AttackDamage == 5, "Pylon applies only to other friendly minions");
@@ -22729,10 +22745,10 @@ index 0000000..ce6d939
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/FinalShowdown.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/FinalShowdown.cs
 new file mode 100644
-index 0000000..068d4dd
+index 0000000..7e4643f
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/FinalShowdown.cs
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,138 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -22748,6 +22764,12 @@ index 0000000..068d4dd
 +{
 +    internal static class FinalShowdown
 +    {
++        internal static readonly ISimpleTask SigilOfAlacrity = new CustomTask((g, c, s, t, stack) => {
++            var drawn = Generic.Draw(c);
++            if (drawn?.Zone == c.HandZone)
++                Generic.AddEnchantmentBlock(g, Cards.FromId("SW_041e2"), (IPlayable)s, drawn);
++        });
++
 +        internal static void Apply(Action<int, string, Action<Card>> register)
 +        {
 +            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
@@ -22775,11 +22797,7 @@ index 0000000..068d4dd
 +            };
 +            Define(101660, "YOG_401", Sigil(new DrawTask(3)));
 +            Define(71167, "SW_041e2", new Power { Enchant = new Enchant(Effects.ReduceCost(1)) });
-+            Define(64394, "SW_041", Sigil(new CustomTask((g, c, s, t, stack) => {
-+                var drawn = Generic.Draw(c);
-+                if (drawn?.Zone == c.HandZone)
-+                    Generic.AddEnchantmentBlock(g, Cards.FromId("SW_041e2"), (IPlayable)s, drawn);
-+            })));
++            Define(64394, "SW_041", Sigil(SigilOfAlacrity));
 +
 +            Define(58610, "BT_753", new Power {
 +                PowerTask = new CustomTask((g, c, s, t, stack) =>
@@ -26795,10 +26813,10 @@ index 0000000..c95da9d
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs
 new file mode 100644
-index 0000000..867712a
+index 0000000..f742cef
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,78 @@
 +using System;
 +using System.Collections.Generic;
 +using SabberStoneCore.Auras;
@@ -26816,6 +26834,9 @@ index 0000000..867712a
 +    public static class ZilliaxDeluxe
 +    {
 +        public const string Cosmetic = "TOY_330t11";
++
++        internal static readonly AdaptiveCostEffect Ticking = new AdaptiveCostEffect(
++            p => p.Controller.BoardZone.CountExceptUntouchables);
 +
 +        internal static bool IsPart(string id) => id is Cosmetic or "TOY_330t93" or "TOY_330t95"
 +            or "TOY_330t97" or "TOY_330t98" or "TOY_330t99";
@@ -26868,8 +26889,7 @@ index 0000000..867712a
 +            });
 +            // The hand effect is removed on hand exit, leaving the board aura slot free for Pylon.
 +            Define(104950, "TOY_330t98", new Power {
-+                HandEntryTask = new CustomTask((g, c, s, t, k) =>
-+                    new AdaptiveCostEffect(p => p.Controller.BoardZone.CountExceptUntouchables).Activate((Playable)s))
++                HandEntryTask = new CustomTask((g, c, s, t, k) => Ticking.Activate((Playable)s))
 +            });
 +            Define(104951, "TOY_330t99", new Power());
 +        }
@@ -27627,6 +27647,20 @@ index d4bb94b..d74b7fd 100644
  
      /// <summary>Immutable card-module recipe. Unregistered quests use the legacy path.</summary>
      public sealed class QuestDefinition
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/ContinuationRegistry.cs b/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/ContinuationRegistry.cs
+index 45a0385..9e5dc02 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/ContinuationRegistry.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/ContinuationRegistry.cs
+@@ -35,6 +35,9 @@ namespace SabberStoneCore.Model.Snapshots
+             var seen = new HashSet<object>(ReferenceEquality.Instance);
+             foreach (Card card in Cards.All.OrderBy(c => c.Id, StringComparer.Ordinal))
+                 Visit(card, "card/" + card.Id + "/v1", seen);
++            // Effects installed at runtime by CustomTask are outside the static card graph.
++            Visit(CardSets.Client.Sets.ZilliaxDeluxe.Ticking, "card/TOY_330t98/v1/ticking", seen);
++            Visit(CardSets.Client.Sets.FinalShowdown.SigilOfAlacrity, "card/SW_041/v1/sigil", seen);
+             foreach (var recipe in Actions.AssembleRules.SummonRecipes)
+             {
+                 _keys.Add(recipe.Run, recipe.Key);
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/Game.Snapshots.cs b/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/Game.Snapshots.cs
 index fe70c94..f15bd07 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/Game.Snapshots.cs
