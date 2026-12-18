@@ -635,7 +635,8 @@ class HearthPilotPlanner:
         )
         _ensure_pilot_client_on_path(self._paths["pilot_root"])
 
-        from power_log_parser import PowerLogTracker
+        from power_log_parser import PowerLogTracker, TITAN_ABILITIES
+        self._titans = TITAN_ABILITIES
 
         if wild:
             # Keep the engine's expanded main deck (duplicates and companions)
@@ -685,8 +686,16 @@ class HearthPilotPlanner:
         if affected:
             names = "、".join(_safe_card_name(cid) for cid in sorted(affected))
             warnings.append(f"近似推演 · {names} 的效果未实现，仅参考已知属性。胜率和斩杀判断已隐藏。")
+        if any(e.card_id == "WW_0700p" and e.tag("ZONE") == "PLAY" for e in self._tracker.entities.values()):
+            warnings.append("雷诺的魔法子弹类型未知，本回合英雄技能仅按造成 2 点伤害近似推演。")
         choice = self._tracker.pending_choice or {}
-        if choice.get("source_card_id") == "ULD_003" or any(
+        source = choice.get("source_card_id")
+        if source in {"WON_103", "TID_714", "TSC_940", "TSC_210", "TSC_654", "TSC_916", "WW_092",
+                      "TOY_054", "LEG_CS3_028", "VAC_408", "DEEP_026", "REV_507"}:
+            warnings.append("近似推演 · 依据实际选项估算。日志可能缺少牌库顺序、同名副本身份或费用变化。")
+        elif choice.get("type") == "GENERAL" and source not in {"ULD_003", "ETC_080", "EDR_102t"}:
+            warnings.append("近似推演 · 使用实际选项，后续多步效果可能无法完整还原。")
+        if source == "ULD_003" or any(
             e.card_id == "ULD_003" and e.tag("ZONE") == "HAND" and e.itag("CONTROLLER") == self._tracker.local_player_id
             for e in self._tracker.entities.values()
         ):
@@ -1192,7 +1201,7 @@ class HearthPilotPlanner:
         if kind == "ACTIVATE_OLD_GOD":
             ab = _normalize_old_god_ability(step.get("ability"))
             ab_name = _safe_card_name(ab) or ab or "技能"
-            return f"发动古神「{src_name}·{ab_name}」{tgt_text}"
+            return f"发动{'泰坦' if src_cid in self._titans else '古神'}「{src_name}·{ab_name}」{tgt_text}"
         return f"{kind}({src_name}{tgt_text})"
 
     def _next_action_id(self) -> str:
@@ -2099,14 +2108,15 @@ class HearthPilotPlanner:
                 if target_ref is None:
                     return None
             ab_name = _safe_card_name(ability_id) or ability_id
+            label = "泰坦" if source_cid in self._titans else "古神"
             return ProposedAction(
                 action_id=self._next_action_id(),
                 frame_id=frame_id,
                 created_at=now,
                 turn_number=turn,
                 log_revision=revision,
-                raw_instruction=f"发动古神技能 {ab_name}",
-                normalized_instruction=f"发动古神技能{ab_name}",
+                raw_instruction=f"发动{label}技能 {ab_name}",
+                normalized_instruction=f"发动{label}技能{ab_name}",
                 action=ActionKind.USE_MINION_ABILITY,
                 source=SlotRef("board_slot", owner="friendly", index=board_slot_1),
                 target=target_ref,

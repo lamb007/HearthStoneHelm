@@ -48,3 +48,4 @@ wild-mage-verify
 wild-mage-spells-verify
 wild-mage-mana-verify
 wild-fireball-verify
+wild-live-verify

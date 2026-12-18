@@ -1,5 +1,7 @@
 """Rescan the 25 original Wild samples and verify manual import and mirror games."""
 import argparse
+import hashlib
+import json
 import subprocess
 import sys
 import tempfile
@@ -18,7 +20,11 @@ TARGETS = {
 }
 
 
-def acceptance_errors(data):
+# Sorted name/code pairs from docs/kykz_info.md at 0ae7319.
+SAMPLE_SHA256 = "5ca35aa0c0cb61d4ce14dd3fd5d4b679bc54fd759e71b56094e8859ad0371bec"
+
+
+def acceptance_errors(data, samples):
     """Audit batch imports independently of any mirror or library failures."""
     rows = data["decks"]
     changed = rows.keys() ^ (TARGETS | {wild_scan.CONTROL})
@@ -26,11 +32,17 @@ def acceptance_errors(data):
         return [f"原始样本名单不符 {sorted(changed)}"]
     errors = [f"{name} 未通过导入或仍有缺口" for name, row in rows.items()
               if name in TARGETS and (not row["ok"] or row["missing"])]
+    canonical = json.dumps(samples, sort_keys=True, separators=(",", ":")).encode()
+    if hashlib.sha256(canonical).hexdigest() != SAMPLE_SHA256:
+        errors.append("套牌名称与原码的对应关系不符（基线 0ae7319）")
     if (data["build"], data["engine"]) != ("260747", "black-empire"):
         errors.append("需要构建 260747 和 black-empire 环境")
     control = rows[wild_scan.CONTROL]
-    if control["ok"]:
-        errors.append("霍格宇宙战缺少乐队经理备牌，不能放行")
+    missing = control["reason"] == "missing_cards" and control["missing"]
+    band = (control["reason"] == "invalid_deck" and not control["missing"]
+            and control["error"] == "ETC_080 requires 3 sideboard cards.")
+    if control["ok"] or not (missing or band):
+        errors.append("霍格宇宙战应因缺卡或乐队经理备牌不足被拒绝")
     known = {55414, 56504, 91511, 98565, 106390, 108967}
     extra = {card["dbf_id"] for card in control["missing"]} - known
     if extra:
@@ -45,7 +57,7 @@ def diagnostics(row):
     return dict(row, missing=missing)
 
 
-def check_library(name, code, row, path):
+def check_library(name, code, row, path, round_trip):
     saved = []
     exported = f"### {name}\r\n# 模式：狂野模式\r\n#\r\n{code}\r\n#\r\n# 将这副套牌复制到剪贴板。"
     for label, text in [("原码", code), ("导出文本", exported), ("复制再导入", None)]:
@@ -55,7 +67,7 @@ def check_library(name, code, row, path):
         manual = wild_decks.validate(body)
         if diagnostics(manual) != diagnostics(row):
             raise ValueError(f"{label}手动导入与批量诊断不一致")
-        if not manual["ok"]:
+        if not manual["ok"] or not round_trip:
             break
         deck = wild_decks.update(path, body, manual)["decks"][-1]
         wild_decks.update(path, dict(action="select", id=deck["id"]), None)
@@ -94,20 +106,19 @@ def verify(args, samples, required):
     subprocess.run([wild_collect.DOTNET, "build", wild_collect.EXP, "-c", "Release", "--nologo", "-v:q"],
                    check=True, stdout=sys.stderr)
     checks = {}
-    errors = acceptance_errors(data) if args.strict else []
+    errors = acceptance_errors(data, samples) if args.strict else []
     for error in errors:
         print(error, file=sys.stderr)
     failed = bool(errors)
     for name, row in data["decks"].items():
-        if args.names and name not in required:
-            continue
+        round_trip = not args.names or name in required
         check = checks[name] = dict(imported=row["ok"], library=[], mirror=[], errors=[])
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                check["library"] = check_library(name, samples[name], row, Path(tmp) / "library.json")
+                check["library"] = check_library(name, samples[name], row, Path(tmp) / "library.json", round_trip)
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
             check["errors"].append(str(exc))
-        if row["ok"]:
+        if row["ok"] and round_trip:
             games, error = wild_collect.simulate(name, samples[name], 4000)
             check["mirror"] = games
             if error:

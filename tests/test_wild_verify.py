@@ -26,26 +26,42 @@ class WildVerificationTests(unittest.TestCase):
     def test_final_scan_requires_every_named_target_even_when_pirate_passes(self):
         samples = wild_scan.read_decks(wild_scan.SAMPLES)
         rows = {name: dict(ok=True, missing=[]) for name in samples}
-        rows["霍格宇宙战"] = dict(ok=False, missing=[dict(dbf_id=55414)])
+        rows["霍格宇宙战"] = dict(ok=False, reason="missing_cards", missing=[dict(dbf_id=55414)])
         data = dict(build="260747", engine="black-empire", decks=rows)
-        self.assertFalse(wild_verify.acceptance_errors(data))
+        self.assertFalse(wild_verify.acceptance_errors(data, samples))
         rows["圣契骑"]["ok"] = False
-        self.assertIn("圣契骑", " ".join(wild_verify.acceptance_errors(data)))
+        self.assertIn("圣契骑", " ".join(wild_verify.acceptance_errors(data, samples)))
         rows["替换"] = rows.pop("圣契骑")
         rows["替换"]["ok"] = True
-        self.assertIn("圣契骑", " ".join(wild_verify.acceptance_errors(data)))
+        self.assertIn("圣契骑", " ".join(wild_verify.acceptance_errors(data, samples)))
 
     def test_rejects_new_gaps_or_wrong_pinned_environment(self):
-        rows = {name: dict(ok=True, missing=[]) for name in wild_scan.read_decks(wild_scan.SAMPLES)}
+        samples = wild_scan.read_decks(wild_scan.SAMPLES)
+        rows = {name: dict(ok=True, missing=[]) for name in samples}
         data = dict(build="260747", engine="black-empire", decks=rows)
-        rows["霍格宇宙战"] = dict(ok=False, missing=[dict(dbf_id=530)])
-        self.assertIn("530", " ".join(wild_verify.acceptance_errors(data)))
+        rows["霍格宇宙战"] = dict(ok=False, reason="missing_cards", missing=[dict(dbf_id=530)])
+        self.assertIn("530", " ".join(wild_verify.acceptance_errors(data, samples)))
         rows["霍格宇宙战"]["missing"] = []
         rows["霍格宇宙战"]["ok"] = True
-        self.assertIn("霍格宇宙战", " ".join(wild_verify.acceptance_errors(data)))
+        self.assertIn("霍格宇宙战", " ".join(wild_verify.acceptance_errors(data, samples)))
         rows["霍格宇宙战"]["ok"] = False
+        rows["霍格宇宙战"]["missing"] = [dict(dbf_id=55414)]
         rows["宇宙瞎"]["missing"] = [dict(dbf_id=55414)]
-        self.assertIn("宇宙瞎", " ".join(wild_verify.acceptance_errors(data)))
+        self.assertIn("宇宙瞎", " ".join(wild_verify.acceptance_errors(data, samples)))
         rows["宇宙瞎"]["missing"] = []
         for change in [dict(build="260746"), dict(engine="wrong")]:
-            self.assertTrue(wild_verify.acceptance_errors(dict(data, **change)))
+            self.assertTrue(wild_verify.acceptance_errors(dict(data, **change), samples))
+
+    def test_strict_requires_original_name_to_code_mapping_and_control_rejection(self):
+        samples = wild_scan.read_decks(wild_scan.SAMPLES)
+        rows = {name: dict(ok=True, missing=[]) for name in samples}
+        control = rows[wild_scan.CONTROL] = dict(ok=False, reason="missing_cards", missing=[dict(dbf_id=55414)])
+        data = dict(build="260747", engine="black-empire", decks=rows)
+        self.assertFalse(wild_verify.acceptance_errors(data, samples))
+        duplicate = dict.fromkeys(wild_verify.TARGETS, samples["海盗战"])
+        self.assertTrue(wild_verify.acceptance_errors(data, samples | duplicate))
+        self.assertTrue(wild_verify.acceptance_errors(data, samples | {wild_scan.CONTROL: "invalid"}))
+        control.update(reason="invalid_code", missing=[])
+        self.assertTrue(wild_verify.acceptance_errors(data, samples))
+        control.update(reason="invalid_deck", error="ETC_080 requires 3 sideboard cards.")
+        self.assertFalse(wild_verify.acceptance_errors(data, samples))
