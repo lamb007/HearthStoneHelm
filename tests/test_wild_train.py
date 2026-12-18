@@ -21,10 +21,11 @@ def train(*options):
                           env={**os.environ, "PYTHONUTF8": "1", "OMP_NUM_THREADS": "2"})
 
 
-@pytest.mark.skipif(not STANDARD.exists() or not shutil.which("dotnet"),
-                    reason="requires official standard checkpoint and .NET 10 SDK")
-def test_cpu_training_reloads_and_recommends_a_legal_move_for_an_unseen_deck(tmp_path):
-    import torch
+@pytest.fixture(scope="module")
+def cpu_run(tmp_path_factory):
+    if not STANDARD.exists() or not shutil.which("dotnet"):
+        pytest.skip("requires official standard checkpoint and .NET 10 SDK")
+    tmp_path = tmp_path_factory.mktemp("wild")
 
     exp = ROOT / "hearthpilot/exp"
     subprocess.run(["dotnet", "build", exp, "-c", "Release"], check=True)
@@ -43,6 +44,13 @@ def test_cpu_training_reloads_and_recommends_a_legal_move_for_an_unseen_deck(tmp
     result = train("--init", STANDARD, "--games", games, "--out", out,
                    "--version", "cpu-v1", "--probe", probe)
     assert result.returncode == 0, result.stderr
+    return decks, games, probe, out, result
+
+
+def test_cpu_training_reloads_and_recommends_a_legal_move_for_an_unseen_deck(cpu_run):
+    import torch
+
+    decks, _, probe, out, result = cpu_run
     step = json.loads(probe.read_bytes().splitlines()[0])["Steps"]
     prediction = json.loads(result.stdout)["probe"]
     actions = step[prediction["step"]]["Actions"]
@@ -98,3 +106,85 @@ def test_rejects_incompatible_feature_width_before_training(tmp_path):
     result = train("--init", STANDARD, "--games", games, "--version", "v1", "--out", target)
     assert result.returncode == 2 and "Dense128" in result.stderr
     assert not target.exists()
+
+
+def test_incremental_training_updates_weights_and_keeps_all_seen_decks(cpu_run, tmp_path):
+    import torch
+
+    decks, _, new_games, base, _ = cpu_run
+    before = hashlib.sha256(base.read_bytes()).hexdigest()
+    new = tmp_path / "cpu-v2.pt"
+    result = train("--resume", base, "--games", new_games, "--out", new, "--version", "cpu-v2")
+    assert result.returncode == 0, result.stderr
+    model = torch.load(new, weights_only=True, map_location="cpu")
+    meta = model["wild"]
+    assert meta["version"] == "cpu-v2" and meta["kind"] == "general"
+    training = meta["training"]
+    assert training["source_version"] == "cpu-v1"
+    assert training["source_sha256"] == before == hashlib.sha256(base.read_bytes()).hexdigest()
+    assert training["games"] == 2 and training["batch_decks"] == [decks["防战"]]
+    assert set(training["decks"]) == {decks["恩佐斯骑"], decks["主厨德"], decks["防战"]}
+    assert 0 <= json.loads(result.stdout)["probe"]["win_probability"] <= 1
+    source = torch.load(base, weights_only=True, map_location="cpu")
+    assert not torch.equal(source["state_dict"]["card_delta.weight"], model["state_dict"]["card_delta.weight"])
+
+
+def test_specialist_learns_only_target_seats_within_mixed_games(cpu_run, tmp_path):
+    import torch
+
+    decks, games, unrelated, base, _ = cpu_run
+    target = decks["主厨德"]
+    mixed = tmp_path / "mixed.jsonl"
+    mixed.write_bytes(unrelated.read_bytes() + games.read_bytes())
+    new = tmp_path / "special.pt"
+    before = hashlib.sha256(base.read_bytes()).hexdigest()
+    result = train("--resume", base, "--games", mixed, "--specialist", target,
+                   "--out", new, "--version", "druid-v1")
+    assert result.returncode == 0, result.stderr
+    model = torch.load(new, weights_only=True, map_location="cpu")
+    meta = model["wild"]
+    assert meta["kind"] == "specialist" and meta["deck_code"] == target
+    training = meta["training"]
+    assert training["source_version"] == "cpu-v1"
+    assert training["source_sha256"] == before == hashlib.sha256(base.read_bytes()).hexdigest()
+    assert training["games"] == 2 and decks["防战"] not in training["decks"]
+    first, second = map(json.loads, games.read_bytes().splitlines())
+    assert first["OpponentCode"] == second["OpponentCode"] == target
+    assert first["Seat"] == 1 and second["Seat"] == 2
+    assert training["steps"] == (sum(s["Seat"] == 2 for s in first["Steps"])
+                                 + sum(s["Seat"] == 1 for s in second["Steps"]))
+    prediction = json.loads(result.stdout)["probe"]
+    step = first["Steps"][prediction["step"]]
+    assert step["Seat"] == 2 and prediction["choice"] in range(len(step["Actions"]))
+
+
+def test_refuses_invalid_code_even_when_it_matches_the_training_data(cpu_run, tmp_path):
+    _, games, _, base, _ = cpu_run
+    game = json.loads(games.read_bytes().splitlines()[0])
+    game["PrimaryCode"] = "not-a-deck"
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text(json.dumps(game), encoding="utf-8")
+    new = tmp_path / "bad.pt"
+    before = hashlib.sha256(base.read_bytes()).hexdigest()
+    result = train("--resume", base, "--games", bad, "--specialist", "not-a-deck",
+                   "--out", new, "--version", "v2")
+    assert result.returncode == 2 and "Invalid deck" in result.stderr
+    assert not new.exists()
+    assert hashlib.sha256(base.read_bytes()).hexdigest() == before
+
+
+def test_rejects_standard_or_incompatible_wild_as_resume_source(cpu_run, tmp_path):
+    import torch
+
+    _, games, _, base, _ = cpu_run
+    model = torch.load(base, weights_only=True, map_location="cpu")
+    model["wild"]["card_build"] = "old"
+    bad = tmp_path / "old.pt"
+    torch.save(model, bad)
+    new = tmp_path / "new.pt"
+    for source in (STANDARD, bad):
+        before = hashlib.sha256(source.read_bytes()).hexdigest()
+        result = train("--resume", source, "--games", games, "--out", new, "--version", "v2")
+        assert result.returncode == 2 and "260747" in result.stderr
+        assert not new.exists()
+        assert hashlib.sha256(source.read_bytes()).hexdigest() == before
