@@ -96,6 +96,23 @@ class WildScanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ws.read_decks(path)
 
+    def test_fixed_cohort_only_excludes_hoggar_even_after_other_rejections(self):
+        cards = {i: dict(id=str(i), name=str(i), set="LOE", cardClass="PRIEST")
+                 for i in range(1, 5)}
+        good = dict(Main=[1], Side=[], Owners=[], Error=None)
+        rows = dict.fromkeys(ws.read_decks(ws.ROOT / "docs/kykz_info.md"), good)
+        rows["暗牧"] = dict(good, Main=[], Error="套牌代码无效")
+        rows["奥丁战"] = dict(good, Error="illegal deck")
+        rows["脏牧"] = dict(Main=[2, 2], Side=[2, 3], Owners=[1], Error="rejected")
+        rows["宇宙战"] = dict(Main=[1], Side=[3], Owners=[2], Error="rejected")
+        rows["霍格宇宙战"] = dict(Main=[2, 4], Side=[], Owners=[], Error="rejected")
+        ws.report(self.root, cards, {1, 2, 4}, {1: True, 2: None, 3: None, 4: False},
+                  rows, "test", set())
+        md = (self.root / "report.md").read_text(encoding="utf-8")
+        self.assertIn("|全部样本|20/25|80.0%|3|1|", md)
+        self.assertIn("|目标套牌|20/24|83.3%|2|1|", md)
+        self.assertIn("|总体|3|1|1|1|33.3%|", md)
+
     def test_priorities_sideboards_and_unknowns(self):
         cards = {i: dict(id=str(i), name=str(i), set="LOE", cardClass="PRIEST")
                  for i in range(1, 4)}
