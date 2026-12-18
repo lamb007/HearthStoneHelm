@@ -1343,7 +1343,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..e540d88 100644
+index e6a49a1..c3b7c21 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1354,12 +1354,13 @@ index e6a49a1..e540d88 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,31 @@ internal static class Experiment
+@@ -28,6 +29,32 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
 +        if (args.FirstOrDefault() == "wild-pools-verify") return WildPoolProof.Run(args[1]);
 +        if (args.FirstOrDefault() == "wild-zilliax-verify") return TurnValueExperiment.VerifyZilliax();
++        if (args.FirstOrDefault() == "wild-kiljaeden-verify") return KiljaedenProof.Run();
 +        if (args.FirstOrDefault() == "pirate-warrior-verify") return PirateWarriorProof.Run();
 +        if (args.FirstOrDefault() == "wild-order-verify") return WildOrderProof.Run(args[1]);
 +        if (args.FirstOrDefault() == "wild-battlecries-verify") return WildBattlecriesProof.Run();
@@ -1386,7 +1387,7 @@ index e6a49a1..e540d88 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +62,7 @@ internal static class Experiment
+@@ -36,6 +63,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1394,7 +1395,7 @@ index e6a49a1..e540d88 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +77,7 @@ internal static class Experiment
+@@ -50,6 +78,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1402,7 +1403,7 @@ index e6a49a1..e540d88 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +184,7 @@ internal static class Experiment
+@@ -156,7 +185,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1411,7 +1412,7 @@ index e6a49a1..e540d88 100644
              return 2;
          }
          try
-@@ -214,7 +242,7 @@ internal static class Experiment
+@@ -214,7 +243,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1420,7 +1421,7 @@ index e6a49a1..e540d88 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +291,13 @@ internal static class Experiment
+@@ -263,9 +292,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1437,7 +1438,7 @@ index e6a49a1..e540d88 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +311,7 @@ internal static class Experiment
+@@ -279,7 +312,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1446,7 +1447,7 @@ index e6a49a1..e540d88 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +325,7 @@ internal static class Experiment
+@@ -293,7 +326,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -2923,6 +2924,128 @@ index 0000000..ce28be6
 +    private static void Check(bool ok, string message)
 +    {
 +        if (!ok) throw new InvalidDataException(message);
++    }
++}
+diff --git a/exp/tests/KiljaedenProof.cs b/exp/tests/KiljaedenProof.cs
+new file mode 100644
+index 0000000..fa429da
+--- /dev/null
++++ b/exp/tests/KiljaedenProof.cs
+@@ -0,0 +1,116 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Decisions;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Model.RandomPools;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class KiljaedenProof
++{
++    public static int Run()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        const string code = "AAEBAZ8FAv3EBcekBg7zDPUM2grZCin5CqECnglD7gTTAqAF1AW0AgABBvWzBsekBvezBsekBu7eBsekBuntBv3EBdwD/cQFzwb9xAUAAA==";
++        var deck = ImportedDeck.Parse("Portal", code, meta);
++        var g = ImportedDeck.CreateGame(deck, deck, 260747, meta);
++        var p = g.Player1;
++        Check(Simulation.Process(g, ChooseTask.Mulligan(p, [])) && Simulation.Process(g, ChooseTask.Mulligan(p.Opponent, [])), "mulligan");
++        var etc = p.HandZone.Concat(p.DeckZone).Single(c => c.Card.Id == "ETC_080");
++        if (etc.Zone == p.DeckZone) Generic.AddHandPhase(p, p.DeckZone.Remove(etc));
++        var original = p.DeckZone.Select(c => c.Id).ToArray();
++        Play(p, etc);
++        Check(Offers(p).SequenceEqual([112361, 476, 847]), "only E.T.C.'s own three cards");
++        var fork = g.CloneExact(history: true).Player1;
++        Pick(p, 112361);
++        Pick(fork, 476);
++        var kiljaeden = p.HandZone.Last();
++        Check(!meta.IsStandard(kiljaeden.Card) && kiljaeden.Cost == 7 && original.SequenceEqual(p.DeckZone.Select(c => c.Id)),
++            "unchanged deck before playing Kil'jaeden");
++        AnotherBand(p, 476, 847);
++        AnotherBand(fork, 112361, 847);
++        var enemy = p.Opponent.DeckZone.Select(c => c.Id).ToArray();
++        Play(p, kiljaeden);
++        Check(p.RemainingMana == 3 && enemy.SequenceEqual(p.Opponent.DeckZone.Select(c => c.Id)) &&
++            original.SequenceEqual(fork.DeckZone.Select(c => c.Id)), "portal replaces only the owner's deck");
++        var pool = MatchRandomPool.For(g, PoolDestination.Deck).All;
++        Check(p.DeckZone.Count == 30 && p.DeckZone.All(c => !original.Contains(c.Id) && c is Minion &&
++            c.Card.IsRace(Race.DEMON) && c.Card.Id != "GDB_145" && pool.Contains(c.Card)), "portal of 30 new random demons");
++
++        var intellect = Entity.FromCard(p, Cards.FromId("CS2_023"));
++        Generic.AddHandPhase(p, intellect);
++        var top = p.DeckZone.TakeLast(2).ToArray();
++        Play(p, intellect);
++        Check(p.DeckZone.Count == 30 && top.All(c => c.Zone == p.HandZone), "refill after drawing the top two demons");
++        var clone = g.CloneExact(history: false).Player1;
++        var first = NextDraw(p, 2);
++        Check(clone.DeckZone.TopCard.Id == first.Id && clone.DeckZone.All(c => Bonus(c, 0)), "clone before first turn");
++        var another = Entity.FromCard(p, kiljaeden.Card);
++        Generic.AddHandPhase(p, another);
++        Play(p, another);
++        Check(p.DeckZone.All(c => Bonus(c, 2)), "second Kil'jaeden keeps the existing bonus");
++        NextDraw(p, 4);
++        Check(Bonus(first, 2) && top.All(c => Bonus(c, 0)), "demons in hand stop growing");
++        NextDraw(clone, 2);
++        Check(p.DeckZone.All(c => Bonus(c, 4)), "independent growth after clone draws");
++        var cleaner = Entity.FromCard(p, Cards.FromId("CORE_REV_946"));
++        Generic.AddHandPhase(p, cleaner);
++        var before = p.DeckZone.Select(c => c.Id).ToHashSet();
++        Play(p, cleaner);
++        Check(p.DeckZone.Count == 30 && p.DeckZone.All(c => !before.Contains(c.Id) && Bonus(c, 4)),
++            "regenerate all thirty demons at the accumulated bonus after Steamcleaner");
++        Console.WriteLine("Kil'jaeden OK");
++        return 0;
++
++        static bool Bonus(IPlayable card, int amount) => card is Minion m && m.Card.IsRace(Race.DEMON) &&
++            m.AttackDamage == m.Card.ATK + amount && m.Health == m.Card.Health + amount;
++
++        static IPlayable NextDraw(Controller owner, int bonus)
++        {
++            var next = owner.DeckZone.TopCard;
++            Check(Simulation.Process(owner.Game, EndTurnTask.Any(owner)) && owner.DeckZone.All(c => Bonus(c, bonus)),
++                "portal bonus at owner turn end " + bonus);
++            Check(Simulation.Process(owner.Game, EndTurnTask.Any(owner.Opponent)) && next.Zone == owner.HandZone &&
++                Bonus(next, bonus) && owner.DeckZone.Count == 30 && owner.DeckZone.All(c => Bonus(c, bonus)),
++                "next draw and refill at current bonus " + bonus);
++            return next;
++        }
++
++        static IEnumerable<int> Offers(Controller owner) =>
++            owner.Choice.Choices.Select(id => owner.Game.IdEntityDic[id].Card.AssetId);
++
++        static void AnotherBand(Controller owner, params int[] expected)
++        {
++            var band = Entity.FromCard(owner, Cards.FromId("ETC_080"));
++            Generic.AddHandPhase(owner, band);
++            Play(owner, band);
++            Check(Offers(owner).SequenceEqual(expected), "remaining band members");
++            Pick(owner, 847);
++        }
++
++        static void Play(Controller owner, IPlayable card)
++        {
++            owner.BaseMana = 10;
++            owner.UsedMana = 0;
++            var plays = owner.Options().OfType<PlayCardTask>().Where(t => t.Source == card).ToArray();
++            Check(plays.Length > 0 && plays.All(t => t.ActionTarget == null) && Simulation.Process(owner.Game, plays[0]),
++                "legal untargeted play of " + card.Card.Id);
++        }
++
++        static void Pick(Controller owner, int expected)
++        {
++            var d = owner.Game.GetPendingDecisions().Single();
++            int id = owner.Choice.Choices.Single(id => owner.Game.IdEntityDic[id].Card.AssetId == expected);
++            Check(owner.Game.TryAnswer(new DecisionAnswer(d.Id, d.ControllerId, [id]), out _) &&
++                owner.HandZone.Last().Card.AssetId == expected, "selected band member");
++        }
++
++        static void Check(bool valid, string message)
++        {
++            if (!valid) throw new InvalidDataException(message);
++        }
 +    }
 +}
 diff --git a/exp/tests/MiracleRogueProof.cs b/exp/tests/MiracleRogueProof.cs
@@ -5379,10 +5502,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..b3374ae
+index 0000000..3555536
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,3439 @@
+@@ -0,0 +1,3486 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -8821,6 +8944,53 @@ index 0000000..b3374ae
 +    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
 +    <Tag enumID="2905" name="QUICKDRAW" type="Int" value="1" />
 +  </Entity>
++  <Entity CardID="GDB_145" ID="112361" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Kil'jaeden</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Battlecry:&lt;/b&gt; Replace your deck
++with an endless portal of
++Demons. Each turn, they gain
++an additional +2/+2.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="7" />
++    <Tag enumID="47" name="ATK" type="Int" value="7" />
++    <Tag enumID="48" name="COST" type="Int" value="7" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="15" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1932" name="HAS_DIAMOND_QUALITY" type="Int" value="1" />
++    <Tag enumID="4128" name="1" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="GDB_145e" ID="112362" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Kil'jaeden's Portal</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your deck is replaced with an endless portal of Demons. Each turn they gain and additional +2/+2.</enUS>
++    </Tag>
++    <Tag enumID="2" name="TAG_SCRIPT_DATA_NUM_1" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="GDB_145e2" CardTextBuilderType="7" ID="112363" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Legion's Power</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Increased stats.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1935" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
 new file mode 100644
@@ -10891,10 +11061,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..be554ba 100644
+index 9f5e67a..72092ec 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,39 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,40 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -10930,6 +11100,7 @@ index 9f5e67a..be554ba 100644
 +            Sets.LoneRanger.Apply(Register);
 +            Sets.Eonar.Apply(Register);
 +            Sets.CthunPriest.Apply(Register);
++            Sets.Kiljaeden.Apply(Register);
 +            Register(90749, Actions.DeckbuildingRules.BandManager, Sets.BandManager.Configure);
  
              Sets.LocationCards.Apply(Register);
@@ -11403,6 +11574,107 @@ index 0000000..4612574
 +                    new DrawTask().Process(g, c, s, null);
 +                })
 +            });
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Kiljaeden.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Kiljaeden.cs
+new file mode 100644
+index 0000000..42f28b7
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/Kiljaeden.cs
+@@ -0,0 +1,95 @@
++using SabberStoneCore.Actions;
++using SabberStoneCore.Auras;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Triggers;
++using System;
++using System.Linq;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class Kiljaeden
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++            });
++
++            Define(112361, "GDB_145", new Power { PowerTask = new CustomTask((g, c, s, t, stack) =>
++            {
++                if (c.AppliedEnchantments?.Any(e => e.Card.Id == "GDB_145e") == true) return;
++                Generic.AddEnchantmentBlock(g, Cards.FromId("GDB_145e"), (IPlayable)s, c);
++            }) });
++            Define(112362, "GDB_145e", new Power { Aura = new Portal(), Trigger = new Trigger(TriggerType.TURN_END)
++            {
++                SingleTask = new CustomTask((g, c, s, t, stack) =>
++                {
++                    s[GameTag.TAG_SCRIPT_DATA_NUM_1] += 2;
++                    foreach (var demon in c.DeckZone)
++                        Buff((IPlayable)s, demon, 2);
++                })
++            } });
++            Define(112363, "GDB_145e2", new Power {
++                Enchant = new Enchant(Effects.Attack_N(0), Effects.Health_N(0)) { UseScriptTag = true }
++            });
++        }
++
++        private static void Buff(IPlayable source, IPlayable demon, int bonus)
++        {
++            if (bonus > 0)
++                Generic.AddEnchantmentBlock(source.Game, Cards.FromId("GDB_145e2"), source, demon, bonus, bonus);
++        }
++
++        // Restore the portal on aura refresh, after effects can inspect or draw from a real deck.
++        private sealed class Portal : IAura
++        {
++            public IPlayable Owner { get; private set; }
++
++            public void Activate(IPlayable owner)
++            {
++                Clone(owner);
++                owner.OngoingEffect.Update();
++            }
++
++            public void Clone(IPlayable owner)
++            {
++                var portal = new Portal { Owner = owner };
++                owner.OngoingEffect = portal;
++                owner.Game.AddAura(portal);
++            }
++
++            public void Remove()
++            {
++                Owner.OngoingEffect = null;
++                Owner.Game.RemoveAura(this);
++            }
++
++            public void Update()
++            {
++                var c = Owner.Controller;
++                var deck = c.DeckZone;
++                for (int i = deck.Count - 1; i >= 0; i--)
++                    if (deck[i][GameTag.DISPLAYED_CREATOR] != Owner.Id)
++                        c.SetasideZone.Add(deck.Remove(i));
++                if (deck.Count >= 30) return;
++                var pool = OfflineCardPools.Candidates(c.Game, c.HeroClass,
++                    OfflinePoolFilter.Random(CardType.MINION, race: Race.DEMON), 112361, PoolDestination.Deck);
++                if (pool.Count == 0) return;
++                c.Game.OnRandomHappened(true);
++                while (deck.Count < 30)
++                {
++                    var demon = deck.AddGenerated(pool[c.Game.Random.Next(pool.Count)], Owner);
++                    Buff(Owner, demon, Owner[GameTag.TAG_SCRIPT_DATA_NUM_1]);
++                }
++                deck.Shuffle();
++            }
 +        }
 +    }
 +}
