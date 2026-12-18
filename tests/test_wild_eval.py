@@ -54,11 +54,12 @@ def test_holdout_rejects_renamed_training_deck_with_different_encoding(tmp_path,
 @requires_models
 def test_compare_paired_cpu_models_without_replacing_them(tmp_path):
     before = [hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in (CANDIDATE, BASELINE)]
-    run, path = evaluate(tmp_path, HOLDOUT)
+    run, path = evaluate(tmp_path, HOLDOUT, "--workers", "2")
     assert run.returncode == 0, run.stderr
     report = json.loads(path.read_bytes())
     assert before == [report["candidate_sha256"], report["baseline_sha256"]]
     assert before == [hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in (CANDIDATE, BASELINE)]
+    assert report["workers"] == 2
     assert report["candidate"] and report["baseline"]
     assert report["overall"]["games"] == 4 and report["overall"]["pairs"] == 2
     assert report["holdout"]["completed"] == report["fixed"]["completed"] == 2

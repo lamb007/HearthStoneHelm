@@ -1397,12 +1397,9 @@ def selected_wild_model(deck_code):
         model_id = wild_models.selected_id(WILD_MODELS_DIR)
         if model_id is None:
             return None
-        model = wild_models.verify(WILD_MODELS_DIR, model_id)
+        return wild_models.verify(WILD_MODELS_DIR, model_id, deck_code)
     except Exception as exc:
         raise ValueError(f"狂野模型无法加载，请检查模型包并重新选择。{exc}") from exc
-    if model["kind"] == "specialist" and model["deck_code"] != deck_code:
-        raise ValueError("专项模型与当前套牌不匹配，请选择对应套牌或启用通用模型。")
-    return model
 
 
 def api_wild_models(body):
@@ -1412,7 +1409,8 @@ def api_wild_models(body):
         if CTRL.advisor is not None and body.get("action") != "list":
             return {"ok": False, "error": _CLOSE_ADVISOR}
         try:
-            return {"ok": True, **wild_models.update(WILD_MODELS_DIR, body)}
+            deck = selected_wild_deck()
+            return {"ok": True, **wild_models.update(WILD_MODELS_DIR, body, deck and deck["code"])}
         except Exception as exc:
             return {"ok": False, "error": f"狂野模型操作失败，请检查模型包和文件权限。{exc}"}
 

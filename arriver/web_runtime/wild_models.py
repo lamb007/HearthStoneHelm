@@ -7,6 +7,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from card_data import BUILD
 from wild_checkpoint import VOCAB_SHA256, load_wild
 
 MAX_PACKAGE = 128 * 1024 * 1024
@@ -88,48 +89,94 @@ def install(root, package):
         if not isinstance(info, dict) or info != describe(folder / "model.pt", info.get("evaluation")):
             raise ValueError("模型包校验失败，请重新导出。")
         destination = root / hashlib.sha256(raw).hexdigest()
-        if destination.exists():
+        if not destination.exists():
+            folder.rename(destination)
+        elif "error" in inspect_model(destination):
+            # A fully validated package with the same manifest digest can
+            # repair its own files, never a different installed version.
+            for name in ("model.pt", "manifest.json"):
+                (folder / name).replace(destination / name)
+        else:
             raise ValueError("已导入此模型。")
-        folder.rename(destination)
 
 
-def verify(root, model_id):
+def verify(root, model_id, deck_code=None):
     if not isinstance(model_id, str) or not re.fullmatch("[a-f0-9]{64}", model_id):
         raise ValueError("请选择已导入的狂野模型。")
     folder = root / model_id
-    info = read_manifest(folder)
     path = folder / "model.pt"
-    if info != {"id": model_id, **describe(path, info["evaluation"])}:
-        raise ValueError("狂野模型校验失败，请重新导入。")
+    try:
+        info = read_manifest(folder)
+        if info != {"id": model_id, **describe(path, info["evaluation"])}:
+            raise ValueError("狂野模型文件已更改或损坏，请重新导入。")
+    except FileNotFoundError as exc:
+        raise ValueError("模型文件缺失，请重新导入原模型包。") from exc
+    except zipfile.BadZipFile as exc:
+        raise ValueError("模型权重损坏，请重新导入原模型包。") from exc
+    if deck_code is not None and info["kind"] == "specialist" and info["deck_code"] != deck_code:
+        raise ValueError("专项模型与当前套牌不匹配，请选择对应套牌或启用通用模型。")
     return dict(info, path=str(path))
 
 
-def selected_id(root):
+def selection(root):
     path = root / "selected.json"
-    return json.loads(path.read_bytes())["id"] if path.exists() else None
+    if not path.exists():
+        return None, None
+    data = json.loads(path.read_bytes())
+    current, previous = data["id"], data.get("previous_id")
+    if not all(isinstance(i, str) and re.fullmatch("[a-f0-9]{64}", i)
+               for i in (current, previous) if i is not None):
+        raise ValueError("狂野模型选择记录损坏，请检查 selected.json。")
+    return current, previous
 
 
-def update(root, body):
+def selected_id(root):
+    return selection(root)[0]
+
+
+def update(root, body, deck_code=None):
     action = body.get("action")
+    current, previous = selection(root)
     if action == "import":
         try:
             install(root, body.get("package"))
         except (zipfile.BadZipFile, json.JSONDecodeError) as exc:
             raise ValueError("模型包损坏，请重新复制或导出 .hsm 文件。") from exc
-    elif action == "select":
-        model = verify(root, body.get("id"))
-        with tempfile.TemporaryDirectory(dir=root) as directory:
-            path = Path(directory) / "selected.json"
-            path.write_text(json.dumps({"id": model["id"]}), encoding="utf-8")
-            path.replace(root / path.name)
+    elif action in ("select", "rollback"):
+        if action == "rollback" and (not previous or body.get("id") != previous):
+            raise ValueError("上一版本已变更或不存在，请重新打开模型列表。")
+        model = verify(root, body.get("id"), deck_code)
+        if model["id"] != current:
+            current, previous = model["id"], current
+            with tempfile.TemporaryDirectory(dir=root) as directory:
+                path = Path(directory) / "selected.json"
+                path.write_bytes(json.dumps({"id": current, "previous_id": previous}).encode())
+                path.replace(root / path.name)
     elif action != "list":
         raise ValueError("未知的狂野模型操作。")
-    models = []
-    for folder in sorted(root.glob("?" * 64)):
-        if not folder.is_dir():
-            continue
-        try:
-            models.append(read_manifest(folder))
-        except (ValueError, OSError) as exc:
-            models.append({"id": folder.name, "error": f"模型说明无法读取，请检查模型目录。{exc}"})
-    return dict(models=models, selected_id=selected_id(root))
+    ids = {p.name for p in root.glob("?" * 64) if re.fullmatch("[a-f0-9]{64}", p.name)}
+    models = [inspect_model(root / model_id, deck_code) for model_id in
+              dict.fromkeys([current, previous, *sorted(ids)]) if model_id]
+    return dict(models=models, selected_id=current, previous_id=previous)
+
+
+def inspect_model(folder, deck_code=None):
+    # Installation validated the tensors. Check their fingerprint for browsing
+    # without loading every checkpoint into Torch on console startup.
+    info = {"id": folder.name}
+    try:
+        info = read_manifest(folder)
+        if (info["schema"] != 1 or info["match_mode"] != "wild" or info["card_build"] != BUILD
+                or info["vocab_sha256"] != VOCAB_SHA256):
+            raise ValueError(f"格式、卡牌版本或词表不兼容，请使用构建 {BUILD} 重新导出。")
+        with (folder / "model.pt").open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != info["sha256"]:
+                raise ValueError("模型权重损坏，请重新导入原模型包。")
+        if info["kind"] == "specialist" and deck_code and info["deck_code"] != deck_code:
+            info["deck_mismatch"] = True
+        return info
+    except FileNotFoundError:
+        error = "模型文件缺失，请重新导入原模型包。"
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        error = f"无法使用此版本。{exc}"
+    return {"id": folder.name, "version": info.get("version"), "error": error}
