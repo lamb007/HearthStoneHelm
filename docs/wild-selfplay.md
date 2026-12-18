@@ -6,7 +6,7 @@
 dotnet run --project hearthpilot/exp -c Release -- wild-selfplay decks=hearthpilot/exp/standard-decks-v3722.json first=42 seeds=1 out=runs/wild-42/games.jsonl
 ```
 
-将 `decks` 换成自己的 UTF-8 JSON 文件即可指定套牌。键为套牌名，值为套牌代码。下面的标准套牌也能用于狂野对局。
+使用[采集命令](wild-collection.md)生成 `train.json`，或将 `decks` 换成自己的 UTF-8 JSON 文件即可指定套牌。键为套牌名，值为套牌代码。下面的标准套牌也能用于狂野对局。
 
 ```json
 {
