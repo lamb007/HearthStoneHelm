@@ -3894,12 +3894,13 @@ index 0000000..0ce2843
 +}
 diff --git a/exp/tests/FireballProof.cs b/exp/tests/FireballProof.cs
 new file mode 100644
-index 0000000..7a4c11a
+index 0000000..f6c8cf2
 --- /dev/null
 +++ b/exp/tests/FireballProof.cs
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,177 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
 +using SabberStoneCore.Config;
 +using SabberStoneCore.Enums;
 +using SabberStoneCore.Model;
@@ -3928,9 +3929,24 @@ index 0000000..7a4c11a
 +        Creation(game.CloneExact(history: true).Player1);
 +        Finale(game.CloneExact(history: true).Player1);
 +        Wisdom(game.CloneExact(history: true).Player1);
++        // A Scroll of Wonder casts ETC_206 with this seed in the build 260747 Wild pool.
++        ScrollOfWonder(game.CloneForSimulation(1794, history: true).Player1);
 +        Antonidas(game.Player1);
 +        Console.WriteLine("PASS Wild Fireball Mage");
 +        return 0;
++    }
++
++    private static void ScrollOfWonder(Controller p)
++    {
++        var scroll = Entity.FromCard(p, Cards.FromId("LOOT_106t"));
++        p.DeckZone.Add(scroll);
++        Generic.Draw(p, scroll);
++        Cast(p, Give(p, "CFM_623"));
++        Check(p.Opponent.Hero.Damage == 9, "Can play a spell after an indirect Discover");
++        Check(p.HandZone.Count == 2, "The scroll resolves Discover and draws the next card");
++        var discovered = p.HandZone.First();
++        Check(discovered is Spell && discovered.Cost == Math.Max(0, discovered.Card.Cost - 1),
++            "The automatically chosen spell costs one less");
 +    }
 +
 +    private static void Antonidas(Controller p)
@@ -24184,7 +24200,7 @@ index 0000000..b8d47b3
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageSpells.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageSpells.cs
 new file mode 100644
-index 0000000..45a4ec2
+index 0000000..a86cb24
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/MageSpells.cs
 @@ -0,0 +1,179 @@
@@ -24252,7 +24268,7 @@ index 0000000..45a4ec2
 +                    new CustomTask((g, c, s, t, stack) => ((Enchantment)s).Remove()))
 +            } });
 +            Define(97361, "ETC_206", new Power {
-+                PowerTask = StateTaskList.Suspendable("client/ETC_206/v1",
++                PowerTask = new DecisionSpellTask("client/ETC_206/v1",
 +                    new CustomTask((g, c, s, t, stack) => {
 +                        if (c.RemainingMana == 0 && c == g.CurrentPlayer)
 +                            Generic.AddEnchantmentBlock(g, Cards.FromId("ETC_206e"), (IPlayable)s, c);
