@@ -52,16 +52,20 @@ def verify(args):
         if not history(record) <= pool:
             raise ValueError("Training history extends beyond the screened opponent pool")
     record = first if args.version == first["version"] else second
-    identity = dict(candidate=args.version, candidate_sha256=models[args.version],
-                    baseline="wild-init-v1", baseline_sha256=INITIAL_SHA, profile="advisor",
-                    candidate_training_seeds=record["training"]["seeds"], baseline_training_seeds=[],
-                    card_build=BUILD, match_mode="wild", engine="black-empire", worker_exit=0,
-                    hearthpilot="f41724321d590a845d2ec5fd2947a273582f3d6f",
-                    patch_sha256=sha256(ROOT / "patches/wild.patch"),
-                    candidate_vocab_sha256=VOCAB_SHA256, baseline_vocab_sha256=VOCAB_SHA256)
+    identity = duel_identity(record)
     used = [range(seed, seed+1) for seed in first["training"]["seeds"]]
     used.extend(range(seed, seed+1) for batch in RANGES for seed in batch)
     return held, identity, used
+
+
+def duel_identity(record):
+    return dict(candidate=record["version"], candidate_sha256=record["candidate_sha256"],
+                baseline="wild-init-v1", baseline_sha256=INITIAL_SHA, profile="advisor",
+                candidate_training_seeds=record["training"]["seeds"], baseline_training_seeds=[],
+                card_build=BUILD, match_mode="wild", engine="black-empire", worker_exit=0,
+                hearthpilot="f41724321d590a845d2ec5fd2947a273582f3d6f",
+                patch_sha256=sha256(ROOT / "patches/wild.patch"),
+                candidate_vocab_sha256=VOCAB_SHA256, baseline_vocab_sha256=VOCAB_SHA256)
 
 
 def reserve(first, seeds, used):
@@ -82,7 +86,7 @@ def compare(folder, decks, pairs, identity, used, held=(), expected=None):
     if any(report.get(key) != value for key, value in identity.items()):
         raise ValueError(f"{folder}: mismatched duel identity")
     if identity["profile"]:
-        validate_profile(report, "advisor")
+        validate_profile(report, identity["profile"])
     for filename in ("decks.json", "archetypes.json", "pairs.json", "games.jsonl", "schedule.jsonl"):
         if sha256(folder / filename) != report[Path(filename).stem + "_sha256"]:
             raise ValueError(f"{folder}: {filename} checksum mismatch")
@@ -197,6 +201,8 @@ def analyze(args):
         if args.verified or args.training:
             raise ValueError("Examples cannot use formal verification")
         source = read(args.main / "report.json")
+        if source.get("profile"):
+            validate_profile(source, "advisor")
         if "candidate" in source and source["candidate"] != args.version:
             raise ValueError("Wrong candidate version")
         identity = {key: source.get(key) for key in ("candidate", "baseline", "candidate_sha256",
