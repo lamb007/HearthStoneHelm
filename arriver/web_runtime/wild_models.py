@@ -41,10 +41,9 @@ def describe(path, evaluation):
         required = "native" in evaluation or info["training"].get("method") == "exit"
         if (required or "candidate_sha256" in evaluation) and evaluation.get("candidate_sha256") != digest:
             raise ValueError("评测报告的 candidate_sha256 缺失或与模型权重不符。")
-        if "native" in evaluation:
-            for field in ("match_mode", "card_build"):
-                if evaluation.get(field) != info[field]:
-                    raise ValueError(f"评测报告的 {field} 必须与模型一致。")
+        for field in ("match_mode", "card_build"):
+            if ("native" in evaluation or field in evaluation) and evaluation.get(field) != info[field]:
+                raise ValueError(f"评测报告的 {field} 必须与模型一致。")
     return {**info, "sha256": digest, "vocab_sha256": VOCAB_SHA256,
             "vocab_size": len(data["vocab"]), "evaluation": evaluation}
 
