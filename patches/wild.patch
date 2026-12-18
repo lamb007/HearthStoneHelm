@@ -443,7 +443,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..e20b0f4 100644
+index e6a49a1..cd22297 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -454,17 +454,18 @@ index e6a49a1..e20b0f4 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,9 @@ internal static class Experiment
+@@ -28,6 +29,10 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
 +        if (args.FirstOrDefault() == "wild-pools-verify") return WildPoolProof.Run(args[1]);
 +        if (args.FirstOrDefault() == "pirate-warrior-verify") return PirateWarriorProof.Run();
++        if (args.FirstOrDefault() == "wild-order-verify") return WildOrderProof.Run(args[1]);
 +        if (args.FirstOrDefault() == "band-manager-verify") return TurnValueExperiment.VerifyBandManager(args[1], args[2]);
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +40,7 @@ internal static class Experiment
+@@ -36,6 +41,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -472,7 +473,7 @@ index e6a49a1..e20b0f4 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +55,7 @@ internal static class Experiment
+@@ -50,6 +56,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -480,7 +481,7 @@ index e6a49a1..e20b0f4 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +162,7 @@ internal static class Experiment
+@@ -156,7 +163,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -489,7 +490,7 @@ index e6a49a1..e20b0f4 100644
              return 2;
          }
          try
-@@ -214,7 +220,7 @@ internal static class Experiment
+@@ -214,7 +221,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -498,7 +499,7 @@ index e6a49a1..e20b0f4 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +269,13 @@ internal static class Experiment
+@@ -263,9 +270,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -515,7 +516,7 @@ index e6a49a1..e20b0f4 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +289,7 @@ internal static class Experiment
+@@ -279,7 +290,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -524,7 +525,7 @@ index e6a49a1..e20b0f4 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +303,7 @@ internal static class Experiment
+@@ -293,7 +304,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -939,6 +940,137 @@ index 0000000..f64e027
 +                $"got {player.DeckCards.Count} cards and {hero.Health}/{hero.BaseHealth} health.");
 +    }
 +}
+diff --git a/exp/tests/WildOrderProof.cs b/exp/tests/WildOrderProof.cs
+new file mode 100644
+index 0000000..f55fd7e
+--- /dev/null
++++ b/exp/tests/WildOrderProof.cs
+@@ -0,0 +1,125 @@
++using SabberStoneCore.Model.Decisions;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class WildOrderProof
++{
++    public static int Run(string code)
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var deck = ImportedDeck.Parse("Paladin", code, meta);
++        Controller Setup()
++        {
++            var game = ImportedDeck.CreateGame(deck, deck, 260747, meta);
++            game.Process(ChooseTask.Mulligan(game.Player1, []));
++            game.Process(ChooseTask.Mulligan(game.Player2, []));
++            var p = game.Player1;
++            p.BaseMana = 10;
++            foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
++            foreach (var card in p.DeckZone.ToArray()) p.SetasideZone.Add(p.DeckZone.Remove(card));
++            return p;
++        }
++
++        var p = Setup();
++        AddHand(p, "CS2_120");
++        AddHand(p, "CS2_182");
++        AddDeck(p, "CS2_117");
++        AddDeck(p, "CS2_120");
++        AddDeck(p, "CS2_182");
++        int draws = p.NumCardsDrawnThisTurn;
++        Play(p, "TSC_908");
++        Expect(p.HandZone, "CS2_117", "CS2_120");
++        Expect(p.DeckZone, "CS2_182", "CS2_120", "CS2_182");
++        if (p.NumCardsDrawnThisTurn != draws) throw new InvalidDataException("Finley triggered a draw");
++        p = Setup();
++        AddHand(p, "CS2_120");
++        AddHand(p, "CS2_182");
++        AddDeck(p, "CS2_117");
++        Play(p, "TSC_908");
++        Expect(p.HandZone, "CS2_117");
++        Expect(p.DeckZone, "CS2_182", "CS2_120");
++
++        p = Setup();
++        Play(p, "SCH_259");
++        AddDeck(p, "CS2_120");
++        AddDeck(p, "CS2_182");
++        AddDeck(p, "CS2_117");
++        NextTurn(p);
++        Expect(p.HandZone);
++        Expect(p.Choice.Choices.Select(id => p.Game.IdEntityDic[id]), "CS2_117", "SCH_259t");
++        var keep = p.Game.CloneExact(history: true).Player1;
++        Pick(keep, 0);
++        Expect(keep.HandZone, "CS2_117");
++        Expect(keep.DeckZone, "CS2_120", "CS2_182");
++        if (keep.Hero.Weapon?.Durability != 4) throw new InvalidDataException("Keeping spent durability");
++
++        Pick(p, 1);
++        Expect(p.HandZone, "CS2_182");
++        Expect(p.DeckZone, "CS2_117", "CS2_120");
++        if (p.Hero.Weapon?.Durability != 3) throw new InvalidDataException("Bottoming should spend one charge");
++        p.Hero.Weapon.Damage = 3;
++        NextTurn(p);
++        Pick(p, 1);
++        Expect(p.HandZone, "CS2_182", "CS2_117");
++        Expect(p.DeckZone, "CS2_120");
++        if (p.Hero.Weapon != null) throw new InvalidDataException("Last charge should destroy Sphere");
++
++        p = Setup();
++        Play(p, "SCH_259");
++        NextTurn(p);
++        if (p.Choice != null || p.Hero.Weapon?.Durability != 4 || p.Hero.Damage != 1)
++            throw new InvalidDataException("Empty deck should cause fatigue without a choice");
++        p = Setup();
++        Play(p, "SCH_259");
++        Play(p, "BE_250");
++        AddDeck(p, "CS2_120");
++        AddDeck(p, "CS2_182");
++        NextTurn(p);
++        Pick(p, 1);
++        Expect(p.HandZone);
++        Expect(p.Choice.Choices.Select(id => p.Game.IdEntityDic[id]), "BE_250t", "BE_250t2");
++        Pick(p, 0);
++        Expect(p.HandZone, "CS2_120");
++        return 0;
++    }
++
++    private static void NextTurn(Controller p)
++    {
++        if (!p.Game.Process(EndTurnTask.Any(p)) || p.Choice != null ||
++            !p.Game.Process(EndTurnTask.Any(p.Opponent)) || p.Game.CurrentPlayer != p)
++            throw new InvalidDataException("Unexpected turn transition");
++    }
++
++    private static void Pick(Controller p, int index)
++    {
++        var choice = p.Game.GetPendingDecisions().Single();
++        var answer = new DecisionAnswer(choice.Id, choice.ControllerId, [p.Choice.Choices[index]]);
++        if (!p.Game.TryAnswer(answer, out var reason))
++            throw new InvalidDataException("Cannot answer Sphere " + reason);
++    }
++
++    private static IPlayable AddHand(Controller p, string id)
++    {
++        var card = Entity.FromCard(p, Cards.FromId(id));
++        Generic.AddHandPhase(p, card);
++        return card;
++    }
++
++    private static void AddDeck(Controller p, string id) => p.DeckZone.Add(Entity.FromCard(p, Cards.FromId(id)));
++
++    private static void Play(Controller p, string id)
++    {
++        var card = AddHand(p, id);
++        if (!p.Game.Process(PlayCardTask.Any(p, card))) throw new InvalidDataException("Could not play " + id);
++    }
++
++    private static void Expect(IEnumerable<IPlayable> zone, params string[] ids)
++    {
++        var actual = zone.Select(card => card.Card.Id).ToArray();
++        if (!actual.SequenceEqual(ids))
++            throw new InvalidDataException($"Expected {string.Join(",", ids)}, got {string.Join(",", actual)}");
++    }
++}
 diff --git a/exp/tests/WildPoolProof.cs b/exp/tests/WildPoolProof.cs
 new file mode 100644
 index 0000000..7a77b35
@@ -1021,10 +1153,10 @@ index db2f8d0..f5579df 100644
      <EmbeddedResource Include="..\..\facts\violet-hold-2026-09.json" LogicalName="SabberStoneCore.Resources.Facts.violet-hold-2026-09.json" />
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..aada45d
+index 0000000..7428ac0
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,246 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -1216,6 +1348,59 @@ index 0000000..aada45d
 +    <Tag enumID="676" name="DONT_PICK_FROM_SUBSETS" type="Int" value="1" />
 +    <Tag enumID="2931" name="MAX_SIDEBOARD_CARDS" type="Int" value="3" />
 +    <Tag enumID="3427" name="SIDEBOARD_TYPE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TSC_908" ID="71781" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Sir Finley, Sea Guide</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Battlecry:&lt;/b&gt; Swap your
++hand with the bottom of
++your deck.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SCH_259" ID="59151" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Sphere of Sapience</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]At the start of your turn,
++look at your top card. You
++can put it on the bottom
++_and lose 1 Durability.</enUS>
++    </Tag>
++    <Tag enumID="32" name="TRIGGER_VISUAL" type="Int" value="1" />
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="7" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SCH_259t" ID="62233" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>A New Fate</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw a different card.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="402" name="HIDE_STATS" type="Int" value="1" />
 +  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
@@ -2918,10 +3103,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..3115e83 100644
+index 9f5e67a..06bd805 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,17 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,18 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -2935,6 +3120,7 @@ index 9f5e67a..3115e83 100644
  
              ClassHeroes.Apply(Register);
 +            Sets.PirateWarrior.Apply(Register);
++            Sets.WildDeckOrder.Apply(Register);
 +            Register(90749, Actions.DeckbuildingRules.BandManager, Sets.BandManager.Configure);
  
              Sets.LocationCards.Apply(Register);
@@ -3115,6 +3301,70 @@ index 9023b31..b9c6b4a 100644
          }
          internal static void Open(Game g,Controller c,IEntity source,Card[] offers,ISimpleTask afterChoose=null)
          {
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildDeckOrder.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildDeckOrder.cs
+new file mode 100644
+index 0000000..84365c9
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildDeckOrder.cs
+@@ -0,0 +1,58 @@
++using System;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class WildDeckOrder
++    {
++        internal const string SphereInspection = "client/SCH_259/v1";
++
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            register(59151, "SCH_259", card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = new Power();
++            });
++            register(62233, "SCH_259t", card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = new Power { PowerTask = StateTaskList.Suspendable(SphereInspection,
++                    new DiscoverThenContinueTask((g, c, s, stack) =>
++                        new[] { c.DeckZone.TopCard.Card, Cards.FromId("SCH_259t") }),
++                    new CustomTask((g, c, s, t, stack) =>
++                    {
++                        if (stack.Playables[0].Card.Id == "SCH_259t")
++                        {
++                            c.DeckZone.Add(c.DeckZone.Remove(c.DeckZone.TopCard), 0);
++                            ((Weapon)s).Damage++;
++                            g.DeathProcessingAndAuraUpdate();
++                        }
++                    })) };
++            });
++            register(71781, "TSC_908", card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = new Power { PowerTask = new CustomTask((g, c, s, t, stack) =>
++                {
++                    // Deck slot zero is the bottom. Take the old bottom first, then
++                    // place the hand left to right, leaving the rightmost card deepest.
++                    var bottom = c.DeckZone.Take(c.HandZone.Count).ToArray();
++                    foreach (var old in bottom) c.DeckZone.Remove(old);
++                    foreach (var held in c.HandZone.ToArray())
++                        c.DeckZone.Add(c.HandZone.Remove(held), 0);
++                    foreach (var old in bottom) Generic.AddHandPhase(c, old);
++                }) };
++            });
++        }
++    }
++}
 diff --git a/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs b/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs
 index 6b62f63..968424c 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs
@@ -3143,6 +3393,38 @@ index 9a68769..a97d109 100644
          }
  
  		// Private tools and tests still build cards from the XML; the engine itself does not.
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs b/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs
+index 0093783..01eccb1 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs
+@@ -153,6 +153,9 @@ namespace SabberStoneCore.Model
+                         Actions.Generic.ResumeDecisionPlay(owner);
+                         Actions.LocationRules.Resume(owner);
+                         Actions.RepeatRules.ContinueHeroPower(owner);
++                        // A draw replacement can open a new decision only once the inspection has finished.
++                        if (frame.RecipeKey == CardSets.Client.Sets.WildDeckOrder.SphereInspection && State == State.RUNNING)
++                            MainDraw();
+                     }
+                     // A resumed real effect can summon/destroy before opening its next prompt.
+                     // Settle that work so the exposed decision is a valid snapshot boundary.
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Game.cs b/fasterstone/engine/SabberStoneCore/src/Model/Game.cs
+index 3982398..28674d8 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/Game.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/Game.cs
+@@ -1606,7 +1606,12 @@ namespace SabberStoneCore.Model
+ 		/// </summary>
+ 		public void MainStart()
+ 		{
+-			MainDraw();
++            // Sphere inspects the top before the ordinary turn draw (including draw replacements).
++            var weapon = CurrentPlayer.Hero.Weapon;
++            if (weapon?.Card.Id == "SCH_259" && !CurrentPlayer.DeckZone.IsEmpty)
++                Cards.FromId("SCH_259t").Power.PowerTask.Process(this, CurrentPlayer, weapon, null);
++            else
++                MainDraw();
+ 
+ 			Log(LogLevel.INFO, BlockType.PLAY, "Game", !Logging ? "" : $"[T:{Turn}/R:{Turn / 2}] with CurrentPlayer {CurrentPlayer.Name} " +
+ 					 $"[HP:{CurrentPlayer.Hero.Health}/M:{CurrentPlayer.RemainingMana}]");
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/MatchRandomPools.cs b/fasterstone/engine/SabberStoneCore/src/Model/MatchRandomPools.cs
 index e5b496d..d27ff72 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Model/MatchRandomPools.cs
