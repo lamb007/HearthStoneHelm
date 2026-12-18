@@ -769,7 +769,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..7d5c738 100644
+index e6a49a1..fb768f3 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -780,20 +780,21 @@ index e6a49a1..7d5c738 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,12 @@ internal static class Experiment
+@@ -28,6 +29,13 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
 +        if (args.FirstOrDefault() == "wild-pools-verify") return WildPoolProof.Run(args[1]);
 +        if (args.FirstOrDefault() == "pirate-warrior-verify") return PirateWarriorProof.Run();
 +        if (args.FirstOrDefault() == "wild-order-verify") return WildOrderProof.Run(args[1]);
++        if (args.FirstOrDefault() == "warrior-depths-verify") return WarriorDepthsProof.Run();
 +        if (args.FirstOrDefault() == "wild-boar-verify") return BoarProof.Run();
 +        if (args.FirstOrDefault() == "wild-discard-verify") return DiscardProof.Run();
 +        if (args.FirstOrDefault() == "band-manager-verify") return TurnValueExperiment.VerifyBandManager(args[1], args[2]);
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +43,7 @@ internal static class Experiment
+@@ -36,6 +44,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -801,7 +802,7 @@ index e6a49a1..7d5c738 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +58,7 @@ internal static class Experiment
+@@ -50,6 +59,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -809,7 +810,7 @@ index e6a49a1..7d5c738 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +165,7 @@ internal static class Experiment
+@@ -156,7 +166,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -818,7 +819,7 @@ index e6a49a1..7d5c738 100644
              return 2;
          }
          try
-@@ -214,7 +223,7 @@ internal static class Experiment
+@@ -214,7 +224,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -827,7 +828,7 @@ index e6a49a1..7d5c738 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +272,13 @@ internal static class Experiment
+@@ -263,9 +273,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -844,7 +845,7 @@ index e6a49a1..7d5c738 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +292,7 @@ internal static class Experiment
+@@ -279,7 +293,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -853,7 +854,7 @@ index e6a49a1..7d5c738 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +306,7 @@ internal static class Experiment
+@@ -293,7 +307,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -1657,6 +1658,165 @@ index 0000000..b197b94
 +        if (!value) throw new InvalidDataException(message);
 +    }
 +}
+diff --git a/exp/tests/WarriorDepthsProof.cs b/exp/tests/WarriorDepthsProof.cs
+new file mode 100644
+index 0000000..fa443cf
+--- /dev/null
++++ b/exp/tests/WarriorDepthsProof.cs
+@@ -0,0 +1,153 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class WarriorDepthsProof
++{
++    public static int Run()
++    {
++        const string code = "AAEBAQcAD4egBvmMBIy3BO/OBJ+eBvMM9QzaCtkKWvkKoQKeCUPuBAAA";
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var deck = ImportedDeck.Parse("Warrior", code, meta);
++        var shaman = ImportedDeck.Parse("Shaman", "AAEBAaoIAA+fngbzDPUM2grZClr5CqECnglD7gTTAqAF1AW0AgAA", meta);
++        Check(shaman.Main.Count(card => card.Id == "DEEP_010") == 2, "Aftershocks is also legal in Shaman");
++
++        Controller Setup()
++        {
++            var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++            Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
++                Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Complete both mulligans");
++            var p = game.Player1;
++            p.BaseMana = 10;
++            foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
++            foreach (var card in p.DeckZone.ToArray()) p.SetasideZone.Add(p.DeckZone.Remove(card));
++            return p;
++        }
++
++        var p = Setup();
++        var first = Give(p, "TOY_907");
++        var second = Give(p, "TOY_907");
++        Check(first.Cost == 0, "No armor makes Goggles free");
++        Play(p, first);
++        Check(p.Hero.Armor == 6 && p.RemainingMana == 10 && second.Cost == 2, "Goggles after gaining armor");
++        Play(p, second);
++        Check(p.Hero.Armor == 12 && p.RemainingMana == 8, "Paid Goggles");
++
++        p = Setup();
++        var shatter = Give(p, "AV_108");
++        Check(shatter.Cost == 10, "Shatter without armor");
++        Play(p, Give(p, "TOY_907"));
++        Check(shatter.Cost == 4, "Shatter with six armor");
++        var yeti = (Minion)Give(p, "CS2_182");
++        Play(p, yeti);
++        var enemy = (Minion)Entity.FromCard(p.Opponent, Cards.FromId("CS2_182"));
++        Generic.SummonBlock(p.Game, enemy, -1, p.Opponent.Hero);
++        Play(p, shatter);
++        Check(p.RemainingMana == 2 && p.Hero.Armor == 6 && p.Opponent.Hero.Damage == 0
++            && yeti.IsDead && enemy.IsDead, "Shatter costs four and hits both boards only");
++        Play(p, Give(p, "TOY_907"));
++        Check(Give(p, "AV_108").Cost == 0, "Shatter floors at zero");
++
++        p = Setup();
++        for (int i = 0; i < 6; i++) AddYeti(p);
++        var original = p.DeckZone.Select(c => c.Id).ToArray();
++        Play(p, Give(p, "TSC_940"));
++        Check(p.DeckZone.Select(c => c.Cost).SequenceEqual(new[] { 1, 1, 1, 1, 1, 4 }),
++            "Only the original bottom five Yetis cost one");
++        Check(p.Choice.Choices.Count == 3 && p.Choice.Choices.All(id => p.Game.IdEntityDic[id].Cost == 1),
++            "All three copies display their reduced cost");
++        var clone = p.Game.CloneExact(history: true).Player1;
++        Pick(clone, 2);
++        Pick(p, 0);
++        Check(p.DeckZone.TopCard.Id == original[0] && clone.DeckZone.TopCard.Id == original[2],
++            "Independent Dredge picks move the chosen duplicate");
++        Generic.Draw(p);
++        Check(p.HandZone.Single().Cost == 1 && p.HandZone.Single().Id == original[0], "Discount survives draw");
++        p = Setup();
++        Play(p, Give(p, "TSC_940"));
++        Check(p.Choice == null, "Empty deck does not open Dredge");
++
++        p = Setup();
++        AddYeti(p);
++        var croc = Entity.FromCard(p, Cards.FromId("CS2_120"));
++        p.DeckZone.Add(croc);
++        Play(p, Give(p, "TSC_940"));
++        Check(p.Choice.Choices.Count == 2 && croc.Cost == 0, "Short deck discounts at most the available cards");
++        Pick(p, 0);
++        var gorger = (Minion)Give(p, "TID_714");
++        Play(p, gorger);
++        Check(gorger.HasTaunt && p.Choice.Choices.Count == 2, "Taunt and two real Dredge offers");
++        clone = p.Game.CloneExact(history: true).Player1;
++        Pick(clone, 0);
++        Pick(p, 1);
++        Check(p.Hero.Armor == 1 && p.DeckZone.TopCard.Card.Id == "CS2_182" &&
++            clone.Hero.Armor == 0 && clone.DeckZone.TopCard.Id == croc.Id, "Armor matches the chosen modified cost");
++        p = Setup();
++        Play(p, Give(p, "TID_714"));
++        Check(p.Choice == null && p.Hero.Armor == 0, "No Dredge or armor from an empty deck");
++
++        p = Setup();
++        AddYeti(p);
++        AddYeti(p);
++        var shocks = Give(p, "DEEP_010");
++        Check(shocks.Cost == 4, "No earlier turn");
++        Play(p, Give(p, "TOY_907"));
++        Check(shocks.Cost == 4, "This turn's spell does not count");
++        Check(Simulation.Process(p.Game, EndTurnTask.Any(p)) &&
++            Simulation.Process(p.Game, EndTurnTask.Any(p.Opponent)), "Next turn");
++        Check(shocks.Cost == 2, "Previous friendly spell discounts Aftershocks");
++        clone = p.Game.CloneExact(history: true).Player1;
++        Check(Simulation.Process(clone.Game, EndTurnTask.Any(clone)), "Skip own turn");
++        Play(clone.Opponent, Give(clone.Opponent, "TOY_907"));
++        Check(Simulation.Process(clone.Game, EndTurnTask.Any(clone.Opponent)) &&
++            clone.Game.IdEntityDic[shocks.Id].Cost == 4, "Opponent spell and stale friendly spell do not count");
++        var smith = (Minion)Give(p, "EX1_402");
++        Play(p, smith);
++        enemy = (Minion)Entity.FromCard(p.Opponent, Cards.FromId("FP1_002"));
++        Generic.SummonBlock(p.Game, enemy, -1, p.Opponent.Hero);
++        Play(p, shocks);
++        Check(smith.Health == 1 && p.Hero.Armor == 9 && p.RemainingMana == 6,
++            "Armorsmith triggers on each of three one-damage waves");
++        Check(!p.Opponent.BoardZone.Any() && p.Opponent.GraveyardZone.Count(c => c.Card.Id == "FP1_002t") == 2,
++            "Wave two kills Creeper and wave three hits both deathrattle spiders");
++
++        foreach (string id in new[] { "TOY_907", "AV_108", "TSC_940", "TID_714", "DEEP_010" })
++            Check(deck.Main.Count(card => card.Id == id) == 2 && !meta.IsStandard(Cards.FromId(id)),
++                id + " should import twice and remain outside Standard");
++
++        Console.WriteLine("PASS warrior-depths");
++        return 0;
++    }
++
++    private static void AddYeti(Controller p) => p.DeckZone.Add(Entity.FromCard(p, Cards.FromId("CS2_182")));
++
++    private static void Pick(Controller p, int index)
++    {
++        int id = p.Choice.Choices[index];
++        var task = Simulation.Legal(p.Game).OfType<ChooseTask>().Single(t => t.Choices.Single() == id);
++        Check(Simulation.Process(p.Game, task) && p.Choice == null, "Dredge choice resolves");
++    }
++
++    private static IPlayable Give(Controller p, string id)
++    {
++        var card = Entity.FromCard(p, Cards.FromId(id));
++        Generic.AddHandPhase(p, card);
++        return card;
++    }
++
++    private static void Play(Controller p, IPlayable card)
++    {
++        var plays = p.Options().OfType<PlayCardTask>().Where(t => t.Source == card).ToArray();
++        Check(plays.Length > 0 && plays.All(t => t.ActionTarget == null) && Simulation.Process(p.Game, plays[0]),
++            "Expected legal untargeted play for " + card.Card.Id);
++    }
++
++    private static void Check(bool value, string description)
++    {
++        if (!value) throw new InvalidDataException(description);
++    }
++}
 diff --git a/exp/tests/WildOrderProof.cs b/exp/tests/WildOrderProof.cs
 new file mode 100644
 index 0000000..f55fd7e
@@ -1891,10 +2051,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..74f95ec
+index 0000000..4e9eb0d
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,569 @@
+@@ -0,0 +1,672 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -2298,6 +2458,109 @@ index 0000000..74f95ec
 +    <Tag enumID="199" name="CLASS" type="Int" value="9" />
 +    <Tag enumID="200" name="CARDRACE" type="Int" value="15" />
 +    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++  </Entity>
++  <Entity CardID="TOY_907" ID="102407" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Safety Goggles</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Gain 6 Armor.
++Costs (0) if you don't
++have any Armor.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="AV_108" ID="67193" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Shield Shatter</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Deal $5 damage to all
++minions. Costs (1) less
++for each Armor you have.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="10" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="3" />
++  </Entity>
++  <Entity CardID="TSC_940" ID="72588" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>From the Depths</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Reduce the Cost of the
++bottom five cards in your
++_deck by (3), then &lt;b&gt;Dredge&lt;/b&gt;.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <ReferencedTag enumID="2332" name="DREDGE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TSC_940e2" ID="74747" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Current Events</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (3) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="1107" name="HIDE_WATERMARK" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TID_714" ID="75631" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Igneous Lavagorger</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Taunt&lt;/b&gt;
++ &lt;b&gt;Battlecry:&lt;/b&gt; &lt;b&gt;Dredge&lt;/b&gt;. Gain
++_Armor equal to its Cost.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="5" />
++    <Tag enumID="47" name="ATK" type="Int" value="3" />
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
++    <Tag enumID="190" name="TAUNT" type="Int" value="1" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="18" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++    <Tag enumID="2332" name="DREDGE" type="Int" value="1" />
++    <Tag enumID="2542" name="1" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="DEEP_010" ID="102175" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Aftershocks</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Deal $1 damage to all minions, three times. Costs (2) less if you cast a spell last turn.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="640" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
 +  </Entity>
 +  <Entity CardID="RLK_532" ID="84248" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -4296,10 +4559,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..6ef5670 100644
+index 9f5e67a..ed81d20 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,19 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,20 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -4314,6 +4577,7 @@ index 9f5e67a..6ef5670 100644
              ClassHeroes.Apply(Register);
 +            Sets.PirateWarrior.Apply(Register);
 +            Sets.WildDeckOrder.Apply(Register);
++            Sets.WarriorDepths.Apply(Register);
 +            Sets.WildWarlock.Apply(Register);
 +            Register(90749, Actions.DeckbuildingRules.BandManager, Sets.BandManager.Configure);
  
@@ -4495,6 +4759,84 @@ index 9023b31..b9c6b4a 100644
          }
          internal static void Open(Game g,Controller c,IEntity source,Card[] offers,ISimpleTask afterChoose=null)
          {
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorDepths.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorDepths.cs
+new file mode 100644
+index 0000000..85ca966
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WarriorDepths.cs
+@@ -0,0 +1,72 @@
++using System;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Auras;
++using SabberStoneCore.Conditions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class WarriorDepths
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++            });
++
++            Define(102407, "TOY_907", new Power {
++                Aura = new AdaptiveCostEffect(p => 0, EffectOperator.SET, new SelfCondition(p => p.Controller.Hero.Armor == 0)),
++                PowerTask = new ArmorTask(6)
++            });
++
++            Define(67193, "AV_108", new Power {
++                Aura = new AdaptiveCostEffect(p => p.Controller.Hero.Armor),
++                PowerTask = new DamageTask(5, EntityType.ALLMINIONS, true)
++            });
++
++            Define(74747, "TSC_940e2", new Power { Enchant = new Enchant(Effects.ReduceCost(3)) });
++            Define(72588, "TSC_940", new Power {
++                PowerTask = StateTaskList.Suspendable("client/TSC_940/v1",
++                    new CustomTask((g, c, s, t, stack) => {
++                        foreach (var card in c.DeckZone.Take(5).ToArray())
++                            Generic.AddEnchantmentBlock(g, Cards.FromId("TSC_940e2"), (IPlayable)s, card);
++                    }), DredgeRules.Choose(), DredgeRules.PutOnTop())
++            });
++
++            Define(75631, "TID_714", new Power {
++                PowerTask = StateTaskList.Suspendable("client/TID_714/v1",
++                    DredgeRules.Choose(), DredgeRules.PutOnTop(),
++                    new CustomTask((g, c, s, t, stack) => {
++                        if (c.DeckZone.Count > 0 && c.DeckZone.TopCard.Cost > 0)
++                            c.Hero.GainArmor((IPlayable)s, c.DeckZone.TopCard.Cost);
++                    }))
++            });
++
++            Define(102175, "DEEP_010", new Power {
++                Aura = new AdaptiveCostEffect(p => {
++                    var history = p.Game.HistoryFacts.Query;
++                    return history.Casts(history.PreviousTurnOf(p.Controller.Id)).Any(cast =>
++                        cast.ControllerId == p.Controller.Id && cast.CasterKind == HistoryCastKind.Player &&
++                        cast.Outcome == HistoryCastOutcome.Completed) ? 2 : 0;
++                }),
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    var wave = new DamageTask(1, EntityType.ALLMINIONS, true);
++                    for (int i = 0; i < 3; i++)
++                    {
++                        if (i > 0) g.DeathProcessingAndAuraUpdate();
++                        wave.Process(g, c, s, t, stack);
++                    }
++                })
++            });
++        }
++    }
++}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildDeckOrder.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildDeckOrder.cs
 new file mode 100644
 index 0000000..84365c9
