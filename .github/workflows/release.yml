@@ -20,6 +20,9 @@ on:
 permissions:
   contents: write
 
+env:
+  PYTHONUTF8: "1"
+
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -61,6 +64,9 @@ jobs:
           enable-cache: true
           python-version: "3.12"
       - run: uv run --no-project python scripts/prepare_pilot.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
 
       - name: Run Python regression tests
         run: |
@@ -191,11 +197,14 @@ jobs:
           enable-cache: true
           python-version: "3.12"
       - run: uv run --no-project python scripts/prepare_pilot.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
 
       - name: Run Python regression tests
         shell: bash
         run: |
-          uv sync --frozen
+          uv sync --frozen --group pilot
           uv run --no-sync pytest -q
 
       - name: Set up pnpm

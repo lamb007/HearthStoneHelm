@@ -6,7 +6,7 @@
 
 [当前扫描](wild-scan/current.md)中，6,506 个可构筑版本有 3,319 个标记已实现。25 套样本中只有海盗战能通过导入，另有 [249 种缺口](wild-scan/sample-gaps.csv)。[最初的扫描](wild-scan/report.md)保留用于对比。
 
-训练者可依次查看[训练套牌采集](wild-collection.md)、[自博弈](wild-selfplay.md)、[通用与专项训练](wild-training.md)、[配对评测](wild-evaluation.md)和[模型交付](wild-models.md)。
+训练者可依次查看[训练套牌采集](wild-collection.md)、[自博弈](wild-selfplay.md)、[通用与专项训练](wild-training.md)、[配对评测](wild-evaluation.md)和[模型交付](wild-models.md)。另见[本次 GPU 训练记录](wild-run/README.md)。
 
 ## 玩家流程
 

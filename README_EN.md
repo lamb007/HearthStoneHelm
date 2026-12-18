@@ -57,6 +57,8 @@ In HearthPilot mode, **HearthStoneHelm** parses Hearthstone's official `Power.lo
 
 Clone with `git clone --recurse-submodules <repository-url>`. After pulling changes, run `git submodule update --init --recursive`. See [upstream maintenance](docs/upstreams.md). Run `python scripts/prepare_pilot.py` before building or running the Wild engine.
 
+On Windows, [Wild read-only advice](docs/wild-advisor.md) uses a manually selected deck and an imported Wild model. The player queues, mulligans, and plays each turn.
+
 ## Platform Compatibility & Roadmap
 
 | OS & Architecture | Current Status | Details |
