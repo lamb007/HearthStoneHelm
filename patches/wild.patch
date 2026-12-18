@@ -1418,7 +1418,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..c030c81 100644
+index e6a49a1..2f3d43e 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1429,7 +1429,7 @@ index e6a49a1..c030c81 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,39 @@ internal static class Experiment
+@@ -28,6 +29,40 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1460,6 +1460,7 @@ index e6a49a1..c030c81 100644
 +        if (args.FirstOrDefault() == "wild-reno-verify") return TurnValueExperiment.VerifyReno();
 +        if (args.FirstOrDefault() == "wild-titan-verify") return TurnValueExperiment.VerifyTitan();
 +        if (args.FirstOrDefault() == "wild-ramp-verify") return RampProof.Run();
++        if (args.FirstOrDefault() == "wild-showdown-verify") return ShowdownProof.Run();
 +        if (args.FirstOrDefault() == "wild-priest-copy-verify") return PriestCopyProof.Run();
 +        if (args.FirstOrDefault() == "wild-dirty-priest-verify") return DirtyPriestProof.Run();
 +        if (args.FirstOrDefault() == "wild-highlander-priest-verify") return TurnValueExperiment.VerifyHighlanderPriest();
@@ -1469,7 +1470,7 @@ index e6a49a1..c030c81 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +70,7 @@ internal static class Experiment
+@@ -36,6 +71,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1477,7 +1478,7 @@ index e6a49a1..c030c81 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +85,7 @@ internal static class Experiment
+@@ -50,6 +86,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1485,7 +1486,7 @@ index e6a49a1..c030c81 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +192,7 @@ internal static class Experiment
+@@ -156,7 +193,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1494,7 +1495,7 @@ index e6a49a1..c030c81 100644
              return 2;
          }
          try
-@@ -214,7 +250,7 @@ internal static class Experiment
+@@ -214,7 +251,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1503,7 +1504,7 @@ index e6a49a1..c030c81 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +299,13 @@ internal static class Experiment
+@@ -263,9 +300,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1520,7 +1521,7 @@ index e6a49a1..c030c81 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +319,7 @@ internal static class Experiment
+@@ -279,7 +320,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1529,7 +1530,7 @@ index e6a49a1..c030c81 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +333,7 @@ internal static class Experiment
+@@ -293,7 +334,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -5317,6 +5318,187 @@ index 0000000..4446580
 +        if (!ok) throw new InvalidDataException(message);
 +    }
 +}
+diff --git a/exp/tests/ShowdownProof.cs b/exp/tests/ShowdownProof.cs
+new file mode 100644
+index 0000000..7d28947
+--- /dev/null
++++ b/exp/tests/ShowdownProof.cs
+@@ -0,0 +1,175 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++using static WarlockFixture;
++
++internal static class ShowdownProof
++{
++    public static int Run()
++    {
++        const string code = "AAEBAea5Ax4pQ0WGAZ0BvwHYAaECtALTAp0DjQTuBIEFiAWgBdQF4wWeCdkK2gr5CvMM9QypvAPyyQP39gOK9wOl4gScmgYAAAA=";
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        var deck = ImportedDeck.Parse("Demon Hunter", code, meta);
++        foreach (string id in new[] { "BT_427", "BT_753", "REV_507", "SW_039", "SW_041", "YOG_401" })
++            Check(deck.Main.Any(card => card.Id == id) && !meta.IsStandard(Cards.FromId(id)), id + " Wild import");
++        Controller Setup()
++        {
++            var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++            var p = game.Player1;
++            Check(p.HandZone.Any(x => x.Card.Id == "SW_039"), "Questline in opening hand");
++            Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
++                  Simulation.Process(game, ChooseTask.Mulligan(p, [])), "Mulligans");
++            p.BaseMana = 10;
++            foreach (var card in p.HandZone.Concat(p.DeckZone).ToArray())
++                p.SetasideZone.Add(card.Zone.Remove(card));
++            for (int i = 0; i < 24; ++i) p.DeckZone.Add(Entity.FromCard(p, Cards.FromId("CS2_182")));
++            return p;
++        }
++        var p = Setup();
++        Summon(p.Opponent, "CS2_120").Destroy();
++        p.Game.DeathProcessingAndAuraUpdate();
++        Cast(p, "BT_427");
++        Check(p.HandZone.Count == 0, "Enemy deaths do not count");
++        Summon(p, "CS2_120").Destroy();
++        Summon(p, "CS2_120").Destroy();
++        p.Game.DeathProcessingAndAuraUpdate();
++        Cast(p, "BT_427");
++        Check(p.HandZone.Count == 2 && p.DeckZone.Count == 22, "One draw per friendly death");
++        End(p);
++        End(p.Opponent);
++        Cast(p, "BT_427");
++        Check(p.HandZone.Count == 3, "Earlier deaths do not count");
++
++        p = Setup();
++        Cast(p, "SW_041");
++        Cast(p, "YOG_401");
++        End(p);
++        Check(!p.HandZone.Any(), "Both Sigils wait through the opponent's turn");
++        End(p.Opponent);
++        Check(p.HandZone.Select(x => x.Cost).SequenceEqual([3, 4, 4, 4, 4]),
++              "Alacrity discounts its draw only, Time adds three, then normal draw");
++        End(p);
++        End(p.Opponent);
++        Check(p.HandZone.Count == 6, "Both Sigils retire");
++
++        foreach (int start in new[] { 0, 5, 10 })
++        {
++            p = Setup();
++            var enemy = p.Opponent;
++            enemy.BaseMana = start;
++            Cast(p, "BT_753");
++            Check(enemy.RemainingMana == start && p.RemainingMana == 9, "Mana Burn waits");
++            End(p);
++            Check(enemy.RemainingMana == (start == 0 ? 0 : start == 5 ? 4 : 8), "Two fewer mana, floor zero");
++            End(enemy);
++            End(p);
++            Check(enemy.RemainingMana == (start == 0 ? 2 : start == 5 ? 7 : 10), "Normal mana growth restored");
++        }
++
++        p = Setup();
++        Cast(p, "REV_507");
++        Check(p.Hero.AttackDamage == 3 && p.Choice == null, "Empty hand still grants Attack");
++        var copies = Enumerable.Range(1, 4).Select(cost => {
++            var copy = Give(p, "CS2_182");
++            copy.Cost = cost;
++            return copy;
++        }).ToArray();
++        Cast(p, "REV_507");
++        var costs = Offers(p).Select(x => x.Cost).Distinct().ToArray();
++        Check(costs.Length == 3, "Three actual cards, including same-name copies");
++        var clone = p.Game.CloneExact(history: true).Player1;
++        void Shuffle(Controller owner, int cost)
++        {
++            int offered = Offers(owner).Single(x => x.Cost == cost).Id;
++            int original = copies[cost - 1].Id;
++            var pick = Simulation.Legal(owner.Game).OfType<ChooseTask>().Single(t => t.Choices.Single() == offered);
++            Check(Simulation.Process(owner.Game, pick) && owner.Choice == null &&
++                  owner.DeckZone.Any(x => x.Id == original) && owner.HandZone.Count == 3 &&
++                  owner.HandZone.All(x => x.Id != original) && owner.Hero.AttackDamage == 6,
++                  "Shuffle selected entity only, Attack stacks");
++        }
++        Shuffle(p, costs[0]);
++        Shuffle(clone, costs[1]);
++        End(p);
++        Check(p.Hero.AttackDamage == 0 && clone.Hero.AttackDamage == 6, "Temporary Attack expires independently");
++
++        p = Setup();
++        Cast(p, "SW_039");
++        static void Progress(Controller player, string id, int value, int total)
++        {
++            var quest = player.SecretZone.ModernQuests.Single();
++            Check(quest.Card.Id == id && quest.QuestProgress == value && quest.QuestTotalProgress == total,
++                  $"Expected {id} {value}/{total}, got {quest.Card.Id} {quest.QuestProgress}/{quest.QuestTotalProgress}");
++        }
++        static void Draw(Controller owner, int count)
++        {
++            for (int i = 0; i < count; ++i) Generic.Draw(owner);
++        }
++        Progress(p, "SW_039", 0, 5);
++        Draw(p, 4);
++        Draw(p.Opponent, 1);
++        Progress(p, "SW_039", 4, 5);
++        var split = p.Game.CloneExact(history: true).Player1;
++        End(split);
++        Progress(split, "SW_039", 0, 5);
++        End(split.Opponent);
++        Progress(split, "SW_039", 1, 5);
++        Draw(split, 4);
++        Progress(split, "SW_039t", 0, 6);
++        Check(split.HandZone.Select(x => x.Cost).SequenceEqual([4,4,4,4,3,3,3,3,3]),
++              "Only this turn's draws discounted");
++        var generated = Give(p, "CS2_182");
++        Draw(p, 1);
++        Progress(p, "SW_039t", 0, 6);
++        Check(generated.Cost == 4 && p.HandZone.Count(x => x.Cost == 3) == 5, "Only drawn cards discounted");
++
++        for (int i = 0; i < 3; ++i)
++            p.SetasideZone.Add(p.HandZone.Remove(p.HandZone[0]));
++        Draw(p, 5);
++        Progress(p, "SW_039t", 5, 6);
++        Draw(p, 1);
++        Progress(p, "SW_039t3", 0, 6);
++        Check(p.HandZone.Count(x => x.Cost == 2) == 2 && p.HandZone.Count(x => x.Cost == 3) == 6 &&
++              generated.Cost == 4, "Gain Momentum also discounts earlier draws from this turn");
++        foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
++        Draw(p, 5);
++        Progress(p, "SW_039t3", 5, 6);
++        Draw(p, 1);
++        var kurtrus = p.HandZone.Single(x => x.Card.Id == "SW_039t3_t");
++        Check(p.SecretZone.ModernQuests.Count == 0 && kurtrus.Cost == 5 && p.HandZone.Count == 7, "Final reward");
++        var held = Generic.Draw(p);
++        var play = Simulation.Legal(p.Game).OfType<PlayCardTask>().First(t => t.Source == kurtrus);
++        Check(Simulation.Process(p.Game, play) && held.Cost == 4 && Generic.Draw(p).Cost == 2 &&
++              Give(p, "CS2_182").Cost == 4, "Battlecry discounts only subsequent draws");
++        End(p);
++        End(p.Opponent);
++        Check(p.HandZone.Last().Cost == 2, "Kurtrus persists into later turns");
++
++        p = Setup();
++        Cast(p, "SW_039");
++        Draw(p, 4);
++        Summon(p, "CS2_120").Destroy();
++        Summon(p, "CS2_120").Destroy();
++        p.Game.DeathProcessingAndAuraUpdate();
++        Cast(p, "BT_427");
++        Progress(p, "SW_039t", 0, 6);
++        Check(p.HandZone.Count == 6 && p.HandZone.All(x => x.Cost == 3),
++              "The entire multi-draw effect receives the discount, with no spill into the next stage");
++
++        Console.WriteLine("PASS wild-showdown");
++        return 0;
++    }
++
++    private static void End(Controller p) => Check(Simulation.Process(p.Game, EndTurnTask.Any(p)), "End turn");
++
++    private static void Cast(Controller p, string id)
++    {
++        var card = Give(p, id);
++        var play = Simulation.Legal(p.Game).OfType<PlayCardTask>().Single(t => t.Source == card);
++        Check(play.ActionTarget == null && Simulation.Process(p.Game, play), "Cast " + id);
++    }
++}
 diff --git a/exp/tests/TitanProof.cs b/exp/tests/TitanProof.cs
 new file mode 100644
 index 0000000..925d97b
@@ -6781,10 +6963,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..4fe3a93
+index 0000000..88b2162
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,4817 @@
+@@ -0,0 +1,5047 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -11601,6 +11783,236 @@ index 0000000..4fe3a93
 +    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
 +    <Tag enumID="402" name="HIDE_STATS" type="Int" value="1" />
 +  </Entity>
++  <Entity CardID="BT_427" CardTextBuilderType="7" ID="56873" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Feast of Souls</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw a card for each friendly minion that died this turn.@ &lt;i&gt;(@)&lt;/i&gt;</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1463" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++    <Tag enumID="1724" name="1" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="BT_753" ID="58610" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Mana Burn</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your opponent has 2 fewer Mana Crystals next turn.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1463" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="7" />
++  </Entity>
++  <Entity CardID="BT_753e" ID="58608" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Mana Burned</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Start with 2 fewer Mana Crystals this turn.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1463" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="330" name="ENCHANTMENT_BIRTH_VISUAL" type="Int" value="1" />
++    <Tag enumID="331" name="ENCHANTMENT_IDLE_VISUAL" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="REV_507" ID="78117" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Dispose of Evidence</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Give your hero +3 Attack this turn. Pick from 3 cards in your hand to shuffle into your deck.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="REV_507e" ID="78187" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Dispose of Evidence</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+3 Attack this turn.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="338" name="TAG_ONE_TURN_EFFECT" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SW_039" ID="64375" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Final Showdown</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Questline:&lt;/b&gt; Draw 5 cards in one turn. &lt;b&gt;Reward:&lt;/b&gt; Reduce the Cost of the cards drawn by (1).</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="535" name="QUEST_PROGRESS_TOTAL" type="Int" value="5" />
++    <Tag enumID="676" name="DONT_PICK_FROM_SUBSETS" type="Int" value="1" />
++    <Tag enumID="839" name="1" type="Int" value="1" />
++    <Tag enumID="1089" name="QUEST_REWARD_DATABASE_ID" type="Int" value="64376" />
++    <Tag enumID="1725" name="QUESTLINE" type="Int" value="1" />
++    <Tag enumID="1992" name="QUESTLINE_FINAL_REWARD_DATABASE_ID" type="Int" value="67541" />
++    <Tag enumID="1993" name="QUESTLINE_PART" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SW_039t" ID="64376" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Gain Momentum</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Questline:&lt;/b&gt; Draw 6 cards in one turn. &lt;b&gt;Reward:&lt;/b&gt; Reduce the Cost of the cards drawn by (1).</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="535" name="QUEST_PROGRESS_TOTAL" type="Int" value="6" />
++    <Tag enumID="684" name="HIDE_COST" type="Int" value="1" />
++    <Tag enumID="1089" name="QUEST_REWARD_DATABASE_ID" type="Int" value="65243" />
++    <Tag enumID="1725" name="QUESTLINE" type="Int" value="1" />
++    <Tag enumID="1993" name="QUESTLINE_PART" type="Int" value="2" />
++  </Entity>
++  <Entity CardID="SW_039t3" ID="65243" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Close the Portal</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Questline:&lt;/b&gt; Draw 6 cards in one turn.
++&lt;b&gt;Reward:&lt;/b&gt; Demonslayer Kurtrus.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="535" name="QUEST_PROGRESS_TOTAL" type="Int" value="6" />
++    <Tag enumID="684" name="HIDE_COST" type="Int" value="1" />
++    <Tag enumID="1089" name="QUEST_REWARD_DATABASE_ID" type="Int" value="67541" />
++    <Tag enumID="1725" name="QUESTLINE" type="Int" value="1" />
++    <Tag enumID="1993" name="QUESTLINE_PART" type="Int" value="3" />
++    <Tag enumID="4297" name="1" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SW_039t3_t" ID="67541" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Demonslayer Kurtrus</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Battlecry:&lt;/b&gt; For the rest of the game, cards you draw cost (2) less.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="7" />
++    <Tag enumID="47" name="ATK" type="Int" value="7" />
++    <Tag enumID="48" name="COST" type="Int" value="5" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SW_039t3_te" ID="67557" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Ludicrous Speed</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (2) less.</enUS>
++    </Tag>
++    <Tag enumID="32" name="TRIGGER_VISUAL" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="SW_039te" ID="65244" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Fast Moves</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (1) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="SW_039t2e" ID="64796" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Faster Moves</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (2) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="976" name="ENCHANTMENT_INVISIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SW_041" CardTextBuilderType="7" ID="64394" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Sigil of Alacrity</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]At the start of your next
++turn, draw a card and
++_reduce its Cost by (1).</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++    <Tag enumID="1749" name="SIGIL" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SW_041e2" ID="71167" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Light as a Feather</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (1) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="451" name="SCORE_VALUE_1" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="YOG_401" ID="101660" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Sigil of Time</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>At the start of your
++next turn, draw 3 additional cards.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1858" />
++    <Tag enumID="199" name="CLASS" type="Int" value="14" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="7" />
++    <Tag enumID="1749" name="SIGIL" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
 new file mode 100644
@@ -13521,10 +13933,10 @@ index 7e7716a..b4fb1a9 100644
                  foreach (var other in others) if (other.Zone == deck)
                  {
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/Draw.cs b/fasterstone/engine/SabberStoneCore/src/Actions/Draw.cs
-index 5851713..e3d1915 100644
+index 5851713..1ac031d 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/Draw.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Actions/Draw.cs
-@@ -86,6 +86,7 @@ namespace SabberStoneCore.Actions
+@@ -86,14 +86,17 @@ namespace SabberStoneCore.Actions
              var game = controller.Game;
              game.Log(LogLevel.INFO, BlockType.ACTION, "DrawPhase", !game.Logging ? "" : $"{controller.Name} draws {playable}");
              controller.NumCardsDrawnThisTurn++;
@@ -13532,7 +13944,9 @@ index 5851713..e3d1915 100644
              controller.LastCardDrawn = playable.Id;
  
              bool entered = !DrawReplacementRules.RetainOverdraw(controller, playable) && AddDrawnHandPhase(controller, playable);
-@@ -93,7 +94,7 @@ namespace SabberStoneCore.Actions
++            if (entered && controller.SecretZone.ModernQuests.Count != 0)
++                CardSets.Client.Sets.FinalShowdown.Drawn(controller);
+             game.TaskQueue.StartEvent();
              game.TriggerManager.OnDrawTrigger(playable);
              game.ProcessTasks();
              game.TaskQueue.EndEvent();
@@ -13812,6 +14226,32 @@ index ee98213..5927eac 100644
  				if (spell.IsCountered)
  				{
  					OutcastRules.Clear(spell);
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/QuestRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/QuestRules.cs
+index 01c8ed7..c701b28 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/QuestRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/QuestRules.cs
+@@ -291,7 +291,7 @@ namespace SabberStoneCore.Actions
+                 state.Completing = true;
+                 state.RewardedGeneration = state.CompletionGeneration;
+                 if (!definition.Repeatable) spell.ActivatedTrigger?.Remove();
+-                GrantReward(spell, definition);
++                if (definition.RewardKind != QuestRewardKind.NextStage) GrantReward(spell, definition);
+                 if (definition.Repeatable)
+                 {
+                     spell.QuestProgress = 0;
+@@ -303,6 +303,12 @@ namespace SabberStoneCore.Actions
+                     spell[GameTag.REVEALED] = 1;
+                     spell.Controller.SecretZone.Remove(spell);
+                     spell.Controller.GraveyardZone.Add(spell);
++                    if (definition.RewardKind == QuestRewardKind.NextStage)
++                    {
++                        var next = (Spell)Entity.FromCard(spell.Controller, Cards.FromId(definition.RewardCardId),
++                            new EntityData { [GameTag.ZONE] = (int)Zone.SECRET, [GameTag.DISPLAYED_CREATOR] = spell.Id });
++                        if (!Install(next)) throw new InvalidOperationException("Invalid next quest stage.");
++                    }
+                 }
+                 return true;
+             }
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/RepeatRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/RepeatRules.cs
 index 769515b..d6d8c1c 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/RepeatRules.cs
@@ -14066,10 +14506,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..6c16f5b 100644
+index 9f5e67a..aaf7595 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,48 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,49 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -14110,6 +14550,7 @@ index 9f5e67a..6c16f5b 100644
 +            Sets.Eonar.Apply(Register);
 +            Sets.AmanThul.Apply(Register);
 +            Sets.RampDruid.Apply(Register);
++            Sets.FinalShowdown.Apply(Register);
 +            Sets.PriestCopies.Apply(Register);
 +            Sets.CthunPriest.Apply(Register);
 +            Sets.Kiljaeden.Apply(Register);
@@ -14681,6 +15122,148 @@ index 0000000..ce6d939
 +                }
 +                if (!owner.BoardZone.IsFull) new EffectContext(game, owner.Id, source.Id).Summon("TTN_903t4");
 +            }));
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/FinalShowdown.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/FinalShowdown.cs
+new file mode 100644
+index 0000000..068d4dd
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/FinalShowdown.cs
+@@ -0,0 +1,136 @@
++using System;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Triggers;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class FinalShowdown
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ConsumesHistory = card.IsQuest;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++            });
++
++            Define(56873, "BT_427", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    int deaths = c.NumFriendlyMinionsThatDiedThisTurn;
++                    for (int i = 0; i < deaths; ++i) Generic.Draw(c);
++                })
++            });
++
++            static Power Sigil(ISimpleTask task) => new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    var spell = (IPlayable)s;
++                    new Trigger(TriggerType.TURN_START) {
++                        RemoveAfterTriggered = true, SingleTask = task
++                    }.Activate(spell, asAncillary: spell.ActivatedTrigger != null);
++                })
++            };
++            Define(101660, "YOG_401", Sigil(new DrawTask(3)));
++            Define(71167, "SW_041e2", new Power { Enchant = new Enchant(Effects.ReduceCost(1)) });
++            Define(64394, "SW_041", Sigil(new CustomTask((g, c, s, t, stack) => {
++                var drawn = Generic.Draw(c);
++                if (drawn?.Zone == c.HandZone)
++                    Generic.AddEnchantmentBlock(g, Cards.FromId("SW_041e2"), (IPlayable)s, drawn);
++            })));
++
++            Define(58610, "BT_753", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) =>
++                    QuestRules.AddPlayerEffect(c.Opponent, (IPlayable)s, "BT_753e"))
++            });
++            Define(58608, "BT_753e", new Power { Trigger = new Trigger(TriggerType.TURN_START) {
++                SingleTask = new CustomTask((g, c, s, t, stack) => {
++                    var burn = (Enchantment)s;
++                    c.UsedMana += Math.Min(Math.Max(0, c.RemainingMana), 2 * burn.ScriptTag1);
++                    burn.Remove();
++                })
++            } });
++
++            Define(78187, "REV_507e", new Power {
++                Enchant = new Enchant(Effects.Attack_N(3)) { IsOneTurnEffect = true }
++            });
++            Define(78117, "REV_507", new Power {
++                PowerTask = StateTaskList.Suspendable("client/REV_507/v1",
++                    new AddEnchantmentTask("REV_507e", EntityType.HERO),
++                    new DiscoverThenContinueTask(DiscoverEntitySource.Hand),
++                    new CustomTask((g, c, s, t, stack) => {
++                        var chosen = stack.Playables?.LastOrDefault();
++                        if (chosen?.Zone != c.HandZone) return;
++                        c.HandZone.Remove(chosen);
++                        if (!Generic.ShuffleIntoDeck(c, s, chosen)) c.GraveyardZone.Add(chosen);
++                    }))
++            });
++
++            Define(67541, "SW_039t3_t", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) =>
++                    QuestRules.AddPlayerEffect(c, (IPlayable)s, "SW_039t3_te"))
++            });
++            Define(64796, "SW_039t2e", new Power { Enchant = new Enchant(Effects.ReduceCost(2)) });
++            Define(67557, "SW_039t3_te", new Power { Trigger = new Trigger(TriggerType.DRAW) {
++                TriggerSource = TriggerSource.FRIENDLY,
++                SingleTask = new CustomTask((g, c, s, drawn, stack) => {
++                    if (drawn.Zone != c.HandZone) return;
++                    var reward = (Enchantment)s;
++                    for (int i = 0; i < reward.ScriptTag1; ++i)
++                        Generic.AddEnchantmentBlock(g, Cards.FromId("SW_039t2e"), reward, drawn);
++                })
++            } });
++
++            Define(65244, "SW_039te", new Power { Enchant = new Enchant(Effects.ReduceCost(1)) });
++            void Stage(int dbf, string id, int total, QuestRewardKind kind, string reward)
++            {
++                QuestDefinition.Register(new QuestDefinition(dbf, total, kind, reward));
++                Define(dbf, id, new Power { Trigger = new Trigger(TriggerType.TURN_END) {
++                    EitherTurn = true,
++                    SingleTask = new CustomTask((g, c, s, t, stack) => ((Spell)s).QuestProgress = 0)
++                } });
++            }
++            Stage(64375, "SW_039", 5, QuestRewardKind.NextStage, "SW_039t");
++            Stage(64376, "SW_039t", 6, QuestRewardKind.NextStage, "SW_039t3");
++            Stage(65243, "SW_039t3", 6, QuestRewardKind.CardToHand, "SW_039t3_t");
++        }
++
++        private static readonly ISimpleTask Progress = new CustomTask((g, c, s, t, stack) => Advance((Spell)s)) {
++            IsTrigger = true
++        };
++
++        internal static void Drawn(Controller player)
++        {
++            foreach (var quest in player.SecretZone.ModernQuests)
++            {
++                if (quest.Card.Id is not ("SW_039" or "SW_039t" or "SW_039t3")) continue;
++                // Bind all draws from one effect to the current stage. Settle after that effect finishes.
++                if (player.Game.TaskQueue.CurrentTask != null)
++                    player.Game.TaskQueue.Enqueue(Progress, player, quest, null);
++                else Advance(quest);
++                return;
++            }
++        }
++
++        private static void Advance(Spell quest)
++        {
++            if (!QuestRules.Advance(quest) || quest.QuestProgress < quest.QuestTotalProgress ||
++                quest.Card.Id == "SW_039t3") return;
++            var g = quest.Game;
++            var history = g.HistoryFacts.Query;
++            foreach (var held in quest.Controller.HandZone)
++            {
++                var entry = history.HandEntries(history.ThisTurn).LastOrDefault(f => f.EntityId == held.Id);
++                if (entry?.EntryKind is HistoryHandEntryKind.Draw or HistoryHandEntryKind.TurnStartDraw)
++                    Generic.AddEnchantmentBlock(g, Cards.FromId("SW_039te"), quest, held);
++            }
++        }
 +    }
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderPriest.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderPriest.cs
@@ -17220,6 +17803,18 @@ index 3c2d703..d40d51b 100644
                  case "EDR_525": return new[] { Cards.FromId("EDR_525A"), Cards.FromId("EDR_525B") };
                  case "EDR_570": return new[] { Cards.FromId("EDR_570A"), Cards.FromId("EDR_570B") };
                  case "EDR_872": return new[] { Cards.FromId("EDR_872A"), Cards.FromId("EDR_872B") };
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Card.cs b/fasterstone/engine/SabberStoneCore/src/Model/Card.cs
+index 97e236c..cf84765 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/Card.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/Card.cs
+@@ -180,6 +180,7 @@ namespace SabberStoneCore.Model
+ 							break;
+ 						// 1192 is the Sidequest tag.
+ 						case (GameTag)1192 when id == "TLC_EVENT_400":
++						case Actions.QuestRules.QuestlineTag:
+ 						case GameTag.QUEST:
+ 							IsQuest = true;
+ 							break;
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs b/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs
 index 0093783..01eccb1 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs
@@ -17647,6 +18242,19 @@ index 661cd48..c23affc 100644
                  Tags = new ReadOnlyDictionary<int, int>(tags);
              }
          }
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/QuestDefinition.cs b/fasterstone/engine/SabberStoneCore/src/Model/QuestDefinition.cs
+index d4bb94b..d74b7fd 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/QuestDefinition.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/QuestDefinition.cs
+@@ -4,7 +4,7 @@ using SabberStoneCore.Model.Entities;
+ 
+ namespace SabberStoneCore.Model
+ {
+-    public enum QuestRewardKind { CardToHand, PlayerEffect }
++    public enum QuestRewardKind { CardToHand, PlayerEffect, NextStage }
+ 
+     /// <summary>Immutable card-module recipe. Unregistered quests use the legacy path.</summary>
+     public sealed class QuestDefinition
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/Game.Snapshots.cs b/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/Game.Snapshots.cs
 index fe70c94..f15bd07 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/Game.Snapshots.cs
