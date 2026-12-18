@@ -15,6 +15,7 @@ logs/
 arriver/log/
 arriver/logs/
 arriver/ui_config.json
+arriver/wild_decks.json
 arriver/ui_log_last.txt
 ui_config.json
 ui_log_last.txt
