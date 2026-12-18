@@ -18013,10 +18013,10 @@ index 0000000..068d4dd
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDH.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDH.cs
 new file mode 100644
-index 0000000..3814a85
+index 0000000..8e0cfdb
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderDH.cs
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,121 @@
 +using System;
 +using System.Linq;
 +using SabberStoneCore.Actions;
@@ -18073,7 +18073,6 @@ index 0000000..3814a85
 +                Trigger = TriggerLibrary.OneTurnStealth,
 +                Aura = new Aura(AuraType.HERO, "TOY_028e") { Condition = SelfCondition.IsMyTurn, Restless = true }
 +            });
-+            Define(107830, "VAC_926t", new Power());
 +            Define(106614, "VAC_929", new Power {
 +                LocationActivation = new LocationActivation {
 +                    Target = LocationTargetKind.None, RequiresFreeSlot = true,
