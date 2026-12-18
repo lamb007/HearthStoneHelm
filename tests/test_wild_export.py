@@ -4,6 +4,7 @@ import io
 import json
 import os
 import shutil
+import time
 import subprocess
 import sys
 import threading
@@ -246,3 +247,75 @@ def test_export_refuses_report_for_different_weights_with_same_version(tmp_path,
     result = export(MODEL, target, "--report", evaluation)
     assert result.returncode == 2 and "candidate_sha256" in result.stderr
     assert not target.exists()
+
+
+@pytest.mark.skipif(not shutil.which("dotnet"), reason="requires .NET 10 SDK")
+def test_wild_advisor_replay(package, windows, tmp_path):
+    target, info, _ = package
+    if info["kind"] != "general":
+        pytest.skip("Requires a general checkpoint")
+    session = tmp_path / "Hearthstone_2026_12_16_14_00_00"
+    session.mkdir()
+    log = session / "Power.log"
+    assert web_ui.save_config(dict(web_ui.load_config(), log_root=str(tmp_path), strategy="hearthpilot:防战"))
+    code = "AAECAeP5AwzRngap9QbDgwe2lAfUlweEnQfQsgey2Afd8QeP9web9wfDiwgJj7EHjtQEx4cH/K8HsMEHnMIHxdcHlvcHh/wHAAA="
+    if code in info["training"]["decks"]:
+        pytest.skip("Replay requires a checkpoint trained without the held-out warrior deck")
+    subprocess.run(["dotnet", "build", ROOT / "hearthpilot/exp", "-c", "Release"], check=True)
+    decks = web_ui.api_wild_decks
+    deck, = decks({"action": "save", "name": "自组战", "code": code})["decks"]
+    assert deck["format"] == 2
+    assert decks({"action": "select", "id": deck["id"]})["ok"]
+    other = json.loads(Path("hearthpilot/exp/standard-decks-v3722.json").read_bytes())["防战"]
+    (session / "Decks.log").write_text(f"Finding game with deck\n### 冲突\n{other}\n", encoding="utf8")
+    assert not web_ui.api_advisor({"enabled": True})["ok"]
+    model, = windows({"action": "import", "package": target.read_bytes()})["models"]
+    assert windows({"action": "select", "id": model["id"]})["ok"]
+    lines = (ROOT / "tests/fixtures/wild_warrior.power.log").read_bytes().splitlines(True)
+    log.write_bytes(b"".join(lines[:57]))
+
+    def wait_for(check):
+        for _ in range(400):
+            status = web_ui.status_snapshot()
+            assert status["advising"] and not status["running"], status["last_error"]
+            if check(status["match"]):
+                return status["match"]
+            time.sleep(.1)
+        pytest.fail(str(status["match"]))
+
+    try:
+        result = web_ui.api_advisor({"enabled": True, "strategy": "hearthpilot:防战"})
+        assert result["ok"], result
+        assert not web_ui.api_start({})["ok"]
+        assert not decks({"action": "delete", "id": deck["id"]})["ok"]
+        assert not windows({"action": "select", "id": model["id"]})["ok"]
+        start = wait_for(lambda m: m and m["recommendation"])
+        assert start["deck"] == "自组战" and start["model"] == info["version"]
+        assert "换牌决策" in start["recommendation"] and "3号位" in start["recommendation"]
+
+        def advance(chunk, expected, previous=None):
+            with log.open("ab") as stream:
+                stream.writelines(chunk)
+            match = wait_for(lambda m: m and expected in (m["recommendation"] or "") and m["recommendation"] != previous)
+            return match["recommendation"]
+
+        normal = advance(lines[57:90], "T3")
+        assert "胜率" in normal and "1. " in normal
+        lethal = advance(lines[90:-12], "T7")
+        choice = advance(lines[-12:-6], "发现/技能选择")
+        assert any(slot in choice.split("｜")[0] for slot in (
+            "1号位「冰风雪人」", "2号位「森金持盾卫士」", "3号位「激活」"))
+        branch = advance(lines[-6:], "发现/技能选择", choice)
+        assert any(slot in branch.split("｜")[0] for slot in ("1号位「召唤猎豹」", "2号位「兽群领袖」"))
+        assert "斩杀" in lethal and lethal.count("攻击 → 对方英雄") == 2
+        with log.open("ab") as stream:
+            stream.write(b"D 23:00:40.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE\n")
+        wait_for(lambda m: m is None)
+        with log.open("ab") as stream:
+            stream.writelines(lines[:53])
+        next_match = wait_for(lambda m: m and m["id"] != start["id"])
+        assert next_match["mulligan"] and next_match["recommendation"] is None
+    finally:
+        web_ui.api_advisor({"enabled": False})
+    assert web_ui.api_advisor({"match_mode": "standard"})["ok"]
+    assert web_ui.status_snapshot()["strategy"]["key"] == "hearthpilot:防战"

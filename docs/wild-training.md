@@ -44,7 +44,7 @@ python -c "import torch; print(torch.__version__, torch.version.cuda, [torch.cud
 python scripts/wild_train.py --init hearthpilot/checkpoints/hearthpilot-r12a-eotv3-mild-18k.pt --games runs/games.jsonl --probe runs/probe.jsonl --device cuda --seed 42 --epochs 1 --batch-games 1 --lr 0.00001 --version cuda-v1 --out runs/cuda-v1.pt
 ```
 
-没有可用 CUDA 设备时命令提示可用 CPU 及所需依赖并退出。此次验证环境仅有 CPU，未实测 GPU 训练。一次运行会将完整 JSONL 读入主存，扩大数据量时请按可用内存分批准备。每个批次按整局组装张量，显存占用随最长对局和合法动作数量变化。
+没有可用 CUDA 设备时命令提示可用 CPU 及所需依赖并退出。此次验证环境仅有 CPU，未实测 GPU 训练。训练前逐局校验 JSONL 并记录文件偏移量，打乱顺序后按批读取，训练中不得改写数据文件。每个批次按整局组装张量，显存占用随最长对局和合法动作数量变化。
 
 ## 模型评测
 

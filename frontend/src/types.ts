@@ -153,6 +153,8 @@ export interface StatusSnapshot {
     our_turn?: boolean;
     mulligan?: boolean;
     recommendation?: string | null;
+    deck?: string;
+    model?: string;
     window: { x: number; y: number; width: number; height: number } | null;
   } | null;
   server_time: string;

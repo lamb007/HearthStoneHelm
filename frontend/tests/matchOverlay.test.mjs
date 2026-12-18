@@ -66,3 +66,16 @@ test('box DOM and OCR modes populate overlay recommendations, deck labels, and d
   assert.equal(ocrView.dockRight, true);
   assert.deepEqual(ocrView.plan.steps, ['结束回合']);
 });
+
+test('wild advice keeps the manual deck and clears stale suggestions even without log timestamps', () => {
+  const wild = {
+    ...status, advising: true, running: false, match_mode: 'wild', strategy: { key: 'hsbox' },
+    match: { ...status.match, deck: '自组战', recommendation: route },
+  };
+  const view = matchView(wild, []);
+  assert.equal(view.deck, '自组战');
+  assert.equal(view.dockRight, false);
+  assert.equal(view.plan.winProb, 41.3);
+  wild.match.recommendation = null;
+  assert.deepEqual(matchView(wild, [{ ...log(route), t: '' }]).plan.steps, []);
+});

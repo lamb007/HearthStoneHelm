@@ -71,7 +71,7 @@ def duel(args, folder, name, code, candidate, baseline):
     decks.write_text(json.dumps({name: code}), encoding="utf-8")
     command = [args.dotnet, EXP / "bin/Release/net10.0/Experiment.dll", "autostone-duel",
                "match_mode=wild", f"decks={decks}", f"first={args.first}", f"seeds={args.seeds}",
-               "workers=1", "rollout_k=1", "lethal_ms=0", f"out={output}",
+               f"workers={args.workers}", "rollout_k=1", "lethal_ms=0", f"out={output}",
                f"model=gpu:127.0.0.1:{candidate}/0", f"opp_model=gpu:127.0.0.1:{baseline}/0"]
     try:
         run = subprocess.run(command, cwd=EXP, stdout=sys.stderr, timeout=args.timeout)
@@ -117,7 +117,7 @@ def compare(args, candidate, baseline, decks):
     return dict(candidate=candidate["version"], baseline=baseline["version"],
                 candidate_sha256=sha256(args.candidate), baseline_sha256=sha256(args.baseline),
                 card_build=candidate["card_build"], match_mode="wild", device=args.device,
-                first=args.first, seeds=args.seeds, decks=stats, inference=inference,
+                first=args.first, seeds=args.seeds, workers=args.workers, decks=stats, inference=inference,
                 overall=aggregate(), fixed=aggregate("fixed"), holdout=aggregate("holdout"),
                 method="双方使用相同套牌，按种子交换先后手。仅完整配对计分，平局计入分母。"
                        "异常率为未完成局数除以计划局数。Seat 为候选席位，Winner 0 表示平局，-1 表示未完成。"
@@ -134,8 +134,11 @@ def main():
     parser.add_argument("--first", default=6800000, type=int)
     parser.add_argument("--seeds", default=1, type=int)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
+    parser.add_argument("--workers", type=int, default=1, help="Concurrent games per deck")
     parser.add_argument("--timeout", type=float, default=14400, help="Worker timeout per deck in seconds")
     args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("Expected positive workers")
     if not 0 < args.timeout < float("inf"):
         parser.error("Expected a positive timeout")
     args.dotnet = os.getenv("HEARTHPILOT_DOTNET") or "dotnet"
