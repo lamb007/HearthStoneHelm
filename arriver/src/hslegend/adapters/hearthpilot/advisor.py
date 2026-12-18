@@ -1,6 +1,7 @@
 """Read Power.log and publish advice without instantiating an input controller."""
 from __future__ import annotations
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -11,11 +12,12 @@ from log_state import LogState, update_state
 from power_log import find_latest_power_log
 from strategy import StrategyState
 
-from .planner import HearthPilotPlanner
+from .planner import HearthPilotPlanner, WildSession
 
 
 class ReadOnlyAdvisor:
-    def __init__(self, root: Path, strategy: str, emit: Callable[[str], None]):
+    def __init__(self, root: Path, strategy: str, emit: Callable[[str], None], *, wild: WildSession | None = None):
+        self.wild = wild
         self.root = root
         self.strategy = strategy
         self.emit = emit
@@ -28,6 +30,7 @@ class ReadOnlyAdvisor:
         self._planner: HearthPilotPlanner | None = None
         self._decision = None
         self._reports: list[str] = []
+        self._awaiting_options = False
 
     def stop(self):
         self.stopped.set()
@@ -48,7 +51,7 @@ class ReadOnlyAdvisor:
             # A fixed path disables the planner's own tailer. Both parsers must
             # observe the same complete lines, including during log rotation.
             self._planner = HearthPilotPlanner(
-                strategy_key=self.strategy, log_path=path, report=self._reports.append,
+                strategy_key=self.strategy, wild=self.wild, log_path=path, report=self._reports.append,
                 respect_wall_timers=False, assemble_detector=lambda: False,
             )
             self._path, self._inode, self._offset = path, stat.st_ino, 0
@@ -66,6 +69,12 @@ class ReadOnlyAdvisor:
         start = data.rfind(b"\n", 0, start) + 1 if start >= 0 else 0
         lines = data[start:end].decode("utf-8", errors="replace").splitlines()
         for line in lines:
+            if "GameState.SendOption()" in line or "GameState.SendChoices()" in line:
+                self._awaiting_options = True
+            elif ("GameState.DebugPrintOptions() - id=" in line
+                  or "GameState.DebugPrintEntityChoices() - id=" in line
+                  or line.rstrip().endswith(" - CREATE_GAME")):
+                self._awaiting_options = False
             record = log_op.parse_line(line)
             if record is not None:
                 update_state(self._state, record)
@@ -78,10 +87,15 @@ class ReadOnlyAdvisor:
         planner.feed_lines(lines)
 
     def _key(self):
+        if self._awaiting_options:
+            return None
         tracker = self._planner.tracker
         payload = tracker.advisor_request()
         if payload:
-            return payload["type"], tracker.advisor_choice_id(payload), self._state.game_generation
+            # The same options id can survive a board update. Freeze mutable
+            # request lists and include changes to legal targets as well.
+            return (payload["type"], tracker.advisor_choice_id(payload), self._state.game_generation,
+                    json.dumps(payload, sort_keys=True), repr(tracker.option_entries), repr(tracker.sub_options))
         if self._state.general_choice_pending:
             return "choice", self._state.general_choice_id, self._state.game_generation
         return None
@@ -110,6 +124,8 @@ class ReadOnlyAdvisor:
             "turn": turn, "our_turn": ours, "mulligan": mulligan,
             "recommendation": None if changed else previous.get("recommendation"),
         }
+        if self.wild:
+            self.match.update(deck=planner.tracker.deck_name, model=self.wild.version)
         if turn != previous.get("turn") or ours != previous.get("our_turn"):
             self.emit("起手换牌" if mulligan else ("我方回合开始" if ours else "对手回合开始"))
         if not key:
@@ -134,6 +150,9 @@ class ReadOnlyAdvisor:
         # The player can act while a search is running. Never publish the old
         # result if a newer options block or another game has arrived.
         match = self.match
+        if find_latest_power_log(self.root) != path:
+            self.close()
+            return
         self._read(path)
         if self.match is not match or not planner.tracker.in_game or self._key() != key:
             self.match = None if not planner.tracker.in_game else self.match

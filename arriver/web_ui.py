@@ -1447,6 +1447,7 @@ def api_wild_decks(body):
 def api_advisor(body):
     """A separate inference-only session. Never start the FSM or its input hooks."""
     from hslegend.adapters.hearthpilot.advisor import ReadOnlyAdvisor
+    from hslegend.adapters.hearthpilot.planner import WildSession
 
     with CTRL.lock:
         if body.get("enabled") is False and "match_mode" not in body:
@@ -1482,25 +1483,39 @@ def api_advisor(body):
         mode = _match_mode(cfg)
         if mode is None:
             return {"ok": False, "error": "对局模式无效，请重新选择标准或狂野。"}
+        wild = None
         if mode == "wild":
-            return {"ok": False, "error": "狂野提示尚未就绪，请先选择个人套牌并启用狂野模型。"}
+            try:
+                deck = selected_wild_deck()
+                model = selected_wild_model(deck["code"]) if deck else None
+            except ValueError as exc:
+                return {"ok": False, "error": str(exc)}
+            if not model:
+                return {"ok": False, "error": "请先选择个人套牌并启用狂野模型。"}
+            opponents = tuple(model["training"]["decks"])
+            if any(not code.startswith("AAE") for code in (deck["code"], *opponents)):
+                return {"ok": False, "error": "狂野套牌或模型训练牌表无效。"}
+            wild = WildSession(deck["name"], deck["code"], model["path"], model["version"], opponents)
         root = str(cfg.get("log_root") or "").strip()
         if not root or not Path(root).is_dir():
             return {"ok": False, "error": "请先设置有效的炉石日志目录。"}
-        strategy = str(body.get("strategy") or strategy_setting() or "")
-        if not strategy.startswith("hearthpilot:"):
-            return {"ok": False, "error": "请选择 HearthPilot 训练套牌。"}
-        try:
-            save_strategy_setting(strategy)
-        except KeyError:
-            return {"ok": False, "error": "未知的训练卡组。"}
+        if wild:
+            strategy = "wild"
+        else:
+            strategy = str(body.get("strategy") or strategy_setting() or "")
+            if not strategy.startswith("hearthpilot:"):
+                return {"ok": False, "error": "请选择 HearthPilot 训练套牌。"}
+            try:
+                save_strategy_setting(strategy)
+            except KeyError:
+                return {"ok": False, "error": "未知的训练卡组。"}
         _apply_constants(cfg.get("name") or "", root)
 
         def emit(text):
             if CTRL.advisor is advisor:
                 _log("INFO", text)
 
-        advisor = ReadOnlyAdvisor(Path(root), strategy, emit)
+        advisor = ReadOnlyAdvisor(Path(root), strategy, emit, wild=wild)
         CTRL.advisor = advisor
         CTRL.last_error = None
         try:

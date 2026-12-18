@@ -29,8 +29,10 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -555,6 +557,15 @@ def _extract_win_prob_percent(resp: Optional[dict[str, Any]]) -> Optional[float]
     return round(max(0.0, min(100.0, val)), 2)
 
 
+@dataclass(frozen=True)
+class WildSession:
+    name: str
+    code: str
+    checkpoint: str
+    version: str
+    opponents: tuple[str, ...]
+
+
 class HearthPilotPlanner:
     """Native `DecisionEnginePort` backed by the bundled `hearthpilot/` engine.
 
@@ -584,6 +595,7 @@ class HearthPilotPlanner:
         device: Optional[str] = None,
         log_path: str | Path | None = None,
         client: Any = None,
+        wild: WildSession | None = None,
         assemble_detector: Optional[Callable[[], bool]] = None,
         assemble_stall_seconds: float = 2.5,
         respect_wall_timers: bool = True,
@@ -594,7 +606,9 @@ class HearthPilotPlanner:
             strategy_key if strategy_key is not None else config.strategy_setting()
         )
         self._pilot_root_override = pilot_root
-        self._checkpoint_override = checkpoint
+        self._wild = wild
+        self._catalog_dir = None
+        self._checkpoint_override = wild.checkpoint if wild else checkpoint
         self._device_override = device
         self._fixed_log_path = Path(log_path).expanduser().resolve() if log_path else None
         self._injected_client = client
@@ -614,11 +628,18 @@ class HearthPilotPlanner:
 
         from power_log_parser import PowerLogTracker
 
-        deck_name, deck_cards, deck_code = self._resolve_deck_profile(self._strategy_key)
+        if wild:
+            # Keep the engine's expanded main deck (duplicates and companions)
+            # so hidden draws use the selected deck even for untrained lists.
+            deck_name, deck_code = wild.name, wild.code
+            deck_cards = self._ensure_client().ready_info["ownDeckCards"]
+        else:
+            deck_name, deck_cards, deck_code = self._resolve_deck_profile(self._strategy_key)
         self._tracker = PowerLogTracker(
             deck_name=deck_name,
             own_deck_cards=deck_cards,
             deck_code=deck_code,
+            match_mode="wild" if wild else "standard",
         )
         self._tailed_path: Optional[Path] = None
         self._tailed_offset: int = 0
@@ -689,7 +710,7 @@ class HearthPilotPlanner:
         raise ValueError("未选择 HearthPilot 训练卡组，请先在 Web 界面中选择并确认本局使用的训练卡组。")
 
     def sync_decks_log(self, decks_log_path: Path) -> None:
-        if not decks_log_path.is_file():
+        if self._wild or not decks_log_path.is_file():
             return
         try:
             mtime_ns = decks_log_path.stat().st_mtime_ns
@@ -759,6 +780,15 @@ class HearthPilotPlanner:
 
                 if torch.cuda.is_available() and not getattr(torch.cuda, "is_bf16_supported", lambda: False)():
                     cfg["backend_command"].append("--no-bf16")
+            if self._wild:
+                cfg["backend_command"].extend(["--wild-deck", self._wild.code])
+                # Keep the opponent catalog available if DecisionClient
+                # restarts its subprocess. The worker pins our deck separately.
+                self._catalog_dir = tempfile.TemporaryDirectory()
+                path = Path(self._catalog_dir.name) / "opponents.json"
+                opponents = {f"wild-{i}": code for i, code in enumerate(self._wild.opponents)}
+                path.write_text(json.dumps(opponents), encoding="utf8")
+                cfg["decks"] = str(path)
             client = DecisionClient(cfg, self._paths["client_dir"])
             client.start()
             self._client = client
@@ -774,10 +804,15 @@ class HearthPilotPlanner:
                     except Exception:
                         pass
                 self._client = None
+            if self._catalog_dir:
+                self._catalog_dir.cleanup()
+                self._catalog_dir = None
 
     def reload_checkpoint(self, checkpoint_path: str | Path | None = None) -> dict[str, Any]:
         """Hot-swap HearthPilot `.pt` weights without restarting the Operation Layer."""
         with self._lock:
+            if self._wild:
+                raise ValueError("请先关闭狂野只读提示再更换模型。")
             self._checkpoint_override = checkpoint_path
             self.close()
             self._paths = resolve_hearthpilot_paths(
@@ -955,11 +990,15 @@ class HearthPilotPlanner:
                 client = self._ensure_client()
                 resp = client.mulligan(payload)
             except Exception as exc:
+                if self._wild:
+                    raise
                 print(f"[HearthPilot] 换牌推理异常，回退按费用留牌：{type(exc).__name__}: {exc}")
                 return self._fallback_mulligan(state)
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             if not isinstance(resp, dict) or not resp.get("ok"):
                 err = resp.get("error") if isinstance(resp, dict) else "invalid_response"
+                if self._wild:
+                    raise RuntimeError(f"狂野换牌失败：{err}")
                 print(f"[HearthPilot] 换牌返回未支持（{err}，可能含狂野卡），回退按费用留牌")
                 return self._fallback_mulligan(state)
 
@@ -1337,6 +1376,9 @@ class HearthPilotPlanner:
             self._last_win_prob_turn = int(getattr(state, "game_num_turns_in_play", 0) or 0)
 
         options = list(resp.get("options") or ())
+        if self._wild:
+            offered = {(o["entityId"], o["cardId"]) for o in payload["choiceOptions"]}
+            options = [o for o in options if (o.get("entityId"), o.get("cardId")) in offered]
         if not options:
             return [], win_pct or self._last_win_prob
         best = next((o for o in options if isinstance(o, dict) and o.get("recommended")), options[0])
@@ -1354,7 +1396,7 @@ class HearthPilotPlanner:
                 return [], win_pct or self._last_win_prob
             name = _safe_card_name(chosen_cid) or str(chosen_eid)
             sig = ("choose_target", turn, choice_id, str(chosen_eid))
-            if self._last_logged_plan_sig != sig:
+            if self._wild or self._last_logged_plan_sig != sig:
                 self._last_logged_plan_sig = sig
                 w_str = f"胜率 {win_pct:.1f}% · " if win_pct is not None else ""
                 self._report(f"[策略推荐] T{turn} 目标选择（{w_str}{elapsed_ms:.0f}ms）：锁定 → 「{name}」")
@@ -1391,7 +1433,7 @@ class HearthPilotPlanner:
             slot_1based = ui_index + 1
             src_name = _safe_card_name(choice_source) or choice_source
             sig = ("choose_assemble", turn, choice_id, ui_index, chosen_cid)
-            if self._last_logged_plan_sig != sig:
+            if self._wild or self._last_logged_plan_sig != sig:
                 self._last_logged_plan_sig = sig
                 w_str = f"胜率 {win_pct:.1f}% · " if win_pct is not None else ""
                 print(
@@ -1416,7 +1458,7 @@ class HearthPilotPlanner:
             ], win_pct or self._last_win_prob
         name = _safe_card_name(chosen_cid) or f"{ui_index + 1}号位"
         sig = ("choose_discover", turn, choice_id, ui_index, chosen_cid)
-        if self._last_logged_plan_sig != sig:
+        if self._wild or self._last_logged_plan_sig != sig:
             self._last_logged_plan_sig = sig
             alts: list[str] = []
             for opt in options:
@@ -1557,6 +1599,9 @@ class HearthPilotPlanner:
         chosen_cid: str,
     ) -> Optional[int]:
         wanted_eid = str(chosen_eid) if chosen_eid is not None else ""
+        if self._wild:
+            return next((i for i, option in enumerate(payload["choiceOptions"])
+                         if option["entityId"] == chosen_eid and option["cardId"] == chosen_cid), None)
         # 1) Authoritative UI order from Arriver's state.general_choice_entity_ids
         gen_eids = getattr(state, "general_choice_entity_ids", None) or {}
         if wanted_eid and gen_eids:
@@ -1654,7 +1699,7 @@ class HearthPilotPlanner:
         # Safety net: if every candidate action in `resp` was blacklisted for this
         # turn (e.g. after 3 unconfirmed clicks), fall back to END_TURN rather than
         # spinning in `no_local_action` forever (crucial in rope-less Practice mode).
-        if not proposed_list and candidate_steps and getattr(state, "is_my_turn", False):
+        if not self._wild and not proposed_list and candidate_steps and getattr(state, "is_my_turn", False):
             end_action = self._step_to_proposed_action(
                 {"type": "END_TURN"}, payload, state, revision
             )
@@ -1668,9 +1713,14 @@ class HearthPilotPlanner:
                 opt_id = self._tracker.advisor_choice_id(payload) if payload and payload.get("type") else 0
             except (TypeError, KeyError, IndexError):
                 opt_id = 0
+            if self._wild and chosen_step_idx != 0:
+                # The score and continuation belong to the rejected first action.
+                win_pct = None
             line_descs: list[str] = []
             if chosen_step_idx == 0 and raw_steps:
                 for i, rs in enumerate(raw_steps, start=1):
+                    if self._wild and not self._allows_advice_step(rs):
+                        break
                     if isinstance(rs, dict):
                         line_descs.append(f"{i}. {self._describe_raw_step(rs)}")
             else:
@@ -1678,7 +1728,7 @@ class HearthPilotPlanner:
                     line_descs.append(f"{i}. {pa.raw_instruction}")
             plan_text = " → ".join(line_descs)
             sig = ("advise", turn, opt_id, plan_text)
-            if self._last_logged_plan_sig != sig:
+            if self._wild or self._last_logged_plan_sig != sig:
                 self._last_logged_plan_sig = sig
                 top_score = 0.0
                 if candidates_raw and isinstance(candidates_raw[0], dict):
@@ -1687,11 +1737,15 @@ class HearthPilotPlanner:
                     except (TypeError, ValueError):
                         top_score = 0.0
                 lethal_tag = " 🔥斩杀线" if (top_score >= 999999 or (win_pct is not None and win_pct >= 99.95)) else ""
-                eff_win = win_pct if win_pct is not None else self._last_win_prob
+                if self._wild:
+                    lethal_tag = " 🔥斩杀线" if resp.get("lethal") and len(line_descs) == len(raw_steps) else ""
+                eff_win = win_pct if self._wild or win_pct is not None else self._last_win_prob
                 w_str = f"胜率 {eff_win:.1f}%{lethal_tag} · " if eff_win is not None else ""
                 alt_descs: list[str] = []
                 for cand in candidates_raw[1:3]:
                     if isinstance(cand, dict) and isinstance(cand.get("step"), dict):
+                        if self._wild and not self._allows_advice_step(cand["step"]):
+                            continue
                         cw = _extract_win_prob_percent(cand)
                         cw_tag = f"({cw:.1f}%)" if cw is not None else ""
                         alt_descs.append(f"{self._describe_raw_step(cand['step'])}{cw_tag}")

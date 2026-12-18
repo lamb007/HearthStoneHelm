@@ -1,0 +1,143 @@
+diff --git a/client/power_log_parser.py b/client/power_log_parser.py
+index db87791..5e8c580 100644
+--- a/client/power_log_parser.py
++++ b/client/power_log_parser.py
+@@ -182,7 +182,8 @@ class _ActionBlock:
+ 
+ 
+ class PowerLogTracker:
+-    def __init__(self, deck_name="防战", own_deck_cards=None, deck_code=""):
++    def __init__(self, deck_name="防战", own_deck_cards=None, deck_code="", match_mode="standard"):
++        self.match_mode = match_mode
+         self.deck_name = deck_name
+         self.own_deck_list = list(own_deck_cards or [])
+         self.deck_code = deck_code or ""
+@@ -1557,6 +1558,7 @@ class PowerLogTracker:
+         req = {
+             "type": "mulligan",
+             "deckName": self.deck_name,
++            "matchMode": self.match_mode,
+             "opponentClass": self._hero_class_of(opp_pid),
+             "hasCoin": has_coin,
+             "offered": offered,
+@@ -1911,6 +1913,7 @@ class PowerLogTracker:
+         req = {
+             "type": "advise",
+             "deckName": self.deck_name,
++            "matchMode": self.match_mode,
+             "turn": max(1, g.itag("TURN", 1)),
+             "matchId": self.match_generation,
+             "ownCardsPlayedThisTurn": self.own_cards_played_this_turn,
+diff --git a/exp/AutoStoneAdvisor.cs b/exp/AutoStoneAdvisor.cs
+index 172b98e..ad13eb8 100644
+--- a/exp/AutoStoneAdvisor.cs
++++ b/exp/AutoStoneAdvisor.cs
+@@ -46,8 +46,11 @@ internal static partial class TurnValueExperiment
+         options.TryAdd("q_norm", "minmax");
+         options.TryAdd("delta_v_beta", "0.0");
+         var search = AutoSearch(options, duel: true);
+-        var meta = ExperimentMeta.Load("black-empire");
+-        var decks = LabReadDecks("all", meta, V7Path(options.GetValueOrDefault("decks", "standard-decks-top50.json")));
++        var wildCode = options.GetValueOrDefault("wild_deck");
++        var meta = ExperimentMeta.Load("black-empire", ExperimentMeta.ParseMode(wildCode == null ? "standard" : "wild"));
++        var manualDeck = wildCode == null ? null : ImportedDeck.Parse("wild", wildCode, meta);
++        var deckPath = V7Path(options.GetValueOrDefault("decks", "standard-decks-top50.json"));
++        var decks = manualDeck == null ? LabReadDecks("all", meta, deckPath) : V7ReadDecks(deckPath, meta);
+         if (decks.Length == 0) throw new InvalidDataException("AutoStone advisor requires a deck.");
+         InstallPool(decks);
+         var deckByName = decks.ToDictionary(d => d.Label, StringComparer.Ordinal);
+@@ -56,7 +59,8 @@ internal static partial class TurnValueExperiment
+         LiveTurnPlan plan = null;
+ 
+         Write(new { status = "ready", model = label, backend = "autostone", eotEval = search.EotEval,
+-            rolloutK = search.RolloutK, supportsWinrate = true, decks = decks.Select(d => d.Label).ToArray() });
++            rolloutK = search.RolloutK, supportsWinrate = true,
++            ownDeckCards = manualDeck?.Main.Select(c => c.Id).ToArray(), decks = decks.Select(d => d.Label).ToArray() });
+         string line;
+         while ((line = Console.ReadLine()) != null)
+         {
+@@ -83,9 +87,12 @@ internal static partial class TurnValueExperiment
+             bool choiceRequest = req.PendingChoice || type == "choose";
+             if (plan != null && !KeepLivePlan(plan, req, type, choiceRequest))
+                 plan = null;
+-            var primary = !string.IsNullOrEmpty(req.DeckCode)
++            if (ExperimentMeta.ParseMode(req.MatchMode) != meta.MatchMode ||
++                (manualDeck != null && req.DeckCode != wildCode))
++                throw new InvalidOperationException("Advisor mode or deck does not match this session.");
++            var primary = manualDeck ?? (!string.IsNullOrEmpty(req.DeckCode)
+                 ? ImportedDeck.Parse(req.DeckName ?? "Custom", req.DeckCode, meta)
+-                : deckByName.GetValueOrDefault(req.DeckName ?? "", decks[0]);
++                : deckByName.GetValueOrDefault(req.DeckName ?? "", decks[0]));
+             if (type == "mulligan")
+             {
+                 var offered = req.Offered.Select(c => new MulliganCard(c.EntityId, c.CardId, c.Cost)).ToArray();
+@@ -145,7 +152,9 @@ internal static partial class TurnValueExperiment
+             var tasks = AutoFilterActions(Legal(game, 0), facts, own.Choice != null);
+             if (tasks.Length == 0) throw new InvalidOperationException("No legal AutoStone actions.");
+             bool plausible = LethalBound.Plausible(facts);
+-            int chosen = lethalMs > 0 && plausible && tasks.Length > 1 ? V7Lethal(game, own.PlayerId, tasks, lethalMs) : -1;
++            List<BotAction> route = manualDeck == null ? null : [];
++            int chosen = lethalMs > 0 && plausible && tasks.Length > 1
++                ? V7Lethal(game, own.PlayerId, tasks, lethalMs, route: route) : -1;
+             bool lethal = chosen >= 0;
+             if (lethal) plan = null;
+             if (plan != null && !choiceRequest && BindLivePlan(plan, game, liveIds, out var bound) &&
+@@ -202,6 +211,8 @@ internal static partial class TurnValueExperiment
+             var rootAction = BotAction.From(tasks[chosen]);
+             var firstStep = DescribeStep(game, rootAction, labels, liveIds);
+             object[] rendered = [firstStep];
++            if (lethal && result == null && route?.Count > 1)
++                rendered = DescribeLine(game, route, labels, liveIds, route.Count);
+             if (rootAction.Type == PlayerTaskType.ACTIVATE_OLD_GOD)
+                 rendered = DescribeLine(game, [rootAction], labels, liveIds, 1);
+             if (rendered.Length == 0) rendered = [firstStep];
+diff --git a/exp/V7PpoWorker.cs b/exp/V7PpoWorker.cs
+index f10e05e..28a6d9a 100644
+--- a/exp/V7PpoWorker.cs
++++ b/exp/V7PpoWorker.cs
+@@ -414,7 +414,8 @@ internal static partial class TurnValueExperiment
+         task.PlayerTaskType is PlayerTaskType.MINION_ATTACK or PlayerTaskType.HERO_ATTACK
+         && task.ActionTarget?.Id == heroId;
+ 
+-    private static int V7Lethal(Game game, int actor, PlayerTask[] legal, int milliseconds, bool deterministicSearch = false)
++    private static int V7Lethal(Game game, int actor, PlayerTask[] legal, int milliseconds,
++        bool deterministicSearch = false, List<BotAction> route = null)
+     {
+         const int attacksPerCandidate = 16;
+         // A normal board has at most seven minion attackers plus the hero.
+@@ -433,12 +434,14 @@ internal static partial class TurnValueExperiment
+         foreach (int candidate in candidates)
+         {
+             if (BudgetSpent()) break;
++            route?.Clear();
+             var first = BotAction.From(legal[candidate]);
+             var copy = game.CloneExact();
+             var task = Simulation.Legal(copy).FirstOrDefault(t => first.Equals(BotAction.From(t)));
+             for (int attacks = 0; task != null && attacks < attacksPerCandidate && !BudgetSpent(); attacks++)
+             {
+                 if (deterministicSearch) attemptsLeft--;
++                route?.Add(BotAction.From(task));
+                 if (!Simulation.Process(copy, task)) break;
+                 if (copy.State == State.COMPLETE)
+                 {
+diff --git a/exp/autostone_advisor_bridge.py b/exp/autostone_advisor_bridge.py
+index ce8d0dc..b95a33b 100644
+--- a/exp/autostone_advisor_bridge.py
++++ b/exp/autostone_advisor_bridge.py
+@@ -136,6 +136,7 @@ def main():
+     parser.add_argument("--ckpt", type=Path, required=True)
+     parser.add_argument("--worker", type=Path, required=True)
+     parser.add_argument("--decks", type=Path, default=exp_dir / "standard-decks-v3722.json")
++    parser.add_argument("--wild-deck")
+     parser.add_argument("--label", default="HearthPilot")
+     parser.add_argument("--device", choices=("auto", "cuda", "mps", "cpu"), default="auto")
+     parser.add_argument("--bf16", action=argparse.BooleanOptionalAction, default=None)
+@@ -192,6 +193,8 @@ def main():
+                             "delta_v_beta", "lethal_ms", "mull_draws")
+                 command = [dotnet, str(dll), "autostone-advisor-serve", f"model=gpu:127.0.0.1:{port}/0",
+                            f"decks={args.decks.resolve()}", *(f"{key}={getattr(args, key)}" for key in settings)]
++                if args.wild_deck:
++                    command.append(f"wild_deck={args.wild_deck}")
+                 optional_settings = ("two_layer", "root_dedupe_pos", "anti_optimism", "exact_lethal",
+                                      "ev_prior_lambda", "ev_rerank_top", "ev_worlds", "ev_rerank_rollout", "end_turn_completion")
+                 for key in optional_settings:

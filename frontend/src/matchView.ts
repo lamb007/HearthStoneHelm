@@ -100,9 +100,9 @@ export function matchView(status: StatusSnapshot | null, logs: LogEntry[]) {
   const current = logs.filter(entry => entry.match_id === match.id);
   const automatic = Boolean(status.running && !status.advising);
   const opponent = !match.mulligan && match.our_turn === false;
-  const isBoxMode = status.strategy.key === 'hsbox';
+  const isBoxMode = automatic && status.strategy.key === 'hsbox';
   let plan = parseLatestStrategy(current, { allowBoxFallback: isBoxMode });
-  if (!automatic && plan.timestamp && !match.recommendation) plan = parseLatestStrategy([]);
+  if (!automatic && !match.recommendation) plan = parseLatestStrategy([]);
   if (!automatic && match.recommendation) {
     plan = parseLatestStrategy(
       [{ level: 'INFO', t: plan.timestamp, msg: match.recommendation }],
@@ -131,7 +131,7 @@ export function matchView(status: StatusSnapshot | null, logs: LogEntry[]) {
   return {
     id: match.id,
     automatic,
-    deck: deckLabel,
+    deck: match.deck ?? deckLabel,
     dockRight: isBoxMode,
     turn: match.turn || plan.turn,
     phase: match.mulligan ? '起手换牌' : opponent ? '对手回合' : '我方回合',
