@@ -1343,7 +1343,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..23c2767 100644
+index e6a49a1..8e7e842 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1354,7 +1354,7 @@ index e6a49a1..23c2767 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,26 @@ internal static class Experiment
+@@ -28,6 +29,27 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1376,12 +1376,13 @@ index e6a49a1..23c2767 100644
 +        if (args.FirstOrDefault() == "wild-forge-verify") return TurnValueExperiment.VerifyForge();
 +        if (args.FirstOrDefault() == "wild-reno-verify") return TurnValueExperiment.VerifyReno();
 +        if (args.FirstOrDefault() == "wild-titan-verify") return TurnValueExperiment.VerifyTitan();
++        if (args.FirstOrDefault() == "wild-cthun-priest-verify") return CthunPriestProof.Run();
 +        if (args.FirstOrDefault() == "wild-discard-verify") return DiscardProof.Run();
 +        if (args.FirstOrDefault() == "band-manager-verify") return TurnValueExperiment.VerifyBandManager(args[1], args[2]);
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +57,7 @@ internal static class Experiment
+@@ -36,6 +58,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1389,7 +1390,7 @@ index e6a49a1..23c2767 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +72,7 @@ internal static class Experiment
+@@ -50,6 +73,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1397,7 +1398,7 @@ index e6a49a1..23c2767 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +179,7 @@ internal static class Experiment
+@@ -156,7 +180,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1406,7 +1407,7 @@ index e6a49a1..23c2767 100644
              return 2;
          }
          try
-@@ -214,7 +237,7 @@ internal static class Experiment
+@@ -214,7 +238,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1415,7 +1416,7 @@ index e6a49a1..23c2767 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +286,13 @@ internal static class Experiment
+@@ -263,9 +287,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1432,7 +1433,7 @@ index e6a49a1..23c2767 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +306,7 @@ internal static class Experiment
+@@ -279,7 +307,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1441,7 +1442,7 @@ index e6a49a1..23c2767 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +320,7 @@ internal static class Experiment
+@@ -293,7 +321,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -2073,6 +2074,186 @@ index 0000000..32604a1
 +    private static void Check(bool condition, string message)
 +    {
 +        if (!condition) throw new InvalidDataException(message);
++    }
++}
+diff --git a/exp/tests/CthunPriestProof.cs b/exp/tests/CthunPriestProof.cs
+new file mode 100644
+index 0000000..27a718a
+--- /dev/null
++++ b/exp/tests/CthunPriestProof.cs
+@@ -0,0 +1,174 @@
++using SabberStoneCore.Model.Decisions;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++using static WarlockFixture;
++
++internal static class CthunPriestProof
++{
++    public static int Run()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        Controller Setup(params string[] deck)
++        {
++            var config = new GameConfig {
++                Player1HeroClass = CardClass.PRIEST,
++                Player1Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
++                Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
++                StartPlayer = 1, SkipMulligan = true, History = true, RandomSeed = 42,
++                FormatType = FormatType.FT_WILD, PoolFormat = GenerationFormat.Wild
++            };
++            ExperimentMeta.UseManifest(config, meta.Manifest);
++            var g = new Game(config);
++            g.StartGame();
++            var p = g.Player1;
++            foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
++            foreach (var card in p.DeckZone.ToArray()) p.SetasideZone.Add(p.DeckZone.Remove(card));
++            foreach (string id in deck) p.DeckZone.Add(Entity.FromCard(p, Cards.FromId(id)));
++            p.BaseMana = 10;
++            return p;
++        }
++
++        {
++            var p = Setup("CORE_CS2_029", "CS2_182", "CORE_DS1_185", "CS2_120");
++            Play(p, "TSC_210");
++            Check(Offers(p).Select(x => x.Card.Id).SequenceEqual(["CORE_CS2_029", "CS2_182", "CORE_DS1_185"]),
++                "Dredge only bottom three");
++            var clone = p.Game.CloneExact(history: true).Player1;
++            Choose(p, "CORE_CS2_029");
++            Choose(clone, "CS2_182");
++            Check(Generic.Draw(p) is Spell { Cost: 1, Card.Id: "CORE_CS2_029" } &&
++                Generic.Draw(clone) is Minion { Cost: 4, Card.Id: "CS2_182" },
++                "Illuminate discounts the dredged spell only");
++        }
++
++        {
++            var p = Setup("CS2_120", "CORE_CS2_029", "CS2_182", "CORE_DS1_185", "CS2_120");
++            p.Hero.Damage = 10;
++            Play(p, "DEEP_026");
++            Check(Offers(p).Count() == 2 && Offers(p).All(x => x is Minion), "Distinct minions only");
++            var clone = p.Game.CloneExact(history: true).Player1;
++            Choose(p, "CS2_120");
++            Choose(clone, "CS2_182");
++            Check(p.Hero.Damage == 8 && clone.Hero.Damage == 6 && p.DeckZone.Count == 4 &&
++                p.HandZone.Single().Card.Id == "CS2_120" && clone.HandZone.Single().Card.Id == "CS2_182",
++                "Pendant draws the chosen minion and heals for its cost");
++            Play(p, "LEG_CS3_028");
++            Check(Offers(p).Count() == 2 && Offers(p).All(x => x is Spell), "Only spells from own deck");
++            clone = p.Game.CloneExact(history: true).Player1;
++            Choose(p, "CORE_CS2_029");
++            Choose(clone, "CORE_DS1_185");
++            Check(p.DeckZone.Count == 3 && p.HandZone.Last().Card.Id == "CORE_CS2_029" &&
++                clone.HandZone.Last().Card.Id == "CORE_DS1_185", "Thrive draws the selected original");
++            p = Setup();
++            p.Hero.Damage = 4;
++            Play(p, "DEEP_026");
++            Play(p, "LEG_CS3_028");
++            Check(p.Choice == null && p.Hero.Damage == 4 && !p.HandZone.Any(), "Empty deck skips both");
++        }
++
++        {
++            var p = Setup("CS2_182", "CS2_182", "CS2_182");
++            void NextTurn(Controller owner)
++            {
++                Check(owner.Game.Process(EndTurnTask.Any(owner)) &&
++                    owner.Game.Process(EndTurnTask.Any(owner.Opponent)), "Next turn");
++            }
++            var spell = Give(p, "CORE_CS2_029");
++            Play(p, "ETC_335");
++            Check(spell.Cost == 4, "Love itself was the first spell");
++            NextTurn(p);
++            Check(spell.Cost == 2 && p.HandZone.Last().Cost == 4, "Only spells discounted");
++            var clone = p.Game.CloneExact(history: true).Player1;
++            Check(p.Game.Process(PlayCardTask.Any(p, spell, p.Opponent.Hero)) && p.RemainingMana == 8,
++                "Spend discounted first spell");
++            var second = Give(p, "CORE_CS2_029");
++            Check(second.Cost == 4, "Second spell not discounted");
++            NextTurn(p);
++            Play(clone, "CS2_120");
++            NextTurn(clone);
++            Check(second.Cost == 2 && clone.HandZone.First().Cost == 4, "A turn without playing a spell breaks Love");
++        }
++
++        {
++            var p = Setup();
++            var spell = Give(p, "CORE_CS2_029");
++            var minion = Give(p, "CS2_182");
++            Play(p, "DMF_187");
++            Check(Offers(p).Count() == 3 && Offers(p).All(x => x is Spell && x.Card.Id != "DMF_187"),
++                "Palm offers three other spells");
++            var clone = p.Game.CloneExact(history: true).Player1;
++            var first = Offers(p).First().Card;
++            Choose(p, first.Id);
++            Choose(clone, Offers(clone).Last().Card.Id);
++            Check(spell.Cost == 3 && minion.Cost == 4 && p.HandZone.Last().Card == first &&
++                p.HandZone.Last().Cost == Math.Max(0, first.Cost - 1) && clone.HandZone.Last().Card != first &&
++                Give(p, "CORE_CS2_029").Cost == 4, "Palm discounts all current spells including the discovery");
++        }
++
++        {
++            var p = Setup("CS2_120");
++            var friendly = Summon(p, "CS2_182");
++            var enemy = Summon(p.Opponent, "CS2_120");
++            var shard = Give(p, "SW_441");
++            Check(p.Game.Process(TradeCardTask.Any(p, shard)) && p.HandZone.Single().Card.Id == "CS2_120" &&
++                shard.Zone == p.DeckZone && !enemy.IsSilenced && p.RemainingMana == 9, "Trade without silence");
++            Check(p.Game.Process(PlayCardTask.Any(p, Give(p, "SCH_302"), enemy)), "Gift on opposing minion");
++            var copy = p.BoardZone.Last();
++            Check(copy.Card == enemy.Card && copy.AttackDamage == 1 && copy.Health == 1 &&
++                copy.HasDivineShield && enemy.HasDivineShield && enemy.Health == 3, "Shield before copying");
++            Check(p.Game.Process(PlayCardTask.Any(p, Give(p, "AV_324"), friendly)), "Devour onto friendly minion");
++            Check(friendly.Health == 7 && enemy.Health == 2 && enemy.HasDivineShield &&
++                copy.Zone == p.GraveyardZone, "Steal from both boards, bypassing shields");
++            Play(p, "SW_441");
++            Check(!enemy.HasDivineShield && enemy.IsSilenced && enemy.Health == 3 &&
++                !friendly.IsSilenced && friendly.Health == 7, "Silence enemies only");
++            enemy.Destroy();
++            friendly.Destroy();
++            p.Game.DeathProcessingAndAuraUpdate();
++            Play(p, "VAC_457");
++            Check(p.BoardZone.Single().Card.Id == "CS2_182" && p.Opponent.BoardZone.Single().Card.Id == "CS2_120" &&
++                p.BoardZone.Single().Health == 5, "Each side resurrects its own most expensive death without buffs");
++        }
++
++        {
++            var p = Setup();
++            Play(p, "VAC_457");
++            Check(!p.BoardZone.Any() && !p.Opponent.BoardZone.Any(), "No resurrection without deaths");
++            var tied = p.Game.CloneExact(history: true).Player1;
++            Summon(tied.Opponent, "CS2_120").Destroy();
++            Summon(tied.Opponent, "CS2_182").Destroy();
++            Summon(tied.Opponent, "CS2_182").Destroy();
++            tied.Game.DeathProcessingAndAuraUpdate();
++            Play(tied, "VAC_457");
++            Check(!tied.BoardZone.Any() && tied.Opponent.BoardZone.Single().Card.Id == "CS2_182",
++                "Only the opponent has deaths, tied most expensive entries summon just once");
++            Play(p, "TSC_210");
++            Check(p.Choice == null, "No dredge on an empty deck");
++            var solo = Summon(p, "CS2_182");
++            Check(p.Game.Process(PlayCardTask.Any(p, Give(p, "AV_324"), solo)) && solo.Health == 5,
++                "A lone target gains nothing");
++            for (int i = 0; i < 6; ++i) Summon(p, "CS2_120");
++            Check(p.Game.Process(PlayCardTask.Any(p, Give(p, "SCH_302"), solo)) && solo.HasDivineShield &&
++                p.BoardZone.Count == 7, "Gift still grants shield on a full board");
++        }
++
++        foreach (var id in new[] { "AV_324", "DEEP_026", "DMF_187", "ETC_335", "LEG_CS3_028",
++                                  "SCH_302", "SW_441", "TSC_210", "VAC_457" })
++            Check(!meta.IsStandard(Cards.FromId(id)), id + " entered Standard");
++
++        Console.WriteLine("PASS Wild C'Thun Priest");
++        return 0;
++    }
++
++    private static void Choose(Controller p, string id)
++    {
++        var choice = Offers(p).Single(o => o.Card.Id == id);
++        var pending = p.Game.GetPendingDecisions().Single();
++        var answer = new DecisionAnswer(pending.Id, pending.ControllerId, [choice.Id]);
++        Check(p.Game.TryAnswer(answer, out var reason), "Choose " + id + " " + reason);
 +    }
 +}
 diff --git a/exp/tests/DiscardProof.cs b/exp/tests/DiscardProof.cs
@@ -4556,10 +4737,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..3fa8685
+index 0000000..7f4929f
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,2000 @@
+@@ -0,0 +1,2220 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -6559,6 +6740,226 @@ index 0000000..3fa8685
 +    <Tag enumID="1720" name="TRADEABLE" type="Int" value="1" />
 +    <Tag enumID="1743" name="DECK_ACTION_COST" type="Int" value="1" />
 +  </Entity>
++  <Entity CardID="TSC_210" ID="72482" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Illuminate</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Dredge&lt;/b&gt;. If it's a spell,
++reduce its Cost by (3).</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1658" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="5" />
++    <Tag enumID="2332" name="DREDGE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="AV_324" ID="70020" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Shadow Word: Devour</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Choose a minion.
++It steals 1 Health from
++_ALL other minions.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="4" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="AV_324e2" ID="76050" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Superior</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Increased Health.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="AV_324e3" ID="76057" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Inferior</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Reduced Health.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1626" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="DEEP_026" ID="102426" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Pendant of Earth</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]&lt;b&gt;Discover&lt;/b&gt; a minion
++ from your deck. Restore
++Health to your hero
++equal to its Cost.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="415" name="DISCOVER" type="Int" value="1" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="34" />
++    <Tag enumID="1118" name="AFFECTED_BY_HEALING_DOES_DAMAGE" type="Int" value="1" />
++    <Tag enumID="1342" name="USE_DISCOVER_VISUALS" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="4" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="DMF_187" ID="61282" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Palm Reading</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Discover&lt;/b&gt; a spell. Reduce the Cost of spells in your hand by (1).</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1466" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="415" name="DISCOVER" type="Int" value="1" />
++    <Tag enumID="1342" name="USE_DISCOVER_VISUALS" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="DMF_187e" ID="62042" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Palm Reading</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Costs (1) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1466" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="976" name="ENCHANTMENT_INVISIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="ETC_335" ID="90959" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Love Everlasting</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your first spell each turn costs (2) less. Lasts until you don't play a spell on your turn.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1809" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="535" name="QUEST_PROGRESS_TOTAL" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="5" />
++    <Tag enumID="2311" name="OBJECTIVE" type="Int" value="1" />
++    <Tag enumID="2329" name="OBJECTIVE_AURA" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="ETC_335e" ID="90960" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Everlasting Love</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your first spell each turn costs (2) less.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1809" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="LEG_CS3_028" ID="130585" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Thrive in the Shadows</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Discover&lt;/b&gt; a spell from your deck.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1635" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="415" name="DISCOVER" type="Int" value="1" />
++    <Tag enumID="858" name="66861" type="Int" value="66861" />
++    <Tag enumID="1342" name="USE_DISCOVER_VISUALS" type="Int" value="1" />
++    <Tag enumID="1413" name="DECK_RULE_COUNT_AS_COPY_OF_CARD_ID" type="Int" value="66861" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="SCH_302" ID="58791" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Gift of Luminance</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Give a minion &lt;b&gt;Divine Shield&lt;/b&gt;, then summon a_1/1 copy of it.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="5" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="48" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="5" />
++    <ReferencedTag enumID="194" name="DIVINE_SHIELD" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="SCH_302e" ID="59904" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Student of the Light</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>1/1.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1443" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="SW_441" ID="64391" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Shard of the Naaru</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Tradeable&lt;/b&gt;
++&lt;b&gt;Silence&lt;/b&gt; all enemy minions.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1578" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="5" />
++    <Tag enumID="1720" name="TRADEABLE" type="Int" value="1" />
++    <Tag enumID="1743" name="DECK_ACTION_COST" type="Int" value="1" />
++    <ReferencedTag enumID="339" name="SILENCE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_457" ID="109260" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Rest in Peace</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Each player summons
++their highest Cost minion
++that died this game.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="6" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++  </Entity>
 +</CardDefs>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz b/fasterstone/engine/SabberStoneCore/resources/Data/WildPool.xml.gz
 new file mode 100644
@@ -8335,7 +8736,7 @@ index bfbd2fa..a57c39f 100644
                  if (selected == null || selected[PayloadRules.Value] != 0) continue;
                  selected[PayloadRules.Value] = 1;
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs
-index 7e7716a..2e4ee6c 100644
+index 7e7716a..9516449 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Actions/DiscoverRealRules.cs
 @@ -7,7 +7,7 @@ using SabberStoneCore.Model.Entities;
@@ -8343,7 +8744,7 @@ index 7e7716a..2e4ee6c 100644
  namespace SabberStoneCore.Actions
  {
 -    public enum DiscoverEntitySource { Deck, EnemyDeckMinions, EnemyHand, EnemyHandGuess, EnemyDeck }
-+    public enum DiscoverEntitySource { Deck, EnemyDeckMinions, EnemyHand, EnemyHandGuess, EnemyDeck, Hand, BottomDeck }
++    public enum DiscoverEntitySource { Deck, EnemyDeckMinions, EnemyHand, EnemyHandGuess, EnemyDeck, Hand, BottomDeck, DeckMinions, DeckSpells }
      public enum DiscoverEntityAction { Select, Draw, PutOnTop }
      public enum RejectedOfferAction { Keep, Bottom, Destroy }
  
@@ -8351,25 +8752,49 @@ index 7e7716a..2e4ee6c 100644
  
          internal static IPlayable[] Sample(Controller chooser, DiscoverEntitySource source, int count)
          {
+-            bool distinct = source is DiscoverEntitySource.Deck or DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.EnemyDeck;
 +            if (source == DiscoverEntitySource.BottomDeck) return chooser.DeckZone.Take(count).ToArray();
-             bool distinct = source is DiscoverEntitySource.Deck or DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.EnemyDeck;
++            bool distinct = source is DiscoverEntitySource.Deck or DiscoverEntitySource.DeckMinions or DiscoverEntitySource.DeckSpells or DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.EnemyDeck;
              SabberStoneCore.Model.Zones.Zone<IPlayable> zone = source switch
              {
-                 DiscoverEntitySource.Deck => chooser.DeckZone,
+-                DiscoverEntitySource.Deck => chooser.DeckZone,
++                DiscoverEntitySource.Deck or DiscoverEntitySource.DeckMinions or DiscoverEntitySource.DeckSpells => chooser.DeckZone,
 +                DiscoverEntitySource.Hand => chooser.HandZone,
                  DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.EnemyDeck => chooser.Opponent.DeckZone,
                  _ => chooser.Opponent.HandZone
              };
-@@ -320,6 +322,8 @@ namespace SabberStoneCore.Actions
+@@ -222,7 +224,8 @@ namespace SabberStoneCore.Actions
+             for (int i = 0; i < zone.Count; i++)
+             {
+                 var card = zone.ReadSlot(i);
+-                if (source == DiscoverEntitySource.EnemyDeckMinions && card is not Minion) continue;
++                if ((source is DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.DeckMinions) && card is not Minion) continue;
++                if (source == DiscoverEntitySource.DeckSpells && card is not Spell) continue;
+                 int identity = card.Card.Identity;
+                 if (!byIdentity.TryGetValue(identity, out var group))
+                 {
+@@ -281,7 +284,8 @@ namespace SabberStoneCore.Actions
+             if (candidates.Count == 0) return false;
+             var offers = candidates.Select(p => Proxy(chooser, source, p.Card, p.Bound, p.Correct, p.Display)).ToList();
+             Generic.CreateChoice(chooser, source, ChoiceType.GENERAL, ChoiceAction.STACK, offers.Select(p => p.Id).ToList());
+-            if (origin == DiscoverEntitySource.Deck || origin == DiscoverEntitySource.EnemyDeckMinions || origin == DiscoverEntitySource.EnemyDeck)
++            if (origin is DiscoverEntitySource.Deck or DiscoverEntitySource.DeckMinions or DiscoverEntitySource.DeckSpells
++                or DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.EnemyDeck)
+                 game.Facts.MarkDiscover(chooser.Choice);
+             return true;
+         }
+@@ -320,6 +324,10 @@ namespace SabberStoneCore.Actions
                  || proxy.Zone != chooser.SetasideZone) return false;
              if (origin == DiscoverEntitySource.EnemyHandGuess) return true;
              if (!chooser.Game.IdEntityDic.TryGetValue(proxy[BoundEntity], out var real)) return false;
 +            if (origin == DiscoverEntitySource.Hand) return real.Zone == chooser.HandZone;
 +            if (origin == DiscoverEntitySource.BottomDeck) return real.Zone == chooser.DeckZone;
++            if (origin == DiscoverEntitySource.DeckMinions) return real.Zone == chooser.DeckZone && real is Minion;
++            if (origin == DiscoverEntitySource.DeckSpells) return real.Zone == chooser.DeckZone && real is Spell;
              return origin == DiscoverEntitySource.Deck ? real.Zone == chooser.DeckZone :
                  origin == DiscoverEntitySource.EnemyDeck ? real.Zone == chooser.Opponent.DeckZone :
                  origin == DiscoverEntitySource.EnemyDeckMinions ? real.Zone == chooser.Opponent.DeckZone && real is Minion :
-@@ -349,6 +353,13 @@ namespace SabberStoneCore.Actions
+@@ -349,6 +357,13 @@ namespace SabberStoneCore.Actions
                  if (others.Count > 1) others.Shuffle(game.Random);
                  foreach (var other in others) if (other.Zone == deck) { deck.Remove(other); deck.Add(other, 0); }
              }
@@ -8595,10 +9020,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..33f1109 100644
+index 9f5e67a..c6c010f 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,33 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,34 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -8628,6 +9053,7 @@ index 9f5e67a..33f1109 100644
 +            Sets.Sanitize.Apply(Register);
 +            Sets.LoneRanger.Apply(Register);
 +            Sets.Eonar.Apply(Register);
++            Sets.CthunPriest.Apply(Register);
 +            Register(90749, Actions.DeckbuildingRules.BandManager, Sets.BandManager.Configure);
  
              Sets.LocationCards.Apply(Register);
@@ -8730,6 +9156,145 @@ index 0000000..3efda57
 +                        Generic.AddEnchantmentBlock(g, Cards.FromId("ETC_417e"), (IPlayable)s, minion, bonus, bonus);
 +                }
 +            }) });
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/CthunPriest.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/CthunPriest.cs
+new file mode 100644
+index 0000000..399662a
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/CthunPriest.cs
+@@ -0,0 +1,133 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Auras;
++using SabberStoneCore.Conditions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class CthunPriest
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power, bool targeted = false, bool history = false) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ConsumesHistory = history;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++                if (targeted) card.SetPlayRequirements(new Dictionary<PlayReq, int> {
++                    { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_MINION_TARGET, 0 }
++                });
++            });
++
++            Define(72482, "TSC_210", new Power {
++                PowerTask = StateTaskList.Suspendable("client/TSC_210/v1",
++                    DredgeRules.Choose(), DredgeRules.PutOnTop(),
++                    new CustomTask((g, c, s, t, stack) => {
++                        if (c.DeckZone.Count > 0 && c.DeckZone.TopCard is Spell spell) Effects.ReduceCost(3).ApplyTo(spell);
++                    }))
++            });
++
++            Define(102426, "DEEP_026", new Power {
++                PowerTask = StateTaskList.Suspendable("client/DEEP_026/v1",
++                    new DiscoverThenContinueTask(DiscoverEntitySource.DeckMinions, DiscoverEntityAction.Draw),
++                    new CustomTask((g, c, s, t, stack) => {
++                        if (stack.Playables?.LastOrDefault() is Minion chosen)
++                            new HealTask(chosen.Cost, EntityType.HERO).Process(g, c, s, t, stack);
++                    }))
++            });
++            Define(130585, "LEG_CS3_028", new Power {
++                PowerTask = StateTaskList.Suspendable("client/LEG_CS3_028/v1",
++                    new DiscoverThenContinueTask(DiscoverEntitySource.DeckSpells, DiscoverEntityAction.Draw))
++            });
++
++            Define(90960, "ETC_335e", new Power { Enchant = new Enchant(Effects.ReduceCost(2)) });
++            register(90959, "ETC_335", card => {
++                bool NoSpellYet(IPlayable p)
++                {
++                    var history = p.Game.HistoryFacts.Query;
++                    return !history.Plays(history.ThisTurn).Any(play =>
++                        play.ControllerId == p.Controller.Id && play.CardType == CardType.SPELL);
++                }
++
++                // The objective expires at the first owner end step without a played spell.
++                ObjectiveRules.Declare(card, 1, new CustomTask((g, c, s, t, stack) => { }), ownerEnd: true);
++                card.ConsumesHistory = true;
++                card.Power.Trigger.OwnerCondition = new SelfCondition(NoSpellYet);
++                card.Power.Aura = new Aura(AuraType.HAND, "ETC_335e") {
++                    Restless = true,
++                    Condition = new SelfCondition(p => p is Spell && p.Controller == p.Game.CurrentPlayer && NoSpellYet(p))
++                };
++            });
++
++            Define(62042, "DMF_187e", new Power { Enchant = new Enchant(Effects.ReduceCost(1)) });
++            Define(61282, "DMF_187", new Power {
++                PowerTask = StateTaskList.Suspendable("client/DMF_187/v1",
++                    new DiscoverThenContinueTask(CardType.SPELL),
++                    new CustomTask((g, c, s, t, stack) => {
++                        if (stack.Playables?.LastOrDefault() is Spell chosen)
++                            Generic.AddHandPhase(c, c.SetasideZone.Remove(chosen));
++                        foreach (var spell in c.HandZone.OfType<Spell>().ToArray())
++                            Generic.AddEnchantmentBlock(g, Cards.FromId("DMF_187e"), (IPlayable)s, spell);
++                    }))
++            });
++
++            Define(64391, "SW_441", new Power { PowerTask = new SilenceTask(EntityType.OP_MINIONS) });
++            Define(59904, "SCH_302e", new Power {
++                Enchant = new Enchant(Effects.SetAttack(1), Effects.SetMaxHealth(1))
++            });
++            Define(58791, "SCH_302", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    if (t is not Minion target) return;
++                    target.HasDivineShield = true;
++                    if (!c.BoardZone.IsFull)
++                        Generic.Copy(c, s, target, Zone.PLAY, preserveBoardMinionState: true,
++                            initialize: copy => Generic.AddEnchantmentBlock(g, Cards.FromId("SCH_302e"), (IPlayable)s, copy));
++                })
++            }, targeted: true);
++
++            Define(76050, "AV_324e2", new Power { Enchant = new Enchant(Effects.Health_N(0)) { UseScriptTag = true } });
++            Define(76057, "AV_324e3", new Power { Enchant = new Enchant(Effects.Health_N(-1)) });
++            Define(70020, "AV_324", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    if (t is not Minion target) return;
++                    var others = c.BoardZone.Interactable.Concat(c.Opponent.BoardZone.Interactable)
++                        .Where(m => m != target && !m.IsDead).ToArray();
++                    if (others.Length == 0) return;
++                    Generic.AddEnchantmentBlock(g, Cards.FromId("AV_324e2"), (IPlayable)s, target, others.Length);
++                    foreach (var other in others)
++                    {
++                        Generic.AddEnchantmentBlock(g, Cards.FromId("AV_324e3"), (IPlayable)s, other);
++                        if (other.Health <= 0) other.Destroy();
++                    }
++                })
++            }, targeted: true);
++
++            Define(109260, "VAC_457", new Power {
++                PowerTask = new CustomTask((g, c, s, t, stack) => {
++                    var deaths = g.HistoryFacts.Query.Deaths().ToArray();
++                    foreach (var owner in new[] { c, c.Opponent })
++                    {
++                        if (owner.BoardZone.IsFull) continue;
++                        var candidates = deaths.Where(d => d.ControllerId == owner.Id)
++                            .GroupBy(d => d.Definition.ReadDefinition().Cost)
++                            .OrderByDescending(group => group.Key).FirstOrDefault()?.ToArray();
++                        if (candidates == null) continue;
++                        if (candidates.Length > 1) g.OnRandomHappened(true);
++                        var chosen = candidates[candidates.Length == 1 ? 0 : g.Random.Next(candidates.Length)];
++                        var minion = (Minion)Entity.FromCard(owner, chosen.Definition.Materialize());
++                        Generic.SummonBlock(g, minion, -1, s);
++                    }
++                })
++            }, history: true);
 +        }
 +    }
 +}
