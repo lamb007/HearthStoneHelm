@@ -28,6 +28,7 @@ class WildScanTests(unittest.TestCase):
         data = json.loads((self.root / "diagnostics.json").read_bytes())
         samples = ws.read_decks(ws.ROOT / "docs/kykz_info.md")
         self.assertEqual(len(data["decks"]), 25)
+        self.assertTrue(data["decks"]["海盗战"]["ok"], data["decks"]["海盗战"])
         self.assertEqual(data, diagnose(samples))
         for row in data["decks"].values():
             if row["missing"]:
