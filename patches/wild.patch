@@ -1468,7 +1468,7 @@ index 0000000..7f80365
 +    };
 +}
 diff --git a/exp/Experiment.cs b/exp/Experiment.cs
-index e6a49a1..12b377d 100644
+index e6a49a1..ecf4826 100644
 --- a/exp/Experiment.cs
 +++ b/exp/Experiment.cs
 @@ -4,6 +4,7 @@ using System.Diagnostics;
@@ -1479,7 +1479,7 @@ index e6a49a1..12b377d 100644
  using SabberStoneCore.Model;
  using SabberStoneCore.Tasks.PlayerTasks;
  using GameRecord = simulator::HsSim.GameRecord;
-@@ -28,6 +29,53 @@ internal static class Experiment
+@@ -28,6 +29,54 @@ internal static class Experiment
  
      private static int Main(string[] args)
      {
@@ -1488,6 +1488,7 @@ index e6a49a1..12b377d 100644
 +        if (args.FirstOrDefault() == "wild-kiljaeden-verify") return KiljaedenProof.Run();
 +        if (args.FirstOrDefault() == "wild-mech-verify") return MechProof.Run();
 +        if (args.FirstOrDefault() == "pirate-warrior-verify") return PirateWarriorProof.Run();
++        if (args.FirstOrDefault() == "highlander-warlock-verify") return HighlanderWarlockProof.Run();
 +        if (args.FirstOrDefault() == "wild-swarm-verify") return SwarmProof.Run();
 +        if (args.FirstOrDefault() == "wild-order-verify") return WildOrderProof.Run(args[1]);
 +        if (args.FirstOrDefault() == "wild-battlecries-verify") return WildBattlecriesProof.Run();
@@ -1533,7 +1534,7 @@ index e6a49a1..12b377d 100644
          if (args.FirstOrDefault() == "lab-info")
              return TurnValueExperiment.LabInfo(args[1..]);
          if (args.FirstOrDefault() == "lab-play")
-@@ -36,6 +84,7 @@ internal static class Experiment
+@@ -36,6 +85,7 @@ internal static class Experiment
              return TurnValueExperiment.RerankPlay(args[1..]);
          if (args.FirstOrDefault() == "rerank-verify")
              return TurnValueExperiment.RerankVerify(args[1..]);
@@ -1541,7 +1542,7 @@ index e6a49a1..12b377d 100644
          if (args.FirstOrDefault() == "search-verify")
              return TurnValueExperiment.SearchVerify(args[1..]);
          if (args.FirstOrDefault() == "meta-play")
-@@ -50,6 +99,7 @@ internal static class Experiment
+@@ -50,6 +100,7 @@ internal static class Experiment
              return TurnValueExperiment.V7ExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "v7-duel")
              return TurnValueExperiment.V7Duel(args[1..]);
@@ -1549,7 +1550,7 @@ index e6a49a1..12b377d 100644
          if (args.FirstOrDefault() == "autostone-expert-collect")
              return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
          if (args.FirstOrDefault() == "autostone-rollout")
-@@ -156,7 +206,7 @@ internal static class Experiment
+@@ -156,7 +207,7 @@ internal static class Experiment
          if (args.Length < 3 || !int.TryParse(args[0], out int trainSeeds) || trainSeeds < 1
              || !int.TryParse(args[1], out int testSeeds) || testSeeds < 1 || trainSeeds > 100_000 || testSeeds > 100_000)
          {
@@ -1558,7 +1559,7 @@ index e6a49a1..12b377d 100644
              return 2;
          }
          try
-@@ -214,7 +264,7 @@ internal static class Experiment
+@@ -214,7 +265,7 @@ internal static class Experiment
          {
              SoloStoneRevision = Revision, FeatureSchema, Teacher = "SoloStone BotSearch, depth 2, branch 6, nodes 24",
              Format = (Imported.Count == 0 ? FormatType.FT_WILD : Imported.Values.First().Format).ToString(),
@@ -1567,7 +1568,7 @@ index e6a49a1..12b377d 100644
              PoolManifest = meta.Manifest.Hash,
              Decks = Imported.Count == 0 ? new[] { Mage, Warrior } : Imported.Keys.ToArray(),
              RejectedDecks,
-@@ -263,9 +313,13 @@ internal static class Experiment
+@@ -263,9 +314,13 @@ internal static class Experiment
              metaId = options[1];
              options = options[2..];
          }
@@ -1584,7 +1585,7 @@ index e6a49a1..12b377d 100644
          if (options.Length == 0) return;
          if (options.Length == 2 && options[0] == "--deck-list")
          {
-@@ -279,7 +333,7 @@ internal static class Experiment
+@@ -279,7 +334,7 @@ internal static class Experiment
          Imported.Add(main.Label, main);
          if (options.Length == 2) return;
          var opponent = ImportedDeck.Parse("opponent", options[3], meta);
@@ -1593,7 +1594,7 @@ index e6a49a1..12b377d 100644
              throw new ArgumentException("Both deck codes must use the same format.");
          Imported.Add(opponent.Label, opponent);
      }
-@@ -293,7 +347,7 @@ internal static class Experiment
+@@ -293,7 +348,7 @@ internal static class Experiment
              try
              {
                  var deck = ImportedDeck.Parse(name, code ?? "", meta);
@@ -3978,6 +3979,175 @@ index 0000000..a5bddd2
 +        {
 +            if (!condition) throw new InvalidDataException(message);
 +        }
++    }
++}
+diff --git a/exp/tests/HighlanderWarlockProof.cs b/exp/tests/HighlanderWarlockProof.cs
+new file mode 100644
+index 0000000..bf5a1c4
+--- /dev/null
++++ b/exp/tests/HighlanderWarlockProof.cs
+@@ -0,0 +1,163 @@
++extern alias simulator;
++using Simulation = simulator::HsSim.Simulation;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Decisions;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++using static WarlockFixture;
++
++internal static class HighlanderWarlockProof
++{
++    public static int Run()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        foreach (int index in new[] { 0, 2, 1 })
++        {
++            var p = Start(meta).Player1;
++            var row = Enumerable.Range(0, 3).Select(_ => Summon(p.Opponent, "CS2_182")).ToArray();
++            var friendly = Summon(p, "CS2_182");
++            Cast(p, Give(p, "MIS_027"), row[index]);
++            var damage = row.Select(m => m.Damage).ToArray();
++            Check(friendly.Damage == 0 && (index switch {
++                0 => damage.SequenceEqual([2, 3, 4]),
++                2 => damage.SequenceEqual([4, 3, 2]),
++                _ => damage.SequenceEqual([3, 2, 0]) || damage.SequenceEqual([0, 2, 3])
++            }), "Domino Effect must travel in one direction");
++        }
++
++        {
++            var p = Start(meta).Player1;
++            var spell = Give(p, "TTN_932");
++            var own = Summon(p, "CS2_182");
++            var hidden = Summon(p.Opponent, "CS2_182");
++            hidden.HasStealth = true;
++            Check(!p.Options().OfType<PlayCardTask>().Any(a => a.Source == spell), "No legal enemy for Consumption");
++            var left = Summon(p.Opponent, "CS2_182");
++            var right = Summon(p.Opponent, "CS2_182");
++            Cast(p, spell, own);
++            Check(p.Choice.Choices.ToHashSet().SetEquals([left.Id, right.Id]), "Only visible enemy minions");
++            var clone = p.Game.CloneExact(history: true).Player1;
++            Choose(clone, right.Id);
++            Choose(p, left.Id);
++            Check(own.Zone == p.GraveyardZone && clone.BoardZone.IsEmpty &&
++                  p.Opponent.BoardZone.Select(m => m.Id).SequenceEqual([hidden.Id, right.Id]) &&
++                  clone.Opponent.BoardZone.Select(m => m.Id).SequenceEqual([hidden.Id, left.Id]),
++                  "Independent sacrifices and second targets");
++        }
++
++        static void Choose(Controller p, int id)
++        {
++            var choice = p.Game.GetPendingDecisions().Single();
++            Check(p.Game.TryAnswer(new DecisionAnswer(choice.Id, choice.ControllerId, [id]), out var reason), reason);
++        }
++
++        {
++            var p = Start(meta).Player1;
++            p.Hero.Damage = 15;
++            var body = Summon(p.Opponent, "CS2_182");
++            body.BaseHealth = 12;
++            var first = Give(p, "VAC_951");
++            Check(first.Cost == 3, "Drink base cost");
++            Cast(p, first, body);
++            Check(p.Hero.Damage == 12 && body.Health == 9, "First drink heals three");
++            var second = p.HandZone.Single();
++            var popgar = (Minion)Play(p, "WW_091");
++            var barrels = p.HandZone.Where(card => card.Card.Id == "WW_044t").ToArray();
++            Check(second.Card.Id == "VAC_951t" && second.Cost == 1 && barrels.Length == 2 &&
++                  barrels.All(card => card.Cost == 1) && Give(p, "MIS_027").Cost == 3, "Pop'gar discounts only Fel spells");
++            Cast(p, second, body);
++            Cast(p, p.HandZone.Single(card => card.Card.Id == "VAC_951t2"), body);
++            Check(p.HandZone.Count == 3 && p.Hero.Damage == 6 && body.Health == 3, "Three drinks only");
++            Check(p.Game.Process(PlayCardTask.Any(p, barrels[0])) && body.Zone == p.Opponent.GraveyardZone &&
++                  p.Opponent.Hero.Damage == 0 && p.Hero.Damage == 2, "Barrel hits lowest enemy and heals");
++            popgar.Destroy();
++            p.Game.DeathProcessingAndAuraUpdate();
++            Check(barrels[1].Cost == 3 && !barrels[1].HasLifeSteal, "Pop'gar aura ends");
++            Generic.DiscardBlock(p, barrels[1]);
++            Check(p.Opponent.Hero.Damage == 4 && p.Hero.Damage == 2, "Discarded Barrel hits hero once");
++            var buried = Entity.FromCard(p, Cards.FromId("WW_044t"));
++            p.DeckZone.Add(buried);
++            buried.Destroy();
++            Check(p.Opponent.Hero.Damage == 8, "Destroyed Barrel fires from deck");
++        }
++
++        {
++            var p = Start(meta).Player1;
++            var attacker = Summon(p.Opponent, "CS2_182");
++            var defender = Summon(p, "CS2_182");
++            defender.BaseHealth = 20;
++            var spell = Give(p, "YOP_006");
++            Check(p.Options().OfType<PlayCardTask>().Single(a => a.Source == spell).Target == attacker, "Enemy only");
++            Cast(p, spell, attacker);
++            Check(attacker.Zone == p.Opponent.GraveyardZone && defender.Health == 12,
++                  "Hysteria stops on the second lethal counterattack");
++        }
++        {
++            var p = Start(meta).Player1;
++            var attacker = Summon(p.Opponent, "CS2_182");
++            var defender = Summon(p.Opponent, "NX2_050");
++            Cast(p, Give(p, "YOP_006"), attacker);
++            Check(defender.Zone == p.Opponent.GraveyardZone && attacker.Health == 4 &&
++                  p.Hero.Damage == 0 && p.Opponent.Hero.Damage == 0, "No minions left to attack");
++        }
++        {
++            var p = Start(meta).Player1;
++            var attacker = Summon(p.Opponent, "CS2_182");
++            var defender = Summon(p, "CS2_182");
++            defender.AttackDamage = 0;
++            defender.BaseHealth = 150;
++            Cast(p, Give(p, "YOP_006"), attacker);
++            Check(defender.Damage == 120 && attacker.Damage == 0, "Hysteria stops after 30 attacks");
++        }
++
++        foreach (string id in new[] { "MIS_027", "TTN_932", "VAC_951", "WW_091", "YOP_006" })
++            Check(!meta.IsStandard(Cards.FromId(id)), id + " entered Standard");
++
++        const string code = "AAEBAf0GKMMW58sCzukCgIoD/KMD184D7NEDzuED+OMD9+gD6+0Dj58E5bAEx7IEuNkEl+8E38IF/cQF9MYF+cYFyPgFpvsF7v0FgJ4G0Z4Gx6QGvqUGr6gGlbMGk8sGzvEGhJkH+aUH4L4H0uAH2+AHgfYHoPYH6fkH+okIAAABBqDOAv3EBfGzBsekBvezBsekBu7eBsekBqrqBv3EBZObB/3EBQAA";
++        var deck = ImportedDeck.Parse("40宇宙术", code, meta);
++        Check(deck.Main.Length == 40 && deck.Sideboards.Count == 2 &&
++              deck.Sideboards["TOY_330"].SequenceEqual(["TOY_330t93", "TOY_330t99", "TOY_330t11"]) &&
++              deck.Sideboards["ETC_080"].SequenceEqual(["ICC_701", "GDB_142", "CORE_REV_946"]), "Correct sideboard owners");
++        var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
++        Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
++              Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligan");
++        var player = game.Player1;
++        player.BaseMana = 10;
++        foreach (var card in player.HandZone.ToArray()) player.SetasideZone.Add(player.HandZone.Remove(card));
++        var band = game.CloneExact(history: true).Player1;
++        Play(band, "ETC_080");
++        Check(Offers(band).Select(c => c.Card.Id).ToHashSet().SetEquals(deck.Sideboards["ETC_080"]), "Band offers");
++        Choose(band, Offers(band).Single(c => c.Card.Id == "GDB_142").Id);
++        var expanse = band.HandZone.Single();
++        Check(expanse.Cost == 98, $"Opening draw and ETC play discount Expanse to 98, got {expanse.Cost}");
++        Generic.Draw(band);
++        band.Game.DeathProcessingAndAuraUpdate();
++        Check(expanse.Cost == 97, "Further draws count after leaving the band");
++
++        var zilliax = (Minion)Entity.FromCard(player, deck.Main.Single(c => c.Id == "TOY_330"));
++        Generic.AddHandPhase(player, zilliax);
++        Check(game.Process(PlayCardTask.Any(player, zilliax)) && zilliax.HasLifeSteal, "Configured Zilliax");
++        player.Hero.Armor = 3;
++        player.Hero.Damage = 8;
++        var harp = game.CloneExact(history: true).Player1;
++        Play(harp, "ETC_084");
++        Check(game.Process(EndTurnTask.Any(player)) && player.Hero.Damage == 5 && player.Hero.Armor == 0,
++              "Haywire damages armor and Perfect heals");
++        Check(harp.Game.Process(EndTurnTask.Any(harp)) && harp.Hero.Damage == 6 && harp.Hero.Armor == 3 &&
++              harp.Hero.Weapon.Durability == 2, "Harp replaces Haywire before Lifesteal");
++        harp.Hero.TakeDamage(harp.Opponent.Hero, 4);
++        Check(harp.Hero.Damage == 7 && harp.Hero.Weapon.Durability == 2, "Harp inactive on opponent turn");
++
++        Console.WriteLine("PASS Highlander Warlock");
++        return 0;
++    }
++
++    private static void Cast(Controller p, IPlayable spell, Minion target)
++    {
++        var action = p.Options().OfType<PlayCardTask>().Single(a => a.Source == spell && a.Target == target);
++        Check(p.Game.Process(action), "Cast " + spell.Card.Id);
 +    }
 +}
 diff --git a/exp/tests/HighlanderWarriorProof.cs b/exp/tests/HighlanderWarriorProof.cs
@@ -9136,10 +9306,10 @@ index 0000000..299cb0c
 +</WildBans>
 diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
 new file mode 100644
-index 0000000..c035ac5
+index 0000000..7e41f95
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
-@@ -0,0 +1,7475 @@
+@@ -0,0 +1,7615 @@
 +<CardDefs build="260747">
 +  <Entity CardID="REV_018" ID="79767" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
@@ -16466,6 +16636,146 @@ index 0000000..c035ac5
 +    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
 +    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
 +  </Entity>
++  <Entity CardID="MIS_027" ID="104853" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Domino Effect</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Deal $2 damage to a minion. Repeat to the left or right, dealing 1 more damage each time.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="349" name="ImmuneToSpellpower" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TTN_932" ID="98030" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Chaotic Consumption</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Destroy a friendly minion to destroy an enemy minion.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1858" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="4" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1724" name="1" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_951" ID="107923" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>"Health" Drink</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Lifesteal&lt;/b&gt;. Deal $3 damage to a minion.
++&lt;i&gt;(3 Drinks left!)&lt;/i&gt;</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="685" name="LIFESTEAL" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="7" />
++  </Entity>
++  <Entity CardID="VAC_951t" ID="111600" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>"Health" Drink</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Lifesteal&lt;/b&gt;. Deal $3 damage to a minion.
++&lt;i&gt;(2 Drinks left!)&lt;/i&gt;</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="685" name="LIFESTEAL" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="7" />
++  </Entity>
++  <Entity CardID="VAC_951t2" ID="111601" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>"Health" Drink</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;b&gt;Lifesteal&lt;/b&gt;. Deal $3 damage to a minion.
++&lt;i&gt;(Last Drink!)&lt;/i&gt;</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="685" name="LIFESTEAL" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="7" />
++  </Entity>
++  <Entity CardID="WW_091" ID="102144" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Pop'gar the Putrid</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Your Fel spells cost (2)
++less and have &lt;b&gt;Lifesteal&lt;/b&gt;.
++&lt;b&gt;Battlecry:&lt;/b&gt; Get two
++Barrels of Sludge.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="6" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="114" name="ELITE" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="9" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="5" />
++    <Tag enumID="218" name="BATTLECRY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="362" name="AURA" type="Int" value="1" />
++    <Tag enumID="1452" name="COLLECTION_RELATED_CARD_DATABASE_ID" type="Int" value="100963" />
++    <Tag enumID="2589" name="HAS_SIGNATURE_QUALITY" type="Int" value="1" />
++    <ReferencedTag enumID="685" name="LIFESTEAL" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="WW_044t" ID="100963" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Barrel of Sludge</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>When this is played, discarded, or destroyed, deal $4 damage to the lowest Health enemy.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1892" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="335" name="InvisibleDeathrattle" type="Int" value="1" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="7" />
++    <Tag enumID="1724" name="1" type="Int" value="1" />
++    <Tag enumID="3482" name="IGNORE_SUPPRESS_MILL_ANIMATION" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="YOP_006" ID="61944" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Hysteria</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Choose an enemy minion.
++It attacks random
++minions until it dies.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="4" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1466" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="476" name="MULTIPLE_CLASSES" type="Int" value="288" />
++    <Tag enumID="1635" name="SPELL_SCHOOL" type="Int" value="6" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++  </Entity>
 +  <Entity CardID="WORK_013" ID="110765" version="2">
 +    <Tag enumID="185" name="CARDNAME" type="LocString">
 +      <enUS>Turbulus</enUS>
@@ -18557,7 +18867,7 @@ index 5851713..1ac031d 100644
              if (entered && playable.Zone == controller.HandZone && playable is Spell granted
                  && granted.AppliedEnchantments?.Exists(e => e.Card.Id == "BE_143t2e") == true)
 diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DrawReplacementRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DrawReplacementRules.cs
-index 2eaa040..1c1fcc0 100644
+index 2eaa040..7624056 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Actions/DrawReplacementRules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Actions/DrawReplacementRules.cs
 @@ -89,7 +89,13 @@ namespace SabberStoneCore.Actions
@@ -18568,7 +18878,7 @@ index 2eaa040..1c1fcc0 100644
 +        internal static void OnOffboardDestruction(IPlayable card)
 +        {
 +            if (card.Zone == card.Controller.GraveyardZone) card.Game.RecordExpanseEvent();
-+            if (card.Card.Id == "WW_441" && card.Zone == card.Controller.GraveyardZone)
++            if ((card.Card.Id == "WW_441" || card.Card.Id == "WW_044t") && card.Zone == card.Controller.GraveyardZone)
 +                card.Card.Power.PowerTask.Process(card.Game, card.Controller, card, null);
 +            else OffboardDeathrattle(card);
 +        }
@@ -18581,7 +18891,7 @@ index 2eaa040..1c1fcc0 100644
          {
 -            if (card.Card.Id != "JAIL_398" || card.Zone != card.Controller.HandZone && card.Zone != card.Controller.DeckZone)
 +            if (card.Zone != card.Controller.HandZone && card.Zone != card.Controller.DeckZone) return false;
-+            if (card.Game.PoolFormat != Config.GenerationFormat.Wild && card.Card.Id is not ("JAIL_398" or "WW_441"))
++            if (card.Game.PoolFormat != Config.GenerationFormat.Wild && card.Card.Id is not ("JAIL_398" or "WW_441" or "WW_044t"))
                  return false;
              card.Controller.GraveyardZone.Add(card.Zone.Remove(card));
 -            OffboardDeathrattle(card);
@@ -19193,10 +19503,10 @@ index 392d913..7f4502c 100644
                  .ToArray();
          }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-index 9f5e67a..914c77a 100644
+index 9f5e67a..8384ffb 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
-@@ -22,9 +22,63 @@ namespace SabberStoneCore.CardSets.Client
+@@ -22,9 +22,64 @@ namespace SabberStoneCore.CardSets.Client
                  if (card.Dormant != null) Actions.DormantRules.Validate(card, cards);
                  Modules.Add(dbfId, id);
              }
@@ -19241,6 +19551,7 @@ index 9f5e67a..914c77a 100644
 +            Sets.BlacksmithingWarrior.Apply(Register);
 +            Sets.WarriorOdyn.Apply(Register);
 +            Sets.WildWarlock.Apply(Register);
++            Sets.HighlanderWarlock.Apply(Register);
 +            Sets.SymphonyWarlock.Apply(Register);
 +            Sets.Sanitize.Apply(Register);
 +            Sets.LoneRanger.Apply(Register);
@@ -20053,6 +20364,26 @@ index 0000000..14e804c
 +        }
 +    }
 +}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/EMERALD_DREAM/FelfireBlaze.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/EMERALD_DREAM/FelfireBlaze.cs
+index 1cf1f10..fae32e6 100644
+--- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/EMERALD_DREAM/FelfireBlaze.cs
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/EMERALD_DREAM/FelfireBlaze.cs
+@@ -18,13 +18,14 @@ namespace SabberStoneCore.CardSets.Client.Sets
+             1142, 2013, 2301, 2628, 40517, 46864, 50859, 52871, 53938, 54004, 54891, 54892,
+             54893,
+         };
++        internal static bool IsFel(IPlayable p) => p is Spell && (p.Card[GameTag.SPELL_SCHOOL] == 7 || LegacyFelSpells.Contains(p.Card.AssetId));
+         internal static void Configure(Card card)
+         {
+             card.Implemented = true;
+             card.ExcludeFromLegacyRandomPools = true;
+             card.Power = new Power { Trigger = new Trigger(TriggerType.AFTER_CAST) {
+                 TriggerSource = TriggerSource.FRIENDLY,
+-                Condition = new SelfCondition(p => p is Spell && (p.Card[GameTag.SPELL_SCHOOL] == 7 || LegacyFelSpells.Contains(p.Card.AssetId))),
++                Condition = new SelfCondition(IsFel),
+                 SingleTask = ComplexTask.Create(new DestroyTask(EntityType.SOURCE), new DamageTask(2, EntityType.ENEMIES))
+             } };
+         }
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ESCAPEFROM_VIOLET_HOLD/AzalinaSoulsever.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ESCAPEFROM_VIOLET_HOLD/AzalinaSoulsever.cs
 index 135b18e..2394c86 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ESCAPEFROM_VIOLET_HOLD/AzalinaSoulsever.cs
@@ -20515,6 +20846,124 @@ index 0000000..c664c70
 +                            Generic.AddHandPhase(c, spell);
 +                        })))
 +            });
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderWarlock.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderWarlock.cs
+new file mode 100644
+index 0000000..c4fd4d7
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/HighlanderWarlock.cs
+@@ -0,0 +1,112 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Auras;
++using SabberStoneCore.Conditions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Effects;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Triggers;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class HighlanderWarlock
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power, Action<Card> configure = null) => register(dbf, id, card => {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++                configure?.Invoke(card);
++            });
++            static void MinionTarget(Card card) => card.SetPlayRequirements(new Dictionary<PlayReq, int> {
++                { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_MINION_TARGET, 0 }
++            });
++
++            Define(104853, "MIS_027", new Power { PowerTask = new CustomTask((g,c,s,t,k) => {
++                if (t is not Minion target) return;
++                var row = target.Controller.BoardZone.Interactable.ToArray();
++                int index = Array.IndexOf(row, target);
++                if (index < 0) return;
++                int step = index == 0 ? 1 : -1;
++                if (index > 0 && index < row.Length - 1)
++                {
++                    g.OnRandomHappened(true);
++                    if (g.Random.Next(2) == 1) step = 1;
++                }
++                for (int damage = 2; index >= 0 && index < row.Length; index += step)
++                    Generic.DamageCharFunc((IPlayable)s, row[index], damage++, false);
++            }) }, MinionTarget);
++
++            Define(98030, "TTN_932", new Power {
++                PowerTask = new DecisionSpellTask("client/TTN_932/v1",
++                    new SelectEntityThenContinueTask(new SelectorSpec(SelectorSource.Board, SelectorSide.Enemy,
++                        cardType: CardType.MINION, ifEmpty: EmptySelectorAction.StopRecipe)),
++                    new CustomTask((g,c,s,t,k) => {
++                        int enemy = g.Resolution.CurrentEffect.LastSelectionEntityId;
++                        if (t is not Minion sacrifice || sacrifice.Zone != c.BoardZone || sacrifice.IsDead) return;
++                        sacrifice.Destroy();
++                        g.IdEntityDic[enemy].Destroy();
++                    }))
++            }, card => {
++                card.SetPlayRequirements(new Dictionary<PlayReq, int> {
++                    { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_MINION_TARGET, 0 }, { PlayReq.REQ_FRIENDLY_TARGET, 0 }
++                });
++                card.PlayAvailabilityPredicate = (c, spell) => c.Opponent.BoardZone.Interactable.Any(m =>
++                    !m.IsDead && !m.CantBeTargetedBySpells && !m.CantBeTargetedByOpponents && spell.TargetingRequirements(c, m));
++            });
++
++            static Power Drink(string next = null)
++            {
++                var hit = new DamageTask(3, EntityType.TARGET, spellDmg: true);
++                return new Power { PowerTask = next == null ? hit :
++                    ComplexTask.Create(hit, new AddCardTo(next, EntityType.HAND)) };
++            }
++            Define(107923, "VAC_951", Drink("VAC_951t"), MinionTarget);
++            Define(111600, "VAC_951t", Drink("VAC_951t2"), MinionTarget);
++            Define(111601, "VAC_951t2", Drink(), MinionTarget);
++
++            Define(102144, "WW_091", new Power {
++                Aura = new Aura(AuraType.HAND, Effects.ReduceCost(2)) { Condition = new SelfCondition(FelfireBlaze.IsFel) },
++                PowerTask = new AddCardTo("WW_044t", EntityType.HAND, 2)
++            });
++            var barrel = new CustomTask((g,c,s,t,k) => {
++                var enemies = c.Opponent.BoardZone.Interactable.Cast<ICharacter>()
++                    .Append(c.Opponent.Hero).Where(e => !e.IsDead).ToArray();
++                if (enemies.Length == 0) return;
++                int lowest = enemies.Min(e => e.Health);
++                var tied = enemies.Where(e => e.Health == lowest).ToArray();
++                if (tied.Length > 1) g.OnRandomHappened(true);
++                Generic.DamageCharFunc((IPlayable)s, tied[g.Random.Next(tied.Length)], 4, true);
++            });
++            Define(100963, "WW_044t", new Power {
++                PowerTask = barrel,
++                Trigger = new Trigger(TriggerType.DISCARD) {
++                    TriggerActivation = TriggerActivation.HAND, TriggerSource = TriggerSource.SELF, SingleTask = barrel
++                }
++            });
++
++            Define(61944, "YOP_006", new Power { PowerTask = new CustomTask((g,c,s,t,k) => {
++                if (t is not Minion attacker) return;
++                // Hysteria has a hard limit even if neither combatant can deal damage.
++                for (int i = 0; i < 30 && g.State != State.COMPLETE && !attacker.IsDead &&
++                     !attacker.IsDormant && attacker.Zone == attacker.Controller.BoardZone; i++)
++                {
++                    var others = c.BoardZone.Interactable.Concat(c.Opponent.BoardZone.Interactable)
++                        .Where(m => m != attacker && !m.IsDead).ToArray();
++                    if (others.Length == 0) break;
++                    if (others.Length > 1) g.OnRandomHappened(true);
++                    PastColossalCombat.Force(attacker, others[g.Random.Next(others.Length)]);
++                }
++            }) }, card => card.SetPlayRequirements(new Dictionary<PlayReq, int> {
++                { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_MINION_TARGET, 0 }, { PlayReq.REQ_ENEMY_TARGET, 0 }
++            }));
 +        }
 +    }
 +}
@@ -24098,6 +24547,33 @@ index 4a77fad..f259368 100644
  				{
  					Game.Log(LogLevel.VERBOSE, BlockType.PLAY, "Playable",
  						!Game.Logging? "":$"{this} isn't playable, because not enough place on board.");
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Entities/Spell.cs b/fasterstone/engine/SabberStoneCore/src/Model/Entities/Spell.cs
+index ad694f7..95a90f5 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/Entities/Spell.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/Entities/Spell.cs
+@@ -12,6 +12,7 @@
+ // GNU Affero General Public License for more details.
+ #endregion
+ using System.Collections.Generic;
++using System.Linq;
+ using SabberStoneCore.Enums;
+ 
+ namespace SabberStoneCore.Model.Entities
+@@ -33,6 +34,14 @@ namespace SabberStoneCore.Model.Entities
+ 			Game.Log(LogLevel.VERBOSE, BlockType.PLAY, "Spell", !Game.Logging ? "" : $"{card.Name} ({card.Class}) was created.");
+ 		}
+ 
++        // Fel damage can resolve after the spell has left hand, including discard and destruction.
++        public override bool HasLifeSteal
++        {
++            get => base.HasLifeSteal || (CardSets.Client.Sets.FelfireBlaze.IsFel(this) &&
++                Controller.BoardZone.Any(m => m.Card.Id == "WW_091" && !m.IsSilenced && !m.IsDormant && !m.IsDead));
++            set => base.HasLifeSteal = value;
++        }
++
+         // Read-only spell projection: no enrollment, entity id, history, zone insertion or triggers.
+         internal Spell(Controller controller, Card card, bool costProbe)
+             : base(controller, card, new EntityData { [Actions.TemporaryRules.Temporary] = 1 }, 0, costProbe)
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Game.Locations.cs b/fasterstone/engine/SabberStoneCore/src/Model/Game.Locations.cs
 index 0c16c81..ac0132c 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Model/Game.Locations.cs
