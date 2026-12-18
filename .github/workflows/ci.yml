@@ -6,6 +6,9 @@ on:
       - main
   pull_request:
 
+env:
+  PYTHONUTF8: "1"
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -28,6 +31,9 @@ jobs:
           enable-cache: true
           python-version: "3.12"
       - run: uv run --no-project python scripts/prepare_pilot.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
 
       - name: Sync Python dependencies & run pytest
         run: |
