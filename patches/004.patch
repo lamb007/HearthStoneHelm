@@ -1,0 +1,469 @@
+diff --git a/exp/Experiment.cs b/exp/Experiment.cs
+index 21481c4..26a91ed 100644
+--- a/exp/Experiment.cs
++++ b/exp/Experiment.cs
+@@ -30,6 +30,7 @@ internal static class Experiment
+     private static int Main(string[] args)
+     {
+         if (args.FirstOrDefault() == "wild-pools-verify") return WildPoolProof.Run(args[1]);
++        if (args.FirstOrDefault() == "pirate-warrior-verify") return PirateWarriorProof.Run();
+         if (args.FirstOrDefault() == "lab-info")
+             return TurnValueExperiment.LabInfo(args[1..]);
+         if (args.FirstOrDefault() == "lab-play")
+diff --git a/exp/tests/PirateWarriorProof.cs b/exp/tests/PirateWarriorProof.cs
+new file mode 100644
+index 0000000..e0de395
+--- /dev/null
++++ b/exp/tests/PirateWarriorProof.cs
+@@ -0,0 +1,136 @@
++using SabberStoneCore.Actions;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static class PirateWarriorProof
++{
++    public static int Run()
++    {
++        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
++        foreach (string id in new[] { "YOD_022", "REV_332", "NX2_050", "ETC_372", "DRG_056", "TOY_518", "VAC_938" })
++            Check(!meta.IsStandard(Cards.FromId(id)), id + " entered Standard");
++        Game NewGame()
++        {
++            var config = new GameConfig {
++                Player1Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
++                Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
++                StartPlayer = 1, SkipMulligan = true, History = true, RandomSeed = 260747,
++                FormatType = FormatType.FT_WILD, PoolFormat = GenerationFormat.Wild
++            };
++            ExperimentMeta.UseManifest(config, meta.Manifest);
++            var g = new Game(config);
++            g.StartGame();
++            foreach (var card in g.Player1.HandZone.ToArray()) g.Player1.HandZone.Remove(card);
++            g.Player1.BaseMana = 10;
++            return g;
++        }
++
++        {
++            var p = NewGame().Player1;
++            var brigand = Give(p, "DRG_056");
++            Summon(p, "NX2_050");
++            Check(brigand.Zone == p.HandZone, "summoning a Pirate is not playing it");
++            Play(p, "CS2_182");
++            Check(brigand.Zone == p.HandZone, "ordinary minion triggered Brigand");
++            var mistake = (Minion)Play(p, "NX2_050");
++            Check(mistake.Card.IsRace(Race.DRAGON) && brigand.Zone == p.BoardZone &&
++                  p.RemainingMana == 5, "Mistake should summon Brigand for free");
++        }
++
++        {
++            var p = NewGame().Player1;
++            var distributor = (Minion)Play(p, "TOY_518");
++            var one = (Minion)Give(p, "DRG_056");
++            var two = (Minion)Give(p, "DRG_056");
++            for (int i = 0; i < 4; i++) Summon(p, "CS2_182");
++            var enemy = Summon(p.Opponent, "NX2_050");
++            var played = (Minion)Play(p, "NX2_050");
++            Check(distributor.AttackDamage == 1 && p.BoardZone[1].AttackDamage == 4 && enemy.AttackDamage == 1,
++                  "Distributor must exclude itself, non-Pirates and enemies");
++            Check(played.AttackDamage == 2 && one.Zone == p.BoardZone && one.AttackDamage == 3 &&
++                  two.Zone == p.HandZone && two.AttackDamage == 2, "play then summon with one remaining board slot");
++        }
++
++        {
++            var p = NewGame().Player1;
++            var enemy = Summon(p.Opponent, "CS2_182");
++            var skipper = (Minion)Play(p, "YOD_022");
++            var extra = Summon(p, "NX2_050");
++            Play(p, "GAME_005");
++            Check(skipper.Health == 3 && extra.Health == 3, "Skipper fired on itself, summon or spell");
++            var hand = (Minion)Give(p, "NX2_050");
++            Give(p, "ETC_372");
++            var extractor = (Minion)Play(p, "REV_332");
++            Check(skipper.Health == 2 && enemy.Health == 4 && extractor.Health == 3 && extra.Health == 2,
++                  "Skipper should hit both boards once");
++            Check(hand.AttackDamage == 4 && hand.Health == 6, "Extractor should buff once per damaged friendly minion");
++            Play(p, "CS2_182");
++            Check(hand.AttackDamage == 8 && hand.Health == 10,
++                  "Extractor repeated for next minion");
++        }
++
++        {
++            var p = NewGame().Player1;
++            var hozen = (Minion)Play(p, "VAC_938");
++            var yeti = (Minion)Play(p, "CS2_182");
++            var pirate = (Minion)Play(p, "NX2_050");
++            foreach (var attacker in new[] { hozen, yeti, pirate })
++            {
++                attacker.IsExhausted = false;
++                Check(p.Game.Process(MinionAttackTask.Any(p, attacker, p.Opponent.Hero)), "attack failed");
++            }
++            Check(hozen.AttackDamage == 2 && yeti.AttackDamage == 4 && pirate.AttackDamage == 2 &&
++                  pirate.Health == 4 && p.Opponent.Hero.Damage == 8, "Hozen must buff only other Pirates before damage");
++        }
++
++        {
++            var p = NewGame().Player1;
++            Summon(p.Opponent, "CS2_120");
++            Summon(p, "CS2_182");
++            Play(p, "ETC_372");
++            Check(p.HandZone.Count == 1, "Applause counts neither typeless nor enemy minions");
++            Summon(p, "NX2_050");
++            Summon(p, "NX2_050");
++            Summon(p, "CS2_120");
++            Summon(p, "DRG_056");
++            Summon(p, "DRG_056");
++            Play(p, "ETC_372");
++            Check(p.HandZone.Count == 6, "one base draw, two Mistakes, a Beast and one Pirate");
++            int remaining = p.DeckZone.Count;
++            Play(p, "ETC_372");
++            Check(p.HandZone.Count == 10 && remaining - p.DeckZone.Count == 5, "overdraw must burn excess cards");
++        }
++
++        Console.WriteLine("Pirate Warrior OK");
++        return 0;
++    }
++
++    private static Minion Summon(Controller p, string id)
++    {
++        var minion = (Minion)Entity.FromCard(p, Cards.FromId(id));
++        Generic.SummonBlock(p.Game, minion, -1, null);
++        return minion;
++    }
++
++    private static IPlayable Give(Controller p, string id)
++    {
++        var card = Entity.FromCard(p, Cards.FromId(id));
++        Generic.AddHandPhase(p, card);
++        return card;
++    }
++
++    private static IPlayable Play(Controller p, string id)
++    {
++        var card = Give(p, id);
++        Check(p.Game.Process(PlayCardTask.Any(p, card)), "failed to play " + id);
++        return card;
++    }
++
++    private static void Check(bool value, string message)
++    {
++        if (!value) throw new InvalidDataException(message);
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj b/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
+index a76b094..f5579df 100644
+--- a/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
++++ b/fasterstone/engine/SabberStoneCore/SabberStoneCore.csproj
+@@ -47,6 +47,7 @@
+   <ItemGroup>
+     <EmbeddedResource Include="resources\Data\OfflinePoolCatalog.xml" LogicalName="SabberStoneCore.Resources.OfflinePoolCatalog.xml" />
+     <EmbeddedResource Include="resources/Data/WildPool.xml.gz" LogicalName="SabberStoneCore.Resources.WildPool.xml.gz" />
++    <EmbeddedResource Include="resources/Data/WildCards.xml" LogicalName="SabberStoneCore.Resources.WildCards.xml" />
+     <EmbeddedResource Include="resources\Data\LegacyGenerationV1.xml" LogicalName="SabberStoneCore.Resources.LegacyGenerationV1.xml" />
+     <!-- CardDefs.xml and ClientOverlay.xml stay private inputs of tools/gen_card_facts.py; never embed them. -->
+     <EmbeddedResource Include="..\..\facts\violet-hold-2026-09.json" LogicalName="SabberStoneCore.Resources.Facts.violet-hold-2026-09.json" />
+diff --git a/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
+new file mode 100644
+index 0000000..0338781
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/resources/Data/WildCards.xml
+@@ -0,0 +1,148 @@
++<CardDefs build="260747">
++  <Entity CardID="YOD_022" ID="56100" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Risky Skipper</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>After you play a minion, deal 1 damage to all_minions.</enUS>
++    </Tag>
++    <Tag enumID="32" name="TRIGGER_VISUAL" type="Int" value="1" />
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1403" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="23" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="3" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="REV_332" CardTextBuilderType="7" ID="78142" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Anima Extractor</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>[x]Whenever a friendly
++minion takes damage,
++give a random minion in
++your hand +1/+1.</enUS>
++    </Tag>
++    <Tag enumID="32" name="TRIGGER_VISUAL" type="Int" value="1" />
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="REV_332e" ID="79988" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Extracted</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+1/+1.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1691" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++  <Entity CardID="NX2_050" ID="87317" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Mistake</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>&lt;i&gt;This has all minion types&lt;/i&gt;.</enUS>
++    </Tag>
++    <Tag enumID="45" name="HEALTH" type="Int" value="3" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1776" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="26" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="4" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++    <Tag enumID="1824" name="MINI_SET" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="ETC_372" ID="92340" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Roaring Applause</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Draw a card.
++Repeat for each
++minion of a different
++type you control.</enUS>
++    </Tag>
++    <Tag enumID="48" name="COST" type="Int" value="2" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1809" />
++    <Tag enumID="199" name="CLASS" type="Int" value="10" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="5" />
++    <Tag enumID="203" name="RARITY" type="Int" value="4" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TOY_518" ID="103548" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Treasure Distributor</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>After you summon a Pirate, give it +1 Attack.</enUS>
++    </Tag>
++    <Tag enumID="32" name="TRIGGER_VISUAL" type="Int" value="1" />
++    <Tag enumID="45" name="HEALTH" type="Int" value="2" />
++    <Tag enumID="47" name="ATK" type="Int" value="1" />
++    <Tag enumID="48" name="COST" type="Int" value="1" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="23" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="TOY_518e" ID="107190" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Equal Earnings</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+1 Attack.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1897" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++    <Tag enumID="330" name="ENCHANTMENT_BIRTH_VISUAL" type="Int" value="1" />
++    <Tag enumID="331" name="ENCHANTMENT_IDLE_VISUAL" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_938" ID="107181" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Hozen Roughhouser</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>Whenever another
++friendly Pirate attacks,
++give it +1/+1.</enUS>
++    </Tag>
++    <Tag enumID="32" name="TRIGGER_VISUAL" type="Int" value="1" />
++    <Tag enumID="45" name="HEALTH" type="Int" value="4" />
++    <Tag enumID="47" name="ATK" type="Int" value="2" />
++    <Tag enumID="48" name="COST" type="Int" value="3" />
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="200" name="CARDRACE" type="Int" value="23" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="4" />
++    <Tag enumID="203" name="RARITY" type="Int" value="1" />
++    <Tag enumID="321" name="COLLECTIBLE" type="Int" value="1" />
++  </Entity>
++  <Entity CardID="VAC_938e" ID="107182" version="2">
++    <Tag enumID="185" name="CARDNAME" type="LocString">
++      <enUS>Roughhousing</enUS>
++    </Tag>
++    <Tag enumID="184" name="CARDTEXT" type="LocString">
++      <enUS>+1/+1.</enUS>
++    </Tag>
++    <Tag enumID="183" name="CARD_SET" type="Int" value="1905" />
++    <Tag enumID="199" name="CLASS" type="Int" value="12" />
++    <Tag enumID="202" name="CARDTYPE" type="Int" value="6" />
++  </Entity>
++</CardDefs>
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
+index 9f5e67a..f78bcde 100644
+--- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/EffectModules.cs
+@@ -25,6 +25,7 @@ namespace SabberStoneCore.CardSets.Client
+             Register(BuildABeast.DbfId, "ICC_828p", BuildABeast.Configure);
+ 
+             ClassHeroes.Apply(Register);
++            Sets.PirateWarrior.Apply(Register);
+ 
+             Sets.LocationCards.Apply(Register);
+             // Per-set registries also define the collectible stress corpus.
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PirateWarrior.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PirateWarrior.cs
+new file mode 100644
+index 0000000..7eed355
+--- /dev/null
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/PirateWarrior.cs
+@@ -0,0 +1,72 @@
++using System;
++using System.Linq;
++using SabberStoneCore.Actions;
++using SabberStoneCore.Conditions;
++using SabberStoneCore.Enchants;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks;
++using SabberStoneCore.Tasks.SimpleTasks;
++using SabberStoneCore.Triggers;
++
++namespace SabberStoneCore.CardSets.Client.Sets
++{
++    internal static class PirateWarrior
++    {
++        internal static void Apply(Action<int, string, Action<Card>> register)
++        {
++            void Define(int dbf, string id, Power power) => register(dbf, id, card =>
++            {
++                card.Implemented = true;
++                card.ExcludeFromLegacyRandomPools = true;
++                card.Power = power;
++            });
++
++            // Mistake's ALL tag is decoded by Card.IsRace.
++            Define(87317, "NX2_050", new Power());
++            Define(55401, "DRG_056", new Power { Trigger = new Trigger(TriggerType.AFTER_PLAY_MINION) {
++                TriggerActivation = TriggerActivation.HAND,
++                TriggerSource = TriggerSource.MINIONS,
++                Condition = SelfCondition.IsRace(Race.PIRATE),
++                SingleTask = new CustomTask((g, c, s, t, stack) => {
++                    if (s.Zone != c.HandZone || c.BoardZone.IsFull) return;
++                    c.HandZone.Remove((Minion)s);
++                    Generic.SummonBlock(g, (Minion)s, -1, s);
++                })
++            } });
++
++            Define(107190, "TOY_518e", new Power { Enchant = Enchants.Enchants.GetAutoEnchantFromText("TOY_518e") });
++            Define(103548, "TOY_518", new Power { Trigger = new Trigger(TriggerType.AFTER_SUMMON) {
++                TriggerSource = TriggerSource.MINIONS,
++                Condition = SelfCondition.IsRace(Race.PIRATE),
++                SingleTask = new AddEnchantmentTask("TOY_518e", EntityType.TARGET)
++            } });
++
++            Define(56100, "YOD_022", new Power { Trigger = new Trigger(TriggerType.AFTER_PLAY_MINION) {
++                TriggerSource = TriggerSource.MINIONS,
++                SingleTask = new DamageTask(1, EntityType.ALLMINIONS)
++            } });
++            Define(79988, "REV_332e", new Power { Enchant = Enchants.Enchants.GetAutoEnchantFromText("REV_332e") });
++            Define(78142, "REV_332", new Power { Trigger = new Trigger(TriggerType.TAKE_DAMAGE) {
++                TriggerSource = TriggerSource.MINIONS,
++                SingleTask = ComplexTask.Create(new IncludeTask(EntityType.HAND),
++                    new FilterStackTask(SelfCondition.IsMinion), new RandomTask(1, EntityType.STACK),
++                    new AddEnchantmentTask("REV_332e", EntityType.STACK))
++            } });
++
++            Define(107182, "VAC_938e", new Power { Enchant = Enchants.Enchants.GetAutoEnchantFromText("VAC_938e") });
++            Define(107181, "VAC_938", new Power { Trigger = new Trigger(TriggerType.ATTACK) {
++                TriggerSource = TriggerSource.MINIONS_EXCEPT_SELF,
++                Condition = SelfCondition.IsRace(Race.PIRATE),
++                SingleTask = new AddEnchantmentTask("VAC_938e", EntityType.TARGET)
++            } });
++
++            Define(92340, "ETC_372", new Power { PowerTask = new CustomTask((g, c, s, t, stack) => {
++                var masks = c.BoardZone.Interactable.Where(m => !m.IsDead)
++                    .Select(m => SpiritOfTheMountain.TypeMask(m.Card.Races)).ToArray();
++                new DrawTask(1 + SpiritOfTheMountain.DistinctTypeCount(masks)).Process(g, c, s, t, stack);
++            }) });
++        }
++    }
++}
+diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/THE_LOST_CITY/SpiritOfTheMountain.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/THE_LOST_CITY/SpiritOfTheMountain.cs
+index bf9139c..879eac5 100644
+--- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/THE_LOST_CITY/SpiritOfTheMountain.cs
++++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/THE_LOST_CITY/SpiritOfTheMountain.cs
+@@ -46,11 +46,24 @@ namespace SabberStoneCore.CardSets.Client.Sets
+         private static int NextMask(Spell quest, IReadOnlyList<Race> races)
+         {
+             if (quest.Zone != quest.Controller.SecretZone || quest.QuestProgress >= 6) return 0;
+-            int mask = 0;
+-            for (int i = 0; i < Types.Length; i++) if (races.Contains(Race.ALL) || races.Contains(Types[i])) mask |= 1 << i;
++            int mask = TypeMask(races);
+             if (mask == 0) return 0;
+             int count = quest.QuestProgress;
+             var masks = Enumerable.Range(0, count).Select(i => quest[(GameTag)(33060 + i)]).Append(mask).ToArray();
++            // A maximum independent basis suffices: rejected dependent plays cannot improve later matching.
++            return DistinctTypeCount(masks) == masks.Length ? mask : 0;
++        }
++
++        internal static int TypeMask(IReadOnlyList<Race> races)
++        {
++            int mask = 0;
++            for (int i = 0; i < Types.Length; i++) if (races.Contains(Race.ALL) || races.Contains(Types[i])) mask |= 1 << i;
++            return mask;
++        }
++
++        // A multi-type minion can fill one slot, with earlier assignments movable.
++        internal static int DistinctTypeCount(int[] masks)
++        {
+             var assigned = Enumerable.Repeat(-1, Types.Length).ToArray();
+             bool Match(int entry, bool[] seen)
+             {
+@@ -62,9 +75,9 @@ namespace SabberStoneCore.CardSets.Client.Sets
+                 }
+                 return false;
+             }
+-            for (int i = 0; i < masks.Length; i++) if (!Match(i, new bool[Types.Length])) return 0;
+-            // A maximum independent basis suffices: rejected dependent plays cannot improve later matching.
+-            return mask;
++            int matched = 0;
++            for (int i = 0; i < masks.Length; i++) if (Match(i, new bool[Types.Length])) matched++;
++            return matched;
+         }
+     }
+ }
+diff --git a/fasterstone/engine/SabberStoneCore/src/Loader/CardLoader.cs b/fasterstone/engine/SabberStoneCore/src/Loader/CardLoader.cs
+index 9a68769..a97d109 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Loader/CardLoader.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Loader/CardLoader.cs
+@@ -31,7 +31,9 @@ namespace SabberStoneCore.Loader
+ 		{
+ 			// Get definitions from the embedded per-meta card file
+ 			var cards = CardFacts.Embedded.Cards.Select(e => Build(e, overlay: false)).ToArray();
+-            return ClientOverlay.AddTo(cards, ClientOverlay.Data);
++            using var wild = typeof(CardLoader).Assembly.GetManifestResourceStream("SabberStoneCore.Resources.WildCards.xml");
++            return ClientOverlay.AddTo(cards, ClientOverlay.Data)
++                .Concat(LoadDefinitions(XDocument.Load(wild), overlay: true)).ToArray();
+         }
+ 
+ 		// Private tools and tests still build cards from the XML; the engine itself does not.
