@@ -10656,10 +10656,10 @@ index 0000000..b44f83d
 +}
 diff --git a/exp/tests/ZilliaxProof.cs b/exp/tests/ZilliaxProof.cs
 new file mode 100644
-index 0000000..a77e6f2
+index 0000000..08e1c2e
 --- /dev/null
 +++ b/exp/tests/ZilliaxProof.cs
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,158 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -10778,6 +10778,9 @@ index 0000000..a77e6f2
 +            var fork = p.Game.CloneExact(history: true).Player1;
 +            Summon(fork);
 +            Check(fork.Game.IdEntityDic[z.Id].Cost == 5 && z.Cost == 6, "independent clone discount");
++            var restored = RestoreRetail372Snapshot(null, p.Game.SaveSnapshot(), meta.Manifest).Player1;
++            Summon(restored);
++            Check(restored.Game.IdEntityDic[z.Id].Cost == 5 && z.Cost == 6, "Ticking tracks friendly minions after restore");
 +            Play(p, z);
 +            Check(p.RemainingMana == 4 && z.AttackDamage == 3 && friend.AttackDamage == 5 &&
 +                enemy.AttackDamage == 4 && Summon(p).AttackDamage == 5, "Pylon applies only to other friendly minions");
@@ -26795,10 +26798,10 @@ index 0000000..c95da9d
 +}
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs
 new file mode 100644
-index 0000000..867712a
+index 0000000..f742cef
 --- /dev/null
 +++ b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/ZilliaxDeluxe.cs
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,78 @@
 +using System;
 +using System.Collections.Generic;
 +using SabberStoneCore.Auras;
@@ -26816,6 +26819,9 @@ index 0000000..867712a
 +    public static class ZilliaxDeluxe
 +    {
 +        public const string Cosmetic = "TOY_330t11";
++
++        internal static readonly AdaptiveCostEffect Ticking = new AdaptiveCostEffect(
++            p => p.Controller.BoardZone.CountExceptUntouchables);
 +
 +        internal static bool IsPart(string id) => id is Cosmetic or "TOY_330t93" or "TOY_330t95"
 +            or "TOY_330t97" or "TOY_330t98" or "TOY_330t99";
@@ -26868,8 +26874,7 @@ index 0000000..867712a
 +            });
 +            // The hand effect is removed on hand exit, leaving the board aura slot free for Pylon.
 +            Define(104950, "TOY_330t98", new Power {
-+                HandEntryTask = new CustomTask((g, c, s, t, k) =>
-+                    new AdaptiveCostEffect(p => p.Controller.BoardZone.CountExceptUntouchables).Activate((Playable)s))
++                HandEntryTask = new CustomTask((g, c, s, t, k) => Ticking.Activate((Playable)s))
 +            });
 +            Define(104951, "TOY_330t99", new Power());
 +        }
@@ -27627,6 +27632,19 @@ index d4bb94b..d74b7fd 100644
  
      /// <summary>Immutable card-module recipe. Unregistered quests use the legacy path.</summary>
      public sealed class QuestDefinition
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/ContinuationRegistry.cs b/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/ContinuationRegistry.cs
+index 45a0385..880ec3e 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/ContinuationRegistry.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/ContinuationRegistry.cs
+@@ -35,6 +35,8 @@ namespace SabberStoneCore.Model.Snapshots
+             var seen = new HashSet<object>(ReferenceEquality.Instance);
+             foreach (Card card in Cards.All.OrderBy(c => c.Id, StringComparer.Ordinal))
+                 Visit(card, "card/" + card.Id + "/v1", seen);
++            // Ticking activates on hand entry, outside the composed card's board aura slot.
++            Visit(CardSets.Client.Sets.ZilliaxDeluxe.Ticking, "card/TOY_330t98/v1/ticking", seen);
+             foreach (var recipe in Actions.AssembleRules.SummonRecipes)
+             {
+                 _keys.Add(recipe.Run, recipe.Key);
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/Game.Snapshots.cs b/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/Game.Snapshots.cs
 index fe70c94..f15bd07 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Model/Snapshots/Game.Snapshots.cs
