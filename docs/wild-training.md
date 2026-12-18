@@ -48,6 +48,8 @@ python -m pytest hearthpilot/exp/test_train_autostone.py hearthpilot/exp/test_st
 
 ## 24 套均衡自博弈与失败重试
 
+[正式训练记录](wild-balanced/training.md)提供 wild-exit-v2 的逐局记录、清单摘要、四次中断与重采经过，以及无需权重的离线复核命令。
+
 参考[首轮清单](wild-exit/training.md)核验官方权重、原有 `wild-init-v1` 初始与冻结文件、词表和首批候选。保留原文件，使用新目录。生成排程无需权重或 GPU。
 
 ```sh

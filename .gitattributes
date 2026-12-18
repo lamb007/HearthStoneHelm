@@ -12,3 +12,11 @@ docs/wild-exit/miracle/*.jsonl text eol=lf
 
 # Keep the Wild holdout archive byte-identical across platforms.
 docs/wild-balanced/holdout/*.json text eol=lf
+
+# Preserve Wild training evidence checksums.
+docs/wild-balanced/training.json text eol=lf
+docs/wild-balanced/training-games.csv text eol=lf
+docs/wild-balanced/interrupted.json text eol=lf
+docs/wild-balanced/snapshot-error.json text eol=lf
+docs/wild-balanced/sixth-error.json text eol=lf
+docs/wild-balanced/sixth-retry.json text eol=lf
