@@ -43,8 +43,8 @@ def standard_model(path, device):
     return auto.expand_model_vocab(model, vocab, dict.fromkeys(ids - vocab.keys(), zeros))
 
 
-def read_games(path):
-    with path.open(encoding="utf-8-sig") as stream:
+def read_games(path, offsets=None):
+    with path.open("rb") as stream:
         for i, line in enumerate(stream, 1):
             if not line.strip():
                 continue
@@ -63,6 +63,8 @@ def read_games(path):
                     if len(state.get("Dense128", [])) != 128 or any(
                             len(t["Attrs"]) != 44 for t in state["Tokens"]):
                         raise ValueError(f"{path}:{i} expected Dense128 and 44 token attributes")
+            if offsets is not None:
+                offsets.append(stream.tell() - len(line))
             yield game
 
 
@@ -78,34 +80,49 @@ def specialist_seats(game, code):
     return seats
 
 
-def specialize(games, code):
-    selected = []
-    probe_game = None
-    for game in games:
-        seats = specialist_seats(game, code)
-        if not seats:
+def for_training(game, code):
+    if not code:
+        return game
+    seats = specialist_seats(game, code)
+    # Preserve both event histories so EventCursor still describes the full game.
+    return dict(game, **{key: [s for s in game.get(key, []) if s["Seat"] in seats]
+                         for key in ("Steps", "EotSamples", "Turn0Samples")})
+
+
+def index_games(path, code):
+    """Validate before training. Retain only file offsets and a single probe game."""
+    offsets = []
+    sample = None
+    decks = set()
+    steps = 0
+    for game in read_games(path, offsets):
+        selected = for_training(game, code)
+        if not selected["Steps"]:
+            offsets.pop()
             continue
-        # Keep both event histories intact so EventCursor still describes the full game.
-        filtered = game.copy()
-        for key in ("Steps", "EotSamples", "Turn0Samples"):
-            filtered[key] = [s for s in game.get(key, []) if s["Seat"] in seats]
-        if filtered["Steps"]:
-            selected.append(filtered)
-            if probe_game is None:
-                probe_game = game
-    if not selected:
-        raise ValueError("Specialist deck code has no matching training steps")
-    return selected, probe_game
+        sample = sample or game
+        decks.update((game["PrimaryCode"], game["OpponentCode"]))
+        steps += len(selected["Steps"])
+    if not sample:
+        raise ValueError("Specialist deck code has no matching training steps" if code else "Empty training data")
+    return offsets, sample, sorted(decks), steps
 
 
-def fit(model, vocab, games, args):
+def read_batch(stream, offsets, code):
+    for offset in offsets:
+        stream.seek(offset)
+        yield for_training(json.loads(stream.readline()), code)
+
+
+def fit(model, vocab, offsets, args, stream):
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0)
     rng = random.Random(args.seed)
     model.train()
-    for _ in range(args.epochs):
-        rng.shuffle(games)
+    for epoch in range(args.epochs):
+        rng.shuffle(offsets)
         losses = []
-        for group in auto.batches(games, args.batch_games):
+        for i, batch in enumerate(auto.batches(offsets, args.batch_games), 1):
+            group = list(read_batch(stream, batch, args.specialist))
             inputs, targets = auto.trajectory_batch(group, vocab, args.device, WEIGHTS, config=model.config)
             output = model.forward_game_trajectory(*inputs)
             vf = F.binary_cross_entropy_with_logits(output["value_logit"], targets["outcome"], reduction="none")
@@ -116,6 +133,8 @@ def fit(model, vocab, games, args):
             if not torch.isfinite(loss):
                 raise ValueError("Non-finite loss")
             losses.append(auto.optimize(model, optimizer, loss))
+            if i % 100 == 0:
+                print(f"epoch {epoch + 1}: {i * args.batch_games}/{len(offsets)} games", file=sys.stderr, flush=True)
     return sum(losses) / len(losses)
 
 
@@ -138,18 +157,12 @@ def probe(path, game, deck_code=None):
 def train(args):
     if args.out.exists():
         raise ValueError(f"Output already exists: {args.out}")
-    games = list(read_games(args.games))
-    if not games:
-        raise ValueError("Empty training data")
-    sample = games[0]
-    if args.specialist:
-        games, sample = specialize(games, args.specialist)
+    offsets, sample, decks, steps = index_games(args.games, args.specialist)
     if args.probe:
         sample = next(read_games(args.probe), None)
     if not sample:
         raise ValueError("Empty probe data")
     torch.manual_seed(args.seed)
-    decks = sorted({g[k] for g in games for k in ("PrimaryCode", "OpponentCode")})
     training = dict(decks=decks, source_sha256=sha256(args.resume or args.init), games_sha256=sha256(args.games))
     if args.resume:
         source = load_wild(args.resume)["wild"]
@@ -166,8 +179,11 @@ def train(args):
         model, vocab = auto.load_checkpoint(args.resume, args.device)
     else:
         model, vocab = standard_model(args.init, args.device)
-    loss = fit(model, vocab, games, args)
-    training.update(games=len(games), steps=sum(len(g["Steps"]) for g in games),
+    with args.games.open("rb") as stream:
+        loss = fit(model, vocab, offsets, args, stream)
+    if sha256(args.games) != training["games_sha256"]:
+        raise ValueError("Training data changed during training")
+    training.update(games=len(offsets), steps=steps,
                     device=args.device, epochs=args.epochs, batch_games=args.batch_games,
                     seed=args.seed, lr=args.lr, loss=loss)
     info = dict(schema=1, match_mode="wild", card_build=BUILD, version=args.version,
