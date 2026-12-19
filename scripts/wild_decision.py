@@ -25,6 +25,14 @@ def duel_row(label, match, profile="advisor"):
             f"{games // 4} 组四局交叉对战，配对 95% 区间 {low:.2%} 至 {high:.2%}。")
 
 
+def timing_row(name, match):
+    def ms(value):
+        return f"{value:.2f} 毫秒" if value is not None else "无决策记录"
+
+    return (f"{name} 主评测 · 并发对战平均决策耗时为候选 {ms(match['avgDecisionMs'])}、"
+            f"基准 {ms(match['opponentAvgDecisionMs'])}，不代表桌面提示延迟。异常率 {match['error_rate']:.2%}。")
+
+
 def comparison(label, stats):
     n = stats["games"]
     wins, other = stats["wins"], stats["baseline_wins"]
@@ -51,6 +59,8 @@ def decide(evidence, formal, desktop):
     for name, result in evidence["versions"].items():
         main = result["main"]
         main_row = duel_row(f"{name} 主评测", main)
+        if formal:
+            rows.append(timing_row(name, main))
         improved, meets_rate = main_grade(main)
         outcome = "已证明提升" if improved else "优势尚不确定"
         if desktop and ("beam_ev" in result or main["complete"] is not True):
@@ -144,6 +154,8 @@ def summary(folder):
     report = read(path)
     n = report["native"]
     return dict(games=n["valid"], wins=n["wins"], draws=n["draws"], ci95=n["seed_wr_ci95"],
+                avgDecisionMs=n["avgDecisionMs"], opponentAvgDecisionMs=n["opponentAvgDecisionMs"],
+                error_rate=report["error_rate"],
                 complete=report["complete"], profile=report["profile"], report_sha256=sha256(path),
                 candidate=report["candidate"], baseline=report["baseline"], first=report["first"],
                 seeds=report["seeds"], schedule_sha256=report["schedule_sha256"])
