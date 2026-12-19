@@ -1,5 +1,6 @@
 """Exercise the preregistration CLI through the actual advisor duel inputs."""
 from collections import Counter
+from hashlib import sha256
 import json
 from pathlib import Path
 import shutil
@@ -79,7 +80,7 @@ def test_development_cannot_replace_the_terminal_test(tmp_path):
 
     # Even changing the reported patch cannot turn the pilot into a terminal schedule.
     report = json.loads((pilot / "report.json").read_bytes())
-    report["patch_sha256"] = json.loads((balanced / "amendment.json").read_bytes())["scoring_patch_sha256"]
+    report["patch_sha256"] = sha256((ROOT / "patches/wild.patch").read_bytes()).hexdigest()
     (pilot / "report.json").write_text(json.dumps(report))
     run = subprocess.run([*CLI, "--check", "v1", "main", pilot], capture_output=True, text=True)
     assert run.returncode == 2 and "fixed plan" in run.stderr
@@ -156,10 +157,36 @@ def test_scoring_rejects_rows_reused_from_the_interrupted_run(tmp_path):
     folder = tmp_path / "main"
     folder.mkdir()
     report = json.loads((root / "pilot/v1/report.json").read_bytes())
-    report["patch_sha256"] = json.loads((root / "amendment.json").read_bytes())["scoring_patch_sha256"]
+    report["patch_sha256"] = sha256((ROOT / "patches/wild.patch").read_bytes()).hexdigest()
     (folder / "report.json").write_text(json.dumps(report))
     original = root / "evaluation/interrupted/v1/main/games.jsonl"
     row = json.loads(original.read_bytes().splitlines()[0])
     (folder / "games.jsonl").write_text(json.dumps(row, sort_keys=True) + "\n")
     run = subprocess.run([*CLI, "--check", "v1", "main", folder], capture_output=True, text=True)
-    assert run.returncode == 2 and "reused interrupted game" in run.stderr
+    assert run.returncode == 2 and "reused archived game" in run.stderr
+
+
+def test_complete_duels_from_a_voided_scoring_run_are_ineligible():
+    archive = ROOT / "docs/wild-balanced/evaluation/void-1/results/v1"
+    for phase in ("main", "beam_ev"):
+        run = subprocess.run([*CLI, "--check", "v1", phase, archive / phase], capture_output=True, text=True)
+        assert run.returncode == 2 and "reused" in run.stderr
+
+
+def test_scoring_requires_the_entire_amendment_history(tmp_path):
+    root = ROOT / "docs/wild-balanced"
+    manifest = shutil.copy(root / "amendment.json", tmp_path)
+    archive = Path("evaluation/interrupted")
+    shutil.copytree(root / archive, tmp_path / archive)
+    out = tmp_path / "inputs"
+    cmd = [*CLI, "--amendment", manifest, "--prepare", out]
+    missing = subprocess.run(cmd, capture_output=True, text=True)
+    assert missing.returncode == 2 and "amendment-2.json" in missing.stderr and not out.exists()
+
+    shutil.copy(root / "amendment-2.json", tmp_path)
+    archive = Path("evaluation/void-1")
+    copied = shutil.copytree(root / archive, tmp_path / archive)
+    games = copied / "results/v2/beam_ev/games.jsonl"
+    games.write_bytes(games.read_bytes() + b"\n")
+    corrupt = subprocess.run(cmd, capture_output=True, text=True)
+    assert corrupt.returncode == 2 and "games.jsonl" in corrupt.stderr and not out.exists()
