@@ -36,6 +36,8 @@ def valid_metrics(row):
         for value in (avg, maximum):
             if value is not None and (type(value) not in (int, float) or not 0 <= value < 2**63):
                 return False
+        if "Profile" in row and count in ("Steps", "OpponentSteps") and row.get(count) and avg is None:
+            return False
         if avg is not None and (not row.get(count) or maximum is not None and maximum < avg):
             return False
     return True
