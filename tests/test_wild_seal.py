@@ -190,3 +190,14 @@ def test_scoring_requires_the_entire_amendment_history(tmp_path):
     games.write_bytes(games.read_bytes() + b"\n")
     corrupt = subprocess.run(cmd, capture_output=True, text=True)
     assert corrupt.returncode == 2 and "games.jsonl" in corrupt.stderr and not out.exists()
+
+
+def test_unfinished_duel_without_a_report_cannot_supply_even_one_scoring_row(tmp_path):
+    archive = ROOT / "docs/wild-balanced/evaluation/void-2/results/v2/main"
+    assert not (archive / "report.json").exists()
+    rows = (archive / "games.jsonl").read_bytes().splitlines()
+    assert len(rows) == 828
+    (tmp_path / "report.json").write_text('{"complete":true}')
+    (tmp_path / "games.jsonl").write_text(json.dumps(json.loads(rows[-1]), sort_keys=True) + "\n")
+    run = subprocess.run([*CLI, "--check", "v2", "main", tmp_path], capture_output=True, text=True)
+    assert run.returncode == 2 and "reused archived game" in run.stderr and "void-2" in run.stderr

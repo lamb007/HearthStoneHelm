@@ -1,0 +1,10 @@
+{
+  "previous_amendment_sha256": "e91e194a2451b7d6684f71d2a798284bfdb3ce236a6850b3becd6d4604063e08",
+  "scoring_patch_sha256": "3a043a11d4c199114b49030a48b5fce8e2316fbf57ac4a2a61ffc7d7ccbb6570",
+  "invalidated": {
+    "revision": "37689c597c594ea4b1d3097b11e4a02c849cbb29",
+    "eligible": false,
+    "archive": "evaluation/void-2",
+    "sums_sha256": "840de3f9267e9fca1e9184808602c3e3fdabfb88e65b03e3ff78484afe1b5df3"
+  }
+}

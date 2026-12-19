@@ -17,6 +17,7 @@ PLAN_SHA = "983ed55638793b52aefe9a55b572a6ecd97104a63711f913c9d1408579c89d02"
 AMENDMENT_SHAS = (
     "9f58ee83cd24b140865b07c4f898b19a915c35443cbfcbfa02acc1a052c99513",
     "e91e194a2451b7d6684f71d2a798284bfdb3ce236a6850b3becd6d4604063e08",
+    "fd18b3b6d53f7c45b2c8470ce8ceb5cce8ff4ac79a8b77b19946abac7b0275e1",
 )
 ROOT = Path(__file__).resolve().parents[1]
 BALANCED = ROOT / "docs/wild-balanced"
@@ -116,9 +117,10 @@ def check_amendments(path):
             checksum, name = line.split("  ", 1)
             file = directory / name
             require_digest(file, checksum)
-            if file.name == "report.json":
-                if read(file)["patch_sha256"] != patch:
-                    raise ValueError(f"Unexpected archived engine in {file}")
+            if file.name == "report.json" and read(file)["patch_sha256"] != patch:
+                raise ValueError(f"Unexpected archived engine in {file}")
+            # A stopped worker can leave raw games without ever writing a report.
+            if file.name == "games.jsonl":
                 archives.append(file.parent)
         patch = record["scoring_patch_sha256"]
     require_digest(ROOT / "patches/wild.patch", patch)

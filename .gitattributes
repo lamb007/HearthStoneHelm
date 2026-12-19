@@ -34,3 +34,5 @@ docs/wild-balanced/evaluation/**/*.jsonl text eol=lf
 docs/wild-balanced/amendment.json text eol=lf
 docs/wild-balanced/amendment-*.json text eol=lf
 docs/wild-balanced/evaluation/**/sums text eol=lf
+docs/wild-balanced/evaluation/**/*.log text eol=lf
+docs/wild-balanced/evaluation/**/interrupted.utc text eol=lf

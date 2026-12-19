@@ -1,0 +1,24 @@
+Sat Dec 19 03:29:32 UTC 2026
+docs/wild-balanced/plan.json: OK
+inputs/main/archetypes.json: OK
+inputs/main/decks.json: OK
+inputs/main/pairs.json: OK
+inputs/main/schedule.jsonl: OK
+inputs/beam_ev/archetypes.json: OK
+inputs/beam_ev/decks.json: OK
+inputs/beam_ev/pairs.json: OK
+inputs/beam_ev/schedule.jsonl: OK
+docs/wild-balanced/amendment.json: OK
+docs/wild-balanced/amendment-2.json: OK
+patches/wild.patch: OK
+../first.pt: OK
+../train88c/run88/final/candidate.pt: OK
+../init/baseline.pt: OK
+983ed55638793b52aefe9a55b572a6ecd97104a63711f913c9d1408579c89d02
+name, memory.total [MiB], driver_version
+NVIDIA GeForce RTX 3080 Ti, 12288 MiB, 570.124.04
+10.0.405
+3.12.3 | packaged by Anaconda, Inc. | (main, May  6 2024, 19:46:43) [GCC 11.2.0] 2.5.1+cu124 12.4
+2026-12-19T03:29:37Z start v1-main 9200000 552 advisor
+2026-12-19T04:58:01Z end v1-main status=1 seconds=5304
+2026-12-19T04:58:01Z start v2-main 9200000 552 advisor

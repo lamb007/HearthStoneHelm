@@ -2,7 +2,7 @@
 
 [机器可读计划](plan.json)用于复核终测前固定的模型、配置、排程和样本量。开发局只估计组间波动，不参与终测、推荐或换版。训练期间没有使用留出套牌，也没有拿它们做开发对战。
 
-> [首次终测中断](evaluation/interrupted/README.md)和[随后整轮作废](evaluation/void-1/README.md)的记录均已隔离。[第一次](amendment.json)和[第二次](amendment-2.json)修订仅变更正式计分的引擎补丁摘要。下列命令按开发时的补丁核对原计划，依次验证每份修订及作废证据，再用最新修订核对正式对战。
+> [首次终测中断](evaluation/interrupted/README.md)、[整轮作废](evaluation/void-1/README.md)和[因选择冲突终止](evaluation/void-2/README.md)的记录均已隔离。[第一次](amendment.json)、[第二次](amendment-2.json)和[第三次](amendment-3.json)修订仅变更正式计分的引擎补丁摘要。下列命令按开发时的补丁核对原计划，依次验证每份修订及作废证据，再用最新修订核对正式对战。
 
 ## 输入
 
