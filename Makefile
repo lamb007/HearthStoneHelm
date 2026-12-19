@@ -83,7 +83,7 @@ test-py:
 
 test-fe:
 	@echo "🧪 Running Frontend overlay tests..."
-	node --experimental-strip-types --test $(FRONTEND_DIR)/tests/matchOverlay.test.mjs
+	node --experimental-strip-types --test $(FRONTEND_DIR)/tests/matchOverlay.test.mjs $(FRONTEND_DIR)/tests/wildEvaluation.test.mjs
 
 web:
 	@echo "🎨 Building React WebUI & syncing to $(DESKTOP_DIR)/web-dist..."

@@ -14,6 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const http = require('http');
 const { spawn, execFileSync } = require('child_process');
+const { windowsBootstrapArgs } = require('./windows-bootstrap.cjs');
 const { bindMatchOverlay } = require('./match-overlay.cjs');
 
 const IS_MAC = process.platform === 'darwin';
@@ -811,23 +812,7 @@ function runEnvInstallNode(projectRoot, mirror, emitLine, boxOnly = false) {
       args = ['run', '--no-project', '--python', '3.12', 'python', ...scriptArgs];
     } else if (IS_WIN) {
       cmd = 'powershell';
-      const joinedArgs = scriptArgs.map((a) => `'${String(a).replace(/'/g, "''")}'`).join(' ');
-      args = [
-        '-NoProfile',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-Command',
-        `$uv = Get-Command uv -ErrorAction SilentlyContinue; ` +
-          `if ($uv) { & $uv.Source run --no-project --python 3.12 python ${joinedArgs}; exit $LASTEXITCODE } ` +
-          `$py = Get-Command py -ErrorAction SilentlyContinue; ` +
-          `if ($py) { & $py.Source -3.12 ${joinedArgs}; if ($LASTEXITCODE -eq 0) { exit 0 } } ` +
-          `$py3 = Get-Command python -ErrorAction SilentlyContinue; ` +
-          `if ($py3) { & $py3.Source ${joinedArgs}; exit $LASTEXITCODE } ` +
-          `irm https://astral.sh/uv/install.ps1 | iex; ` +
-          `$uvBin = Join-Path $env:USERPROFILE '.local\\bin\\uv.exe'; ` +
-          `if (Test-Path $uvBin) { & $uvBin run --no-project --python 3.12 python ${joinedArgs}; exit $LASTEXITCODE } ` +
-          `Write-Error '未能自动准备 uv 或 Python 3.12，请检查网络后重试。'; exit 1`,
-      ];
+      args = windowsBootstrapArgs(scriptArgs);
     } else {
       cmd = '/bin/sh';
       args = [

@@ -38,14 +38,14 @@ jobs:
       - name: Sync Python dependencies & run pytest
         run: |
           uv sync --frozen
-          uv run pytest -q
+          uv run --no-sync pytest -q
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 8
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -65,6 +65,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
+      - name: Preserve LF for the pinned HearthPilot patch
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -86,6 +88,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - run: node --test desktop/tests/windows-bootstrap.test.cjs
       - run: pnpm --dir frontend install --frozen-lockfile
-      - run: node --experimental-strip-types --test frontend/tests/matchOverlay.test.mjs
+      - run: node --experimental-strip-types --test frontend/tests/matchOverlay.test.mjs frontend/tests/wildEvaluation.test.mjs
       - run: pnpm --dir frontend run build

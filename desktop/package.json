@@ -30,6 +30,7 @@
     "productName": "HearthStoneHelm",
     "files": [
       "main.cjs",
+      "windows-bootstrap.cjs",
       "match-overlay.cjs",
       "preload.cjs",
       "splash.html",
