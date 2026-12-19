@@ -201,3 +201,14 @@ def test_unfinished_duel_without_a_report_cannot_supply_even_one_scoring_row(tmp
     (tmp_path / "games.jsonl").write_text(json.dumps(json.loads(rows[-1]), sort_keys=True) + "\n")
     run = subprocess.run([*CLI, "--check", "v2", "main", tmp_path], capture_output=True, text=True)
     assert run.returncode == 2 and "reused archived game" in run.stderr and "void-2" in run.stderr
+
+
+def test_desktop_duels_match_the_same_sealed_schedule_and_native_reports():
+    root = ROOT / "docs/wild-balanced/evaluation"
+    for version in ("v1", "v2"):
+        folder = root / version / "main"
+        subprocess.run([*CLI, "--check", version, "main", folder], check=True)
+        report = json.loads((folder / "report.json").read_bytes())
+        assert json.loads((folder / "games.jsonl.summary.json").read_bytes()) == report["native"]
+        assert (report["native"]["paired_seeds"], report["native"]["valid"]) == (552, 2208)
+    assert (root / "v1/main/schedule.jsonl").read_bytes() == (root / "v2/main/schedule.jsonl").read_bytes()

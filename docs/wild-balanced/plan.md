@@ -4,6 +4,8 @@
 
 > [首次终测中断](evaluation/interrupted/README.md)、[整轮作废](evaluation/void-1/README.md)和[因选择冲突终止](evaluation/void-2/README.md)的记录均已隔离。[第一次](amendment.json)、[第二次](amendment-2.json)和[第三次](amendment-3.json)修订仅变更正式计分的引擎补丁摘要。下列命令按开发时的补丁核对原计划，依次验证每份修订及作废证据，再用最新修订核对正式对战。
 
+> [实际执行结果](evaluation/README.md)按计分前公布的[范围修订](decision.md#本轮评测范围)只运行了两版桌面主评测。下文保留最初预定的各阶段及种子范围。
+
 ## 输入
 
 - 沿用 [24 套原码](../wild-exit/evaluation/decks.json)和顺序，卡牌构建 260747、black-empire 狂野规则，HearthPilot f417243 加 [wild.patch](../../patches/wild.patch)。[首批](../wild-exit/training.json)和[本批](training.json)分别对冻结的 wild-init-v1，模型版本、权重和词表 SHA-256 见计划。
