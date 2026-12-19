@@ -36,30 +36,52 @@ def comparison(label, stats):
 CHECK = {"regression": "确认明显退步", "cleared": "已排除明显退步", "inconclusive": "证据不足，待确认"}
 
 
-def decide(evidence, formal):
+def main_grade(main):
+    improved = main["complete"] is True and main["ci95"][0] > .5
+    return improved, main["wins"] * 100 >= main["games"] * 53
+
+
+def decide(evidence, formal, desktop):
     grades, rows = {}, []
     if not formal:
         rows.append("预设示例，仅演示判定规则，不能作为换版依据。")
     rows.append("桌面主评测对战 wild-init-v1。区间下限须高于 50%，胜率至少 53% 且通过检查才达标。")
+    if desktop:
+        rows.append("本轮取消两版 Beam EV 复测。判定采用原始胜局数和未舍入的配对区间。")
     for name, result in evidence["versions"].items():
         main = result["main"]
-        improved = main["complete"] is True and main["ci95"][0] > .5
-        checks = result["rechecks"]
-        passed = (result["complete"] is True and result["status"] == "passed"
-                  and set(result["triggers"]) == checks.keys()
-                  and all(c["status"] == "cleared" for c in checks.values()))
-        meets_rate = main["wins"] * 100 >= main["games"] * 53
-        complete = main["complete"] is True and result["beam_ev"]["complete"] is True
-        eligible = improved and meets_rate and passed and complete
+        main_row = duel_row(f"{name} 主评测", main)
+        improved, meets_rate = main_grade(main)
         outcome = "已证明提升" if improved else "优势尚不确定"
+        if desktop and ("beam_ev" in result or main["complete"] is not True):
+            raise ValueError(f"{name}: expected a complete desktop main test and no Beam EV")
+        if desktop and not (improved and meets_rate):
+            if result.keys() & {"holdout", "holdout_decks", "triggers", "rechecks", "status", "complete"}:
+                raise ValueError(f"{name}: unexpected review below the main thresholds")
+            result.update(status="skipped", complete=False)
+            grades[name] = dict(improved=improved, eligible=False)
+            if not meets_rate:
+                outcome += "，未达到 53% 推荐线"
+            rows.append(main_row + outcome + "。")
+            rows.append(f"{name} 未执行留出评测和退步复验，无法判断泛化能力，不推荐。")
+            continue
+        checks = result["rechecks"]
+        reviewed = result["complete"] is True and set(result["triggers"]) == checks.keys()
+        if desktop and not reviewed:
+            raise ValueError(f"{name}: missing required rechecks")
+        passed = (reviewed and result["status"] == "passed"
+                  and all(c["status"] == "cleared" for c in checks.values()))
+        complete = main["complete"] is True and (desktop or result["beam_ev"]["complete"] is True)
+        eligible = improved and meets_rate and passed and complete
         if not complete:
             outcome += "，主评测或复测不完整"
         if not meets_rate:
             outcome += "，未达到 53% 推荐线"
         if not passed:
             outcome += "，局部退步检查未通过"
-        rows.append(duel_row(f"{name} 主评测", main) + outcome + "。")
-        rows.append(duel_row(f"{name} Beam EV 复测", result["beam_ev"], "beam_ev"))
+        rows.append(main_row + outcome + "。")
+        if not desktop:
+            rows.append(duel_row(f"{name} Beam EV 复测", result["beam_ev"], "beam_ev"))
         rows.append(comparison(f"{name} 执掌留出套牌", result["holdout"]))
         if not result["triggers"]:
             rows.append(f"{name} 未触发退步复验。")
@@ -92,9 +114,12 @@ def decide(evidence, formal):
         action, recommended = "keep", None
         rows.append("两版均未达标，维持现用版本，无需直接对战。")
     rows.append("模拟对战胜率不能直接推算天梯胜率。导入后需手动选择版本。")
-    return dict(formal=formal, grades=grades, recommended=recommended, action=action, rows=rows,
-                baseline="wild-init-v1", baseline_sha256=evidence.get("baseline_sha256"),
-                vocab_sha256=VOCAB_SHA256, versions=evidence["versions"], direct=direct)
+    decision = dict(formal=formal, grades=grades, recommended=recommended, action=action, rows=rows,
+                    baseline="wild-init-v1", baseline_sha256=evidence.get("baseline_sha256"),
+                    vocab_sha256=VOCAB_SHA256, versions=evidence["versions"], direct=direct)
+    if desktop:
+        decision["scope"] = "desktop"
+    return decision
 
 
 def save(out, decision):
@@ -130,35 +155,96 @@ def compact(stats):
                 baseline_wins=stats["baseline"]["wins"])
 
 
+def regression_evidence(args, root, model):
+    from wild_regression import analyze, read, sha256
+
+    regression = root / "regression/report.json"
+    report = read(regression)
+    if report["formal"] is not True:
+        raise ValueError(f"{root}: expected a formal regression report")
+    plan = report["plan"]
+    check = root / "recheck"
+    inputs = argparse.Namespace(version=model["version"], training=args.training, verified=args.verified,
+                                main=root / "main", holdout=root / "holdout", example=None,
+                                recheck=check if check.exists() else None, recheck_first=plan["first"],
+                                rounds=plan["rounds"])
+    rebuilt, *_ = analyze(inputs)
+    if rebuilt != report:
+        raise ValueError(f"{root}: regression report differs from raw results")
+    return plan, dict(
+        holdout=compact(report["holdout"]), rechecks={k: compact(v) for k, v in report["rechecks"].items()},
+        decks={k: compact(v) for k, v in report["decks"].items()},
+        holdout_decks={k: compact(v) for k, v in report["holdout_decks"].items()},
+        triggers=report["triggers"], status=report["status"], complete=report["complete"],
+        regression_sha256=sha256(regression), holdout_sha256=report["holdout_sha256"],
+        recheck_sha256=report["recheck_sha256"], verified_sha256=report["verified_sha256"])
+
+
+def desktop_evidence(args):
+    from wild_regression import FIRST, INITIAL_SHA, read, sha256, verify
+    from wild_seal import BALANCED, SECOND
+
+    if sha256(args.training) != sha256(SECOND):
+        raise ValueError(f"{args.training}: expected the sealed training.json")
+
+    def check(version, phase, folder):
+        # Verify the original plan, engine amendments and raw games, including rejected runs.
+        subprocess.run([sys.executable, Path(__file__).with_name("wild_seal.py"),
+                        "--verified", args.verified, "--check", version, phase, folder],
+                       check=True, stdout=subprocess.DEVNULL)
+
+    versions = {}
+    for version, root, training in (("v1", args.v1, FIRST), ("v2", args.v2, args.training)):
+        if (root / "beam_ev").exists():
+            raise ValueError(f"{root}: unexpected beam_ev in desktop inputs")
+        check(version, "main", root / "main")
+        model = read(training)
+        main = summary(root / "main")
+        result = dict(candidate_sha256=model["candidate_sha256"], training_sha256=sha256(training), main=main)
+        versions[model["version"]] = result
+        improved, meets_rate = main_grade(main)
+        if not (improved and meets_rate):
+            if any((root / phase).exists() for phase in ("holdout", "regression", "recheck")):
+                raise ValueError(f"{root}: unexpected review below the main thresholds")
+            decks = read(root / "main/report.json")["decks"]
+            result["decks"] = {k: compact(v) for k, v in decks.items()}
+            continue
+        check(version, "holdout", root / "holdout")
+        if (root / "recheck").exists():
+            check(version, "recheck", root / "recheck")
+        plan, review = regression_evidence(args, root, model)
+        reserved = read(BALANCED / "plan.json")["rechecks"][version]
+        if any(plan[k] != reserved[k] for k in ("first", "rounds")):
+            raise ValueError(f"{root}: wrong recheck plan")
+        result.update(review)
+    if not any("holdout" in result for result in versions.values()):
+        # Otherwise regression_evidence already reconstructs both training histories.
+        verify(argparse.Namespace(main=args.v1 / "main", training=args.training, verified=args.verified,
+                                  version=read(FIRST)["version"]))
+    direct = None
+    if args.direct:
+        check("v2", "direct", args.direct)
+        direct = summary(args.direct)
+    return dict(versions=versions, direct=direct, baseline_sha256=INITIAL_SHA)
+
+
 def formal_evidence(args):
     # Load the training and replay dependencies only for formal offline reconstruction.
-    from wild_regression import (FIRST, INITIAL_SHA, analyze, compare, duel_identity,
+    from wild_regression import (FIRST, INITIAL_SHA, compare, duel_identity,
                                  read, reserve, sha256)
 
     first, second = read(FIRST), read(args.training)
     versions, schedules = {}, {}
     used = [range(s, s + 1) for model in (first, second) for s in model["training"]["seeds"]]
     for root, model in ((args.v1, first), (args.v2, second)):
-        regression = root / "regression/report.json"
-        report = read(regression)
-        if report["formal"] is not True:
-            raise ValueError(f"{root}: expected a formal regression report")
-        plan = report["plan"]
-        check = root / "recheck"
-        inputs = argparse.Namespace(version=model["version"], training=args.training, verified=args.verified,
-                                    main=root / "main", holdout=root / "holdout", example=None,
-                                    recheck=check if check.exists() else None, recheck_first=plan["first"],
-                                    rounds=plan["rounds"])
-        rebuilt, *_ = analyze(inputs)
-        if rebuilt != report:
-            raise ValueError(f"{root}: regression report differs from raw results")
-        decks = read(inputs.main / "decks.json")
+        plan, review = regression_evidence(args, root, model)
+        decks = read(root / "main/decks.json")
         pairs = list(combinations(decks, 2))
-        capacity = len(pairs) + len(decks) * len(report["holdout_decks"])
+        capacity = len(pairs) + len(decks) * len(review["holdout_decks"])
         reserve(plan["first"], capacity * plan["rounds"], used)
         beam = root / "beam_ev"
         compare(beam, decks, pairs, dict(duel_identity(model), profile="beam_ev"), [])
-        for folder in (inputs.main, inputs.holdout, beam):
+        for folder in (root / "main", root / "holdout", beam):
             duel = read(folder / "report.json")
             if folder.name not in schedules:
                 reserve(duel["first"], duel["seeds"], used)
@@ -166,14 +252,8 @@ def formal_evidence(args):
             elif duel["schedule_sha256"] != schedules[folder.name]:
                 raise ValueError(f"{folder}: both versions must play the same schedule")
         versions[model["version"]] = dict(
-            candidate_sha256=model["candidate_sha256"], main=summary(inputs.main), beam_ev=summary(beam),
-            holdout=compact(report["holdout"]), rechecks={k: compact(v) for k, v in report["rechecks"].items()},
-            decks={k: compact(v) for k, v in report["decks"].items()},
-            holdout_decks={k: compact(v) for k, v in report["holdout_decks"].items()},
-            triggers=report["triggers"], status=report["status"], complete=report["complete"],
-            regression_sha256=sha256(regression), holdout_sha256=report["holdout_sha256"],
-            recheck_sha256=report["recheck_sha256"], verified_sha256=report["verified_sha256"],
-            training_sha256=sha256(FIRST if root == args.v1 else args.training))
+            candidate_sha256=model["candidate_sha256"], main=summary(root / "main"), beam_ev=summary(beam),
+            **review, training_sha256=sha256(FIRST if root == args.v1 else args.training))
     direct = None
     if args.direct:
         identity = dict(duel_identity(second), baseline=first["version"], baseline_sha256=first["candidate_sha256"],
@@ -188,6 +268,8 @@ def main():
     for name in ("example", "v1", "v2", "training", "verified", "direct"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--scope", choices=("full", "desktop"), default="full",
+                        help="Use desktop for the revised #82 evaluation with conditional holdout")
     args = parser.parse_args()
     try:
         if args.example:
@@ -197,10 +279,10 @@ def main():
         else:
             if not all((args.v1, args.v2, args.training, args.verified)):
                 parser.error("Supply --v1 --v2 --training --verified or --example")
-            evidence = formal_evidence(args)
+            evidence = desktop_evidence(args) if args.scope == "desktop" else formal_evidence(args)
         if len(evidence["versions"]) != 2:
             raise ValueError("Expected two distinct versions")
-        decision = decide(evidence, formal=not args.example)
+        decision = decide(evidence, formal=not args.example, desktop=args.scope == "desktop")
         save(args.out, decision)
         print("\n".join(decision["rows"]))
     except (ValueError, KeyError, AttributeError, IndexError, TypeError, ArithmeticError,

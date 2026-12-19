@@ -1,6 +1,7 @@
 """Exercise the release decision through its CLI, using preset outcomes."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -19,12 +20,16 @@ def version(wins, low):
                 triggers=[], rechecks={}, status="passed", complete=True)
 
 
-def decide(root, first, second, direct=None):
+def decide(root, first, second, direct=None, *, desktop=False, success=True):
     source = root / "preset.json"
     source.write_text(json.dumps(dict(versions={"first": first, "second": second}, direct=direct)))
     out = root / "out"
+    options = ["--scope", "desktop"] if desktop else []
     result = subprocess.run([sys.executable, ROOT / "scripts/wild_decision.py",
-                             "--example", source, "--out", out], capture_output=True, text=True, timeout=30)
+                             "--example", source, "--out", out, *options], capture_output=True, text=True, timeout=30)
+    if not success:
+        assert result.returncode == 2 and not out.exists() and "Traceback" not in result.stderr
+        return result.stderr
     assert result.returncode == 0, result.stderr
     return json.loads((out / "decision.json").read_bytes())
 
@@ -110,3 +115,92 @@ def test_example_refuses_impossible_or_wrong_profile_main_summary(tmp_path, inva
     result = subprocess.run([sys.executable, ROOT / "scripts/wild_decision.py", "--example", source,
                              "--out", out], capture_output=True, text=True, timeout=30)
     assert result.returncode == 2 and not out.exists()
+
+
+def test_desktop_scope_skips_review_without_rounding_either_threshold(tmp_path):
+    first = dict(main=duel(530, .5), candidate_sha256="a" * 64)
+    second = dict(main=dict(duel(52999, .500001), games=100000), candidate_sha256="b" * 64)
+    decide(tmp_path, first, second, success=False)  # Missing phases never select a different scope.
+    report = decide(tmp_path, first, second, desktop=True)
+    assert report["scope"] == "desktop" and report["action"] == "keep"
+    assert report["recommended"] is None
+    assert report["grades"]["first"] == dict(improved=False, eligible=False)
+    assert report["grades"]["second"] == dict(improved=True, eligible=False)
+    rows = "\n".join(report["rows"])
+    assert "Beam EV" in rows and "取消" in rows
+    assert "未舍入" in rows and "未达到 53%" in rows
+    for i, (name, evidence) in enumerate(report["versions"].items(), 1):
+        assert evidence["status"] == "skipped" and evidence["complete"] is False
+        assert f"{name} 未执行留出" in rows and "退步复验" in rows and "泛化" in rows
+        assert json.loads((tmp_path / f"out/v{i}.json").read_bytes())["decision"] == report
+
+
+def reviewed():
+    result = version(530, .500001)
+    del result["beam_ev"]
+    return result
+
+
+def test_desktop_scope_requires_exactly_the_triggered_phases(tmp_path):
+    skipped = dict(main=duel(520, .5))
+    cases = [
+        version(530, .501),
+        dict(main=dict(skipped["main"], complete=False)),
+        dict(skipped, holdout=reviewed()["holdout"]),
+        dict(main=reviewed()["main"]),
+        dict(reviewed(), status="pending", triggers=["A"], complete=False),
+    ]
+    for invalid in cases:
+        decide(tmp_path, skipped, invalid, desktop=True, success=False)
+    decide(tmp_path, skipped, reviewed(), duel(520, .501), desktop=True, success=False)
+    report = decide(tmp_path, skipped, reviewed(), desktop=True)
+    assert report["recommended"] == "second" and "未触发退步复验" in "\n".join(report["rows"])
+
+
+@pytest.mark.parametrize("status", ["regression", "inconclusive"])
+def test_desktop_scope_does_not_waive_regression_checks(tmp_path, status):
+    review = dict(reviewed(), triggers=["A"], status="pending" if status == "inconclusive" else status,
+                  rechecks={"A": dict(status=status, games=100, wins=40, baseline_wins=60)})
+    report = decide(tmp_path, review, reviewed(), desktop=True)
+    assert report["recommended"] == "second" and "40/100" in "\n".join(report["rows"])
+
+
+@pytest.mark.parametrize("direct,action,target", [
+    (None, "need_direct", None), (duel(520, .5), "recommend", "first"),
+    (duel(520, .500001), "recommend", "second"),
+])
+def test_desktop_scope_preserves_independent_direct_match(tmp_path, direct, action, target):
+    report = decide(tmp_path, reviewed(), reviewed(), direct, desktop=True)
+    assert report["action"] == action and report["recommended"] == target
+
+
+BALANCED = ROOT / "docs/wild-balanced"
+
+
+def desktop_cli(root, v1, v2, training=BALANCED / "training.json"):
+    return subprocess.run([sys.executable, ROOT / "scripts/wild_decision.py", "--scope", "desktop",
+                           "--training", training, "--verified", BALANCED / "verified",
+                           "--v1", v1, "--v2", v2, "--out", root / "out"],
+                          capture_output=True, text=True, timeout=180)
+
+
+def test_desktop_rejects_voided_games_and_mixed_scopes(tmp_path):
+    invalid = BALANCED / "evaluation/void-1/results"
+    mixed = desktop_cli(tmp_path, invalid / "v1", invalid / "v2")
+    assert mixed.returncode == 2 and "beam_ev" in mixed.stderr
+    incomplete = desktop_cli(tmp_path, BALANCED / "evaluation/void-2/results/v1", invalid / "v2")
+    assert incomplete.returncode == 2 and "incomplete duel" in incomplete.stderr
+    shutil.copytree(invalid / "v1/main", tmp_path / "main")
+    reused = desktop_cli(tmp_path, tmp_path, invalid / "v2")
+    assert reused.returncode == 2 and "reused archived game" in reused.stderr
+    assert not (tmp_path / "out").exists()
+
+
+def test_desktop_pins_training_manifest_even_before_review(tmp_path):
+    path = tmp_path / "training.json"
+    training = json.loads((BALANCED / "training.json").read_bytes())
+    training["training"]["games"] -= 1
+    path.write_text(json.dumps(training))
+    result = desktop_cli(tmp_path, tmp_path / "v1", tmp_path / "v2", path)
+    assert result.returncode == 2 and "training.json" in result.stderr
+    assert not (tmp_path / "out").exists()
