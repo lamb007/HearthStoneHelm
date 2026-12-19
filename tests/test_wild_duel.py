@@ -348,6 +348,24 @@ def test_cross_analysis_rejects_mixed_weights_without_scoring_the_wrong_model(tm
     assert report["native"]["paired_seeds"] == 0
 
 
+def test_native_windows_schedule_preserves_archived_bytes(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from wild_native import duel_schedule
+
+    original = ROOT / "docs/wild-exit/evaluation"
+    expected = (original / "schedule.jsonl").read_bytes()
+    output = tmp_path / "schedule.jsonl"
+
+    def windows_worker(*args, **kwargs):
+        output.write_bytes(expected.replace(b"\n", b"\r\n"))
+
+    monkeypatch.setattr(subprocess, "run", windows_worker)
+    worker = SimpleNamespace(dotnet="dotnet", worker=tmp_path / "Experiment.dll")
+    _, plan = duel_schedule(worker, original / "decks.json", 7800000, 200, output)
+    assert len(plan) == 400
+    assert output.read_bytes() == expected
+
+
 def test_offline_recheck_matches_first_wild_exit_evaluation(tmp_path):
     original = ROOT / "docs/wild-exit/evaluation"
     out = tmp_path / "analysis"

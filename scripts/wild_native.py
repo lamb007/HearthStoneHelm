@@ -27,6 +27,10 @@ def duel_schedule(worker, decks, first, seeds, output, **options):
     command = auto.worker_command(worker, "autostone-duel", match_mode="wild", decks=decks.resolve(),
                                   first=first, seeds=seeds, **options)
     subprocess.run([*command, "schedule_only=1", f"out={output.resolve()}"], cwd=EXP, check=True)
+    # .NET writes CRLF on Windows. Seal the same JSONL bytes on every platform.
+    raw = output.read_bytes()
+    if b"\r\n" in raw:
+        output.write_bytes(raw.replace(b"\r\n", b"\n"))
     plan = eval_autostone.read_results(output)
     if len(plan) != seeds * (4 if "cross_pairs" in options else 2):
         raise ValueError("Incomplete native schedule")
