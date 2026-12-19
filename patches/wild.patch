@@ -3272,10 +3272,10 @@ index 0000000..27a718a
 +}
 diff --git a/exp/tests/DirtyPriestProof.cs b/exp/tests/DirtyPriestProof.cs
 new file mode 100644
-index 0000000..df095b5
+index 0000000..e76e337
 --- /dev/null
 +++ b/exp/tests/DirtyPriestProof.cs
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,187 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -3416,6 +3416,21 @@ index 0000000..df095b5
 +                  band.HandZone.Count == i + 2 && band.HandZone.Count(c => c.Card.Id == "RLK_816t3") == 1,
 +                  "Keep Vision of Darkness after each independent Discover");
 +        }
++
++        // Aviana's full moon must reach the next Vision even when search forks during Discover.
++        var moon = Setup();
++        Generic.AddEnchantmentBlock(moon.Game, Cards.FromId("EDR_895e"), Give(moon, "EDR_895"), moon);
++        var vision = Give(moon, "RLK_816t3");
++        moon.Game.AuraUpdate();
++        Play(moon, vision);
++        var fork = moon.Game.CloneExact(history: true).Player1;
++        string offer = moon.Game.IdEntityDic[moon.Choice.Choices[0]].Card.Id;
++        Pick(fork, offer);
++        Check(fork.HandZone.Single(c => c.Card.Id == "RLK_816t3").Cost == 1,
++              "Full moon discounts the regenerated Vision after a mid-Discover clone");
++        Pick(moon, offer);
++        Check(moon.HandZone.Single(c => c.Card.Id == "RLK_816t3").Cost == 1,
++              "Resolving the fork leaves the original full moon update intact");
 +
 +        Console.WriteLine("PASS Dirty Priest");
 +        return 0;
@@ -9279,10 +9294,10 @@ index 0000000..7546a31
 +}
 diff --git a/exp/tests/TouristProof.cs b/exp/tests/TouristProof.cs
 new file mode 100644
-index 0000000..f31f037
+index 0000000..d75867b
 --- /dev/null
 +++ b/exp/tests/TouristProof.cs
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,136 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -9371,6 +9386,24 @@ index 0000000..f31f037
 +        for (int i = 0; i < 3; i++) Pick(clone, "VAC_907t3");
 +        Check(clone.Choice == null && clone.HandZone.Count == 0 && clone.Hero.Armor == 0 && clone.RemainingMana == 10,
 +            "Three refreshes on clone stop at full mana");
++        // Draw under Razorscale, then fork before the spell's two remaining choices.
++        p = Setup();
++        Play(p, "TTN_924");
++        p.UsedMana = 0;
++        Play(p, "BE_013");
++        p.UsedMana = 0;
++        Play(p, "VAC_907");
++        Pick(p, "VAC_907t1");
++        var fork = p.Game.CloneExact(history: true).Player1;
++        foreach (var branch in new[] { p, fork })
++        {
++            Pick(branch, "VAC_907t2");
++            Pick(branch, "VAC_907t2");
++            var activate = Simulation.Legal(branch.Game).OfType<ActivateOldGodTask>().Single();
++            Check(Simulation.Process(branch.Game, activate), "Activate C'Thun");
++        }
++        Check(p.Choice.Choices.SequenceEqual(fork.Choice.Choices),
++            "C'Thun ability choices keep their IDs when a draw queues Razorscale enchantments");
 +        Console.WriteLine("PASS tourist");
 +        return 0;
 +    }
@@ -21871,6 +21904,27 @@ index 72c29c3..9043045 100644
                  ?? Array.Empty<Enchantment>()) RestoreHand(actor);
              if (controller[LastBoundary] == controller.Game.Turn) return;
              var hand = controller.HandZone;
+diff --git a/fasterstone/engine/SabberStoneCore/src/Auras/Aura.cs b/fasterstone/engine/SabberStoneCore/src/Auras/Aura.cs
+index 380680e..1cc05b2 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Auras/Aura.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Auras/Aura.cs
+@@ -123,9 +123,14 @@ namespace SabberStoneCore.Auras
+ 				? new Util.SmallFastCollection(prototype.AppliedEntityIdCollection)
+ 				: new Util.SmallFastCollection();
+ 
+-			AuraUpdateInstructionsQueue = new Util.PriorityQueue<AuraUpdateInstruction>();
+-
+ 			Game = owner.Game;
++			// A suspended choice can leave zone changes queued until its spell finishes.
++			// Replay them in the same order on this game's entities only.
++			AuraUpdateInstructionsQueue = prototype.AuraUpdateInstructionsQueue is { Count: > 0 } pending
++				? pending.Clone(update => update.Src == null ? update :
++					new AuraUpdateInstruction(Game.IdEntityDic[update.Src.Id], update.Instruction))
++				: new Util.PriorityQueue<AuraUpdateInstruction>();
++
+ 			_owner = owner;
+ 			_ownerId = owner.Id;
+ 
 diff --git a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs b/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
 index 392d913..7f4502c 100644
 --- a/fasterstone/engine/SabberStoneCore/src/CardSets/Client/BuildABeast.cs
@@ -27775,6 +27829,30 @@ index a634294..98bd96e 100644
  			Events.Raise(new DeathEvent(sender));
  	    }
  
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Utils.cs b/fasterstone/engine/SabberStoneCore/src/Model/Utils.cs
+index 72d5e36..5cd7403 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/Utils.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/Utils.cs
+@@ -313,6 +313,19 @@ namespace SabberStoneCore.Model
+ 				Count++;
+ 			}
+ 
++			public PriorityQueue<TValue> Clone(Func<TValue, TValue> map)
++			{
++				var copy = new PriorityQueue<TValue>();
++				Node tail = copy._head;
++				for (Node node = _head.Next; node != null; node = node.Next)
++				{
++					tail.Next = new Node(map(node.Value), node.Key);
++					tail = tail.Next;
++					copy.Count++;
++				}
++				return copy;
++			}
++
+ 			public TValue Dequeue()
+ 			{
+ 				Node node = _head.Next;
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/WildPool.cs b/fasterstone/engine/SabberStoneCore/src/Model/WildPool.cs
 new file mode 100644
 index 0000000..9504641
