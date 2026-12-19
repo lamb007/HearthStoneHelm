@@ -7,10 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build & publish (e.g. v1.2.5)"
+        description: "Release tag to build & publish (e.g. v1.3.0-rc.1)"
         required: true
         type: string
-        default: "v1.2.5"
       prerelease:
         description: "Mark this GitHub Release as a pre-release"
         required: false
@@ -18,10 +17,11 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   PYTHONUTF8: "1"
+  OMP_NUM_THREADS: "2"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -31,7 +31,7 @@ jobs:
   build-macos:
     name: Build & Verify macOS Apple Silicon (arm64)
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 60
     outputs:
       release_tag: ${{ steps.meta.outputs.release_tag }}
       app_version: ${{ steps.meta.outputs.app_version }}
@@ -47,11 +47,12 @@ jobs:
       - name: Resolve release tag & version
         id: meta
         shell: bash
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || exit 1
+          if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            test "$(git rev-list -1 "refs/tags/$TAG")" = "$GITHUB_SHA"
           fi
           VERSION="${TAG#v}"
           echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
@@ -78,7 +79,7 @@ jobs:
         with:
           version: 8
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -89,7 +90,7 @@ jobs:
           pnpm --dir desktop install --frozen-lockfile
 
       - name: Run Frontend overlay tests
-        run: node --experimental-strip-types --test frontend/tests/matchOverlay.test.mjs
+        run: node --experimental-strip-types --test frontend/tests/matchOverlay.test.mjs frontend/tests/wildEvaluation.test.mjs
 
       - name: Sync version into desktop/package.json
         shell: bash
@@ -165,12 +166,14 @@ jobs:
   build-windows:
     name: Build & Verify Windows (x64)
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     outputs:
       release_tag: ${{ steps.meta.outputs.release_tag }}
       app_version: ${{ steps.meta.outputs.app_version }}
 
     steps:
+      - name: Preserve LF for the pinned HearthPilot patch
+        run: git config --global core.autocrlf false
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -180,11 +183,12 @@ jobs:
       - name: Resolve release tag & version
         id: meta
         shell: bash
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || exit 1
+          if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            test "$(git rev-list -1 "refs/tags/$TAG")" = "$GITHUB_SHA"
           fi
           VERSION="${TAG#v}"
           echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
@@ -212,20 +216,10 @@ jobs:
         with:
           version: 8
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-
-      - name: Install Frontend & Desktop dependencies
-        shell: bash
-        run: |
-          pnpm --dir frontend install --frozen-lockfile
-          pnpm --dir desktop install --frozen-lockfile
-
-      - name: Run Frontend overlay tests
-        shell: bash
-        run: node --experimental-strip-types --test frontend/tests/matchOverlay.test.mjs
 
       - name: Sync version into desktop/package.json
         shell: bash
@@ -239,21 +233,9 @@ jobs:
             fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n", "utf8");
           ' "$VERSION"
 
-      - name: Build Windows Setup & Portable EXE
-        shell: bash
-        run: |
-          if command -v make >/dev/null 2>&1; then
-            make release-win
-          else
-            pnpm --dir desktop run dist:win
-            uv run --no-sync python -c "import glob, sys, os; files = [p for p in ['desktop/release/win-unpacked/HearthStoneHelm.exe', *glob.glob('desktop/release/HearthStoneHelm-Portable-*-win-x64.exe')] if os.path.isfile(p)]; assert files, 'No Windows binaries found'; missing = [p for p in files if b'requireAdministrator' not in open(p, 'rb').read()]; [print(f'  OK requireAdministrator: {p}') for p in files if p not in missing]; sys.exit(f'Missing requireAdministrator in {missing}') if missing else None"
-            mkdir -p dist/win
-            cp -f desktop/release/HearthStoneHelm-Setup-*-win-x64.exe dist/win/
-            cp -f desktop/release/HearthStoneHelm-Portable-*-win-x64.exe dist/win/
-            uv run --no-sync python -c "import glob, hashlib, os; files = sorted(glob.glob('dist/win/*.exe')); lines = [f'{hashlib.sha256(open(f, \"rb\").read()).hexdigest()}  {os.path.basename(f)}' for f in files]; open('dist/win/SHA256SUMS.txt', 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n'); print('\n'.join(lines))"
-          fi
-          ls -lh dist/win/
-          cat dist/win/SHA256SUMS.txt
+      - name: Build and verify Windows Setup and Portable EXE
+        shell: pwsh
+        run: ./scripts/build_windows.ps1
 
       - name: Upload Windows release artifacts
         uses: actions/upload-artifact@v4
@@ -263,6 +245,8 @@ jobs:
           if-no-files-found: error
 
   publish-release:
+    permissions:
+      contents: write
     name: Publish GitHub Release (macOS & Windows)
     needs: [build-macos, build-windows]
     runs-on: ubuntu-latest
@@ -290,40 +274,21 @@ jobs:
           SIGNED="${{ needs.build-macos.outputs.signed_mode }}"
 
           cat release-assets/mac/SHA256SUMS.txt release-assets/win/SHA256SUMS.txt > release-assets/SHA256SUMS.txt
-          SHA_BLOCK="$(cat release-assets/SHA256SUMS.txt)"
 
+          (cd release-assets/mac && shasum -a 256 -c SHA256SUMS.txt)
+          (cd release-assets/win && sha256sum -c SHA256SUMS.txt)
           cat <<EOF > release_notes.md
-          ## HearthStoneHelm · 炉石星舵 ${TAG}
+          ## HearthStoneHelm $TAG · 炉石星舵
 
-          面向 **macOS Apple Silicon（`arm64`）** 与 **Windows 10 / 11（`x64`）** 双端的《炉石传说》决策与智能自动化桌面客户端（**双端标准天梯实机验证通过**，支持全自动挂机、只读 AI 提示浮窗与拟人化交互）。
+          Windows 新增狂野只读 AI 提示，支持导入与回滚狂野模型包。玩家自行排队、换牌和出牌。
+          本次发布只包含客户端。首次启动需要联网准备依赖和标准权重，狂野提示需要单独导入兼容的 .hsm 文件。
+          本次构建未做真实天梯验证。
 
-          ### 安装说明 · Windows 10 / 11（x64）
-          1. 下载 **`HearthStoneHelm-Setup-${VER}-win-x64.exe`**（标准安装包）或 **`HearthStoneHelm-Portable-${VER}-win-x64.exe`**（绿色便携版）；
-          2. 安装包与便携版均已内嵌 **`requireAdministrator`** 提权清单，双击运行后在 UAC 弹窗点击「是」即自动以管理员身份启动（确保鼠标点击、全局急停 `Ctrl + Q` 与一键拉起炉石盒子可用）；
-          3. 在 **作战中枢** 可自由切换三种决策模式：**HearthPilot 本地模型**、**盒子 DOM（9222 直读）**、**盒子 OCR**，支持一键「启动盒子 / 校验区域 / 校准推荐区域 / 对齐 1920×1080」与盒子掉线自动重拉守护。
+          - Windows x64 可选 HearthStoneHelm-Setup-$VER-win-x64.exe 或 HearthStoneHelm-Portable-$VER-win-x64.exe。未做发布者签名，运行时会申请管理员权限。
+          - macOS Apple Silicon 可选 HearthStoneHelm-$VER-arm64.dmg 或 HearthStoneHelm-$VER-arm64-mac.zip。签名方式为 $SIGNED。
+          - [编译和校验指南](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/build-windows.md) · [狂野只读提示](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/wild-advisor.md) · [对应源码](https://github.com/$GITHUB_REPOSITORY/tree/$TAG)
 
-          ### 安装说明 · macOS Apple Silicon（arm64）
-          1. 下载 **`HearthStoneHelm-${VER}-arm64.dmg`**（或 `HearthStoneHelm-${VER}-arm64-mac.zip`）；
-          2. 将 **`HearthStoneHelm.app`** 拖入 `/Applications` 并启动；
-          3. 首次启动会自动弹出 **3 步新手引导**：依次完成 macOS 辅助功能 / 屏幕录制授权与依赖一键下载（支持清华 TUNA / 中科大 USTC / 官方源），内置 PyTorch Metal MPS 加速。
-          EOF
-
-          if [ "$SIGNED" = "adhoc" ]; then
-            cat <<'EOF' >> release_notes.md
-
-          > **macOS 首次打开提示（Ad-Hoc 签名版本）**：若 macOS 提示“无法验证开发者”或“应用已损坏”，在终端执行一次以下命令解除隔离标记即可正常打开：
-          > ```bash
-          > xattr -cr /Applications/HearthStoneHelm.app
-          > ```
-          EOF
-          fi
-
-          cat <<EOF >> release_notes.md
-
-          ### SHA-256 Checksums
-          \`\`\`text
-          ${SHA_BLOCK}
-          \`\`\`
+          下载后请用附件 SHA256SUMS.txt 核对文件。
           EOF
 
       - name: Publish GitHub Release
@@ -332,8 +297,10 @@ jobs:
           tag_name: ${{ needs.build-macos.outputs.release_tag }}
           name: HearthStoneHelm ${{ needs.build-macos.outputs.release_tag }} (macOS & Windows)
           body_path: release_notes.md
-          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
-          make_latest: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease) && 'false' || 'true' }}
+          target_commitish: ${{ github.sha }}
+          fail_on_unmatched_files: true
+          prerelease: ${{ inputs.prerelease || contains(needs.build-macos.outputs.release_tag, '-') }}
+          make_latest: ${{ (inputs.prerelease || contains(needs.build-macos.outputs.release_tag, '-')) && 'false' || 'true' }}
           generate_release_notes: true
           files: |
             release-assets/mac/HearthStoneHelm-*-arm64.dmg

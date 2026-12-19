@@ -1063,7 +1063,7 @@ function configureAboutPanel() {
       copyright: 'AGPL-3.0 · 仅供离线博弈 AI 与桌面工程学习研究',
       credits:
         '支持 macOS Apple Silicon 与 Windows x64 双端：内置 HearthPilot 神经搜索推理层、Windows 炉石盒子 DOM/OCR 模式、浮窗与拟人化交互。',
-      website: 'https://github.com/xingbofeng/HearthStoneHelm',
+      website: 'https://github.com/lamb007/HearthStoneHelm',
     });
   } catch {
     // ignore on platforms without native about panel
@@ -1220,7 +1220,7 @@ function buildAppMenu() {
                       '• macOS Apple Silicon：HearthPilot 本地神经搜索（.NET 10 + PyTorch Metal MPS）\n' +
                       '• Windows x64：支持 HearthPilot、炉石盒子 DOM（9222 直读）与盒子 OCR 三模式\n' +
                       '• 协议：AGPL-3.0（仅供技术学习与离线 AI 研究）\n' +
-                      '• 仓库：https://github.com/xingbofeng/HearthStoneHelm',
+                      '• 仓库：https://github.com/lamb007/HearthStoneHelm',
                   });
                 },
               },

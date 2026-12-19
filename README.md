@@ -4,7 +4,7 @@
   <p><strong>面向 macOS Apple Silicon 和 Windows x64 的《炉石传说》决策与桌面客户端</strong></p>
   <p><strong>简体中文</strong> · <a href="README_EN.md">English</a></p>
   <p>
-    <a href="https://github.com/xingbofeng/HearthStoneHelm/releases/latest"><img src="https://img.shields.io/github/v/release/xingbofeng/HearthStoneHelm?display_name=tag&label=Latest%20Release&color=16a34a" alt="Latest Release" /></a>
+    <a href="https://github.com/lamb007/HearthStoneHelm/releases"><img src="https://img.shields.io/github/v/release/lamb007/HearthStoneHelm?include_prereleases&display_name=tag&label=Latest%20Release&color=16a34a" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/Standard%20Ladder-Legend%20Proven%20%E5%B7%B2%E4%B8%8A%E4%BC%A0%E8%AF%B4-f59e0b" alt="Standard Ladder: Legend Proven" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
     <img src="https://img.shields.io/badge/Platform-macOS%20arm64%20%26%20Windows%20x64-0f172a" alt="Platform: macOS arm64 & Windows x64" />
@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/badge/Engine-HearthPilot%20%2B%20Box%20DOM%2FOCR-ea580c" alt="HearthPilot + Box DOM/OCR" />
   </p>
   <p>
-    <a href="https://github.com/xingbofeng/HearthStoneHelm/releases/latest"><strong>⬇️ 下载最新版客户端（GitHub Releases）</strong></a>
+    <a href="https://github.com/lamb007/HearthStoneHelm/releases"><strong>⬇️ 下载最新版客户端（GitHub Releases）</strong></a>
   </p>
 </div>
 
@@ -55,6 +55,8 @@
 
 ## 从源码开始
 
+**[Windows 编译、打包与校验指南](docs/build-windows.md)** 覆盖新电脑环境准备、安装版与便携版构建、试用模型迁移和更新。
+
 首次克隆请使用 `git clone --recurse-submodules <仓库地址>`。已有工作区在拉取更新后执行 `git submodule update --init --recursive`。详见[上游版本与同步流程](docs/upstreams.md)。 编译或运行前请执行 `python scripts/prepare_pilot.py` 应用狂野引擎补丁。
 
 Windows 玩家可在主控台使用[狂野只读 AI 提示](docs/wild-advisor.md)。手动选择套牌和导入的狂野模型后，自行排队、换牌和操作。换版前可查看[狂野通用模型的评测结果与建议](docs/wild-balanced/README.md)。
@@ -69,7 +71,7 @@ Windows 玩家可在主控台使用[狂野只读 AI 提示](docs/wild-advisor.md
 
 ### Windows 快速开始
 
-1. **下载安装包**：前往 [GitHub Latest Release](https://github.com/xingbofeng/HearthStoneHelm/releases/latest) 下载 `HearthStoneHelm-Setup-*-win-x64.exe`（标准安装版）或 `HearthStoneHelm-Portable-*-win-x64.exe`（绿色便携版），双击后在 UAC 弹窗点击「是」以管理员身份启动（确保鼠标点击、全局急停 `Ctrl + Q` 与一键拉起炉石盒子全部正常生效）。
+1. **下载安装包**：前往 [GitHub Releases](https://github.com/lamb007/HearthStoneHelm/releases) 下载 `HearthStoneHelm-Setup-*-win-x64.exe`（标准安装版）或 `HearthStoneHelm-Portable-*-win-x64.exe`（绿色便携版），双击后在 UAC 弹窗点击「是」以管理员身份启动（确保鼠标点击、全局急停 `Ctrl + Q` 与一键拉起炉石盒子全部正常生效）。
 2. **首次环境向导**：在初始化向导中按需选择 **「仅安装盒子模式」**（轻量快速，无需 `.NET 10` / `PyTorch`）或 **「安装完整 HearthPilot 环境」**（支持清华 TUNA / 中科大 USTC / 官方源）。
 3. **选择决策模式**：
    - **盒子 DOM（推荐 · 端口 `9222`）**：点击 **「启动盒子」** 一键带 `--remote-debugging-port=9222` 拉起网易炉石传说盒子，直接读取 CEF DOM 推荐文本（毫秒级、免 OCR）；支持 **「对齐 1920×1080」** 与 **「校验区域」**。
@@ -77,17 +79,13 @@ Windows 玩家可在主控台使用[狂野只读 AI 提示](docs/wild-advisor.md
    - **HearthPilot 本地模型**：直接读取 `Power.log` 本地推理，无需炉石盒子，支持自动操作与只读 AI 提示浮窗（默认 CPU，已有可用 CUDA 版 PyTorch 时可在「定时与系统」切换）。
 4. **盒子掉线守护**：在「定时与系统」开启常驻守护后，若盒子在挂机期间闪退、无响应或 `9222` 调试端口断开，系统会自动终止异常进程、按当前模式重拉盒子并续跑挂机。
 
-从源码启动与本地构建（Python 3.12 + pnpm 8）：
+从源码构建时，在已安装 Git、uv、.NET 10 SDK、Node.js 22 和 pnpm 8 的 Windows x64 环境运行[打包脚本](scripts/build_windows.ps1)。
 
 ```powershell
-py -3.12 scripts/env_bootstrap.py --box-only --mirror tuna  # 需要 HearthPilot 时去掉 --box-only
-pnpm --dir frontend install --frozen-lockfile
-pnpm --dir desktop install --frozen-lockfile
-pnpm --dir desktop run build:web
-pnpm --dir desktop start
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 ```
 
-Windows 安装包由 `make release-win`（或 `pnpm --dir desktop run dist:win`）生成；本地无符号链接权限时使用 `make build-win-local`（或 `pnpm --dir desktop run dist:win:local`），均会自动通过 `afterPack.cjs` 注入并校验 `requireAdministrator` 清单。
+安装包、便携版和校验值保存在 `dist\win`。添加 `-Unpacked` 可只生成目录版。首次启动需要联网配置运行环境，狂野模型包需单独导入。
 
 ---
 
@@ -133,7 +131,7 @@ python3 scripts/env_bootstrap.py --mirror official
 
 #### 方式一：直接下载桌面客户端安装包（推荐 · macOS & Windows 双端）
 
-- **前往 [GitHub Latest Release](https://github.com/xingbofeng/HearthStoneHelm/releases/latest) 下载最新版安装包**：
+- **前往 [GitHub Releases](https://github.com/lamb007/HearthStoneHelm/releases) 下载最新版安装包**：
   - **macOS Apple Silicon**：下载 `HearthStoneHelm-*-arm64.dmg`（或 `*-arm64-mac.zip`），打开后将 **炉石星舵（`HearthStoneHelm.app`）** 拖入 `/Applications` 双击运行即可；
   - **Windows 10 / 11（x64）**：下载 `HearthStoneHelm-Setup-*-win-x64.exe`（安装版）或 `HearthStoneHelm-Portable-*-win-x64.exe`（便携版），双击并在 UAC 弹窗点击「是」以管理员身份启动。
 - **源码直接启动客户端**：
@@ -275,7 +273,7 @@ HearthStoneHelm/
 ### 1. 开发前提
 
 - **Python / 后端**：[uv](https://docs.astral.sh/uv/)（自动托管 Python 3.12 与 `.venv`）、`.NET 10 SDK (>= 10.0.402)`
-- **前端 / 桌面端**：Node.js 20+ 与 `pnpm`（首次拉库分别执行 `pnpm --dir frontend install` 与 `pnpm --dir desktop install`）
+- **前端 / 桌面端**：Node.js 22 与 `pnpm 8`（首次拉库分别执行 `pnpm --dir frontend install` 与 `pnpm --dir desktop install`）
 
 ### 2. 常用 `Makefile` 命令
 
