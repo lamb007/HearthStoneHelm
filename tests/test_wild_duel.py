@@ -5,6 +5,7 @@ import os
 import sys
 import json
 import shutil
+import socket
 import subprocess
 from pathlib import Path
 
@@ -35,6 +36,52 @@ def test_native_duel_can_plan_paired_seats_without_models(tmp_path, decks):
         (42, 1, "海盗战", "暗牧"), (42, 2, "海盗战", "暗牧"),
         (43, 1, "暗牧", "海盗战"), (43, 2, "暗牧", "海盗战"),
     ]
+
+
+@pytest.mark.parametrize("mode, cross", [("wild", True), ("wild", False), ("standard", False)])
+def test_only_wild_cross_failures_log_stack_and_chosen_legal_indices(tmp_path, decks, mode, cross):
+    output = tmp_path / "games.jsonl"
+    if mode == "standard":
+        decks = EXP / "standard-decks-v3722.json"
+    args = [f"match_mode={mode}", f"decks={decks}", "workers=4", "first=42", "seeds=1",
+            "opp_meta_spec=", "opp_tf=", f"out={output}"]
+    if cross:
+        pairs = tmp_path / "pairs.json"
+        pairs.write_text('[["海盗战", "暗牧"]]', encoding="utf-8")
+        args += [f"cross_pairs={pairs}", "model_sha256=candidate", "opp_model_sha256=baseline"]
+
+    # The local v5 opponent can finish its mulligan before the candidate's first connection fails.
+    with socket.socket() as endpoint:
+        endpoint.bind(("127.0.0.1", 0))
+        model = f"gpu:127.0.0.1:{endpoint.getsockname()[1]}/0"
+        result = subprocess.run(["dotnet", "run", "-c", "Release", "--", "autostone-duel",
+                                 f"model={model}", *args], cwd=EXP, capture_output=True,
+                                encoding="utf-8", timeout=120)
+    assert result.returncode == 1, result.stderr
+    stats = json.loads(result.stdout.splitlines()[-1])
+    games = 4 if cross else 2
+    assert stats["valid"] == 0 and stats["errors"] == stats["games"] == games
+    rows = [json.loads(line) for line in output.read_bytes().splitlines()]
+    errors = result.stderr.split("seed 42 seat ")[1:]
+    assert len(rows) == len(errors) == games
+    mulligans = []
+    for block in errors:
+        header, *details = block.splitlines()
+        seat = int(header[0])
+        assert header[1:].startswith(": SocketException: ")
+        if cross:
+            assert "System.Net.Sockets." in block
+            ownership, indices = details[0].split(" legal_indices=")
+            row, = (r for r in rows if r["Seat"] == seat and ownership == f'ownership={r["Ownership"]}')
+            actions = json.loads(indices)
+            mulligans.append(len(actions))
+            assert all(i >= 0 for i in actions)
+        else:
+            assert not details
+            row, = (r for r in rows if r["Seat"] == seat)
+        assert header[3:] == row["Error"]
+    if cross:
+        assert sorted(mulligans) == [0, 0, 1, 1]
 
 
 CANDIDATE = os.getenv("HELM_WILD_CANDIDATE")
@@ -196,6 +243,7 @@ def test_cpu_cross_duel_uses_requested_pair_and_keeps_both_ownerships(tmp_path, 
     result = duel(decks, out, "--candidate", CANDIDATE, "--baseline", BASELINE, "--workers", "4",
                   "--cross", "--profile", "advisor", "--seeds", "1", "--pairs", pairs)
     assert result.returncode == 0, result.stderr
+    assert "legal_indices=" not in result.stderr
     rows = [json.loads(line) for line in (out / "games.jsonl").read_bytes().splitlines()]
     assert sorted((r["Seed"], r["Ownership"], r["Seat"], r["Primary"], r["Opponent"]) for r in rows) == [
         (42, 0, 1, "暗牧", "海盗战"), (42, 0, 2, "暗牧", "海盗战"),
