@@ -25,9 +25,9 @@ dotnet run --project hearthpilot/exp -c Release -- wild-selfplay decks=runs/loca
 python -m unittest discover -s tests -p test_wild_collect.py
 ```
 
-## 固定 24 套训练套牌（#73）
+## 生成固定的 24 套训练牌表
 
-用下列命令为原生自博弈与双模型评测生成同一份牌表。沿用 [#71 的复验环境](wild24/71.md)，在 HearthPilot `f417243` 应用项目补丁，使用卡牌构建 260747、`black-empire` 和狂野对局模式。
+为原生自博弈与双模型评测生成同一份牌表。使用打过项目补丁的 HearthPilot、卡牌构建 260747 和狂野对局模式。
 
 ```sh
 python scripts/prepare_pilot.py
@@ -39,8 +39,14 @@ python -m pytest -q tests/test_wild_decks.py tests/test_wild_selfplay.py tests/t
 
 `manifest.json` 记录上游提交、项目补丁与牌表的 SHA-256、构建和对局模式。每套保留套牌格式、职业、英雄外观 DBF ID、主备牌 DBF ID 与数量，备牌的 `owner` 表示所属主牌，含奇利亚斯的模块与外观。单列排除的霍格宇宙战有 6 张缺卡，三条备牌记录都属于奇利亚斯，乐队经理需要的三张备牌全部缺失。
 
-用 `--samples` 可检查原始 Markdown 的另一份副本。工具核对 25 组名称与原码及目标顺序，再用同一导入器重读生成的牌表。名单、构筑、版本或导入检查失败时，命令以状态码 2 退出，保留已有输出。请只在命令成功后使用生成的牌表。镜像对战和卡牌效果另按 [#71](wild24/71.md) 的命令复验。
+用 `--samples` 可检查原始 Markdown 的另一份副本。工具核对 25 组名称与原码及目标顺序，再用同一导入器重读生成的牌表。名单、构筑、版本或导入检查失败时，命令以状态码 2 退出，保留已有输出。请只在命令成功后使用生成的牌表。按[套牌检查指南](wild-advisor.md)复验镜像对战和卡牌效果。
 
-## 狂野留出套牌（#86）
+## 准备狂野留出套牌
 
-[来源、筛选和封存复核](wild-balanced/holdout/README.md)包含 12 套独立公开构筑及排除清单。只用于正式留出评测，不加入训练或开发。构筑判重按引擎的卡牌身份合并重印版本，原码及导入报告中的印刷版本保持不变。
+将独立采集的构筑保存为 UTF-8 JSON 数组，每项包含非空字符串 `name`、`code` 和 `source`。留出套牌仅用于检验泛化能力，避免用于训练和开发。判重时按引擎卡牌身份合并重印版本，保留原码。
+
+```sh
+python scripts/wild_holdout.py --sources runs/sources.json --out runs/holdout
+```
+
+命令会检查固定的训练套牌和已有留出牌表。若要排除额外训练中出现的构筑，请用 `--training` 提供对应的 ExIt 训练清单。检查输出的 `manifest.json` 中的排除原因和缺口，再使用生成的 `decks.json`。

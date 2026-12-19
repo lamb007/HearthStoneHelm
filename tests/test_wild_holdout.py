@@ -9,10 +9,10 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-TRAINING = ROOT / "docs/wild-exit/training.json"
-SEEN = json.loads((ROOT / "docs/wild-exit/evaluation/decks.json").read_bytes())
-VARIANTS = json.loads((ROOT / "docs/wild-run/wpool.json").read_bytes())
-OTHER = json.loads((ROOT / "docs/wild-run/holdout.json").read_bytes())
+TRAINING = ROOT / "fixtures/wild-exit/training.json"
+SEEN = json.loads((ROOT / "fixtures/wild-exit/evaluation/decks.json").read_bytes())
+VARIANTS = json.loads((ROOT / "fixtures/wild-run/wpool.json").read_bytes())
+OTHER = json.loads((ROOT / "fixtures/wild-run/holdout.json").read_bytes())
 pytestmark = pytest.mark.skipif(not shutil.which("dotnet"), reason="requires .NET 10")
 
 

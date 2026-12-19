@@ -137,8 +137,8 @@ def test_even_complete_report_needs_matching_evidence(tmp_path):
 
 
 def test_small_fixture_cannot_become_formal_by_claiming_weight_checks(tmp_path):
-    training = ROOT / "docs/wild-exit/training.json"
-    pool = ROOT / "docs/wild-exit/evaluation/decks.json"
+    training = ROOT / "fixtures/wild-exit/training.json"
+    pool = ROOT / "fixtures/wild-exit/evaluation/decks.json"
     manifest = tmp_path / "manifest.json"
     put(manifest, {"accepted": {"new": {"code": "fake"}}, "shortfall": 0, "weights_verified": True})
     result = subprocess.run([sys.executable, ROOT / "scripts/wild_regression.py",

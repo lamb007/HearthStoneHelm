@@ -236,7 +236,7 @@ def test_malformed_native_metrics_do_not_discard_other_valid_results(tmp_path, d
 def test_cross_schedule_rotates_all_24_verified_decks_equally(tmp_path):
     from collections import Counter, defaultdict
 
-    source = ROOT / "docs/wild-exit/evaluation/decks.json"
+    source = ROOT / "fixtures/wild-exit/evaluation/decks.json"
     out = tmp_path / "plan"
     result = duel(source, out, "--cross", "--schedule-only", "--seeds", "276")
     assert result.returncode == 0, result.stderr
@@ -352,7 +352,7 @@ def test_native_windows_schedule_preserves_archived_bytes(tmp_path, monkeypatch)
     from types import SimpleNamespace
     from wild_native import duel_schedule
 
-    original = ROOT / "docs/wild-exit/evaluation"
+    original = ROOT / "fixtures/wild-exit/evaluation"
     expected = (original / "schedule.jsonl").read_bytes()
     output = tmp_path / "schedule.jsonl"
 
@@ -367,7 +367,7 @@ def test_native_windows_schedule_preserves_archived_bytes(tmp_path, monkeypatch)
 
 
 def test_offline_recheck_matches_first_wild_exit_evaluation(tmp_path):
-    original = ROOT / "docs/wild-exit/evaluation"
+    original = ROOT / "fixtures/wild-exit/evaluation"
     out = tmp_path / "analysis"
     result = duel(original / "decks.json", out, "--analyze-only", original / "games.jsonl",
                   "--first", "7800000", "--seeds", "200")
@@ -390,7 +390,7 @@ def test_cpu_cross_beam_keeps_original_budget_when_swapping_same_weight_slots(tm
     report = json.loads((out / "report.json").read_bytes())
     assert report["candidate_sha256"] == report["baseline_sha256"]
     assert (report["profile"], report["candidate_slot"], report["baseline_slot"]) == ("beam_ev", 1, 0)
-    original = json.loads((ROOT / "docs/wild-exit/evaluation/report.json").read_bytes())
+    original = json.loads((ROOT / "fixtures/wild-exit/evaluation/report.json").read_bytes())
     assert report["search"] == report["baseline_search"] == dict(original["search"], ev_prior_lambda=0)
     rows = [json.loads(line) for line in (out / "games.jsonl").read_bytes().splitlines()]
     assert report["complete"] and len(rows) == 4
@@ -430,7 +430,7 @@ def test_duel_profiles_are_exclusive_to_cross_protocol(tmp_path, decks):
 
 
 def test_profiled_cross_replay_requires_timing_for_each_active_side(tmp_path):
-    main = ROOT / "docs/wild-balanced/evaluation/v2/main"
+    main = ROOT / "fixtures/wild-balanced/evaluation/v2/main"
     with (main / "games.jsonl").open(encoding="utf-8") as stream:
         games = [game for game in map(json.loads, stream) if game["Seed"] == 9200000]
     assert games[0]["Steps"] > 0 and games[1]["OpponentSteps"] > 0

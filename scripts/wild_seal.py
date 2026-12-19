@@ -21,10 +21,10 @@ AMENDMENT_SHAS = (
     "fd18b3b6d53f7c45b2c8470ce8ceb5cce8ff4ac79a8b77b19946abac7b0275e1",
 )
 ROOT = Path(__file__).resolve().parents[1]
-BALANCED = ROOT / "docs/wild-balanced"
-FIRST = ROOT / "docs/wild-exit/training.json"
+BALANCED = ROOT / "fixtures/wild-balanced"
+FIRST = ROOT / "fixtures/wild-exit/training.json"
 SECOND = BALANCED / "training.json"
-DECKS = ROOT / "docs/wild-exit/evaluation/decks.json"
+DECKS = ROOT / "fixtures/wild-exit/evaluation/decks.json"
 
 
 def draw(decks):
@@ -265,7 +265,9 @@ def build_plan(args, inputs, models, pilot_patch):
     engine = {k: identity[k] for k in ("hearthpilot", "patch_sha256", "engine", "match_mode", "card_build")}
     files = [FIRST, SECOND, BALANCED / "training-games.csv", BALANCED / "holdout/manifest.json",
              BALANCED / "holdout/sources.json", BALANCED / "holdout/decks.json", DECKS]
-    checksums = {path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest() for path in files}
+    # The signed-off plan identifies inputs by their original names, independent of storage.
+    checksums = {f"docs/{path.relative_to(ROOT / 'fixtures').as_posix()}": sha256(path.read_bytes()).hexdigest()
+                 for path in files}
     verified = read(args.verified / "manifest.json")
     if {m["version"]: m["candidate_sha256"] for m in models.values()} != verified["models"]:
         raise ValueError("Training manifests differ from verified models")

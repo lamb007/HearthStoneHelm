@@ -99,7 +99,7 @@ def test_claimed_pass_without_verified_raw_records_cannot_be_released(tmp_path, 
     out = tmp_path / "out"
     result = subprocess.run([sys.executable, ROOT / "scripts/wild_decision.py",
                              "--v1", tmp_path, "--v2", tmp_path, "--verified", tmp_path,
-                             "--training", ROOT / "docs/wild-exit/training.json", "--out", out],
+                             "--training", ROOT / "fixtures/wild-exit/training.json", "--out", out],
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 2 and not out.exists()
     assert "Traceback" not in result.stderr
@@ -174,7 +174,7 @@ def test_desktop_scope_preserves_independent_direct_match(tmp_path, direct, acti
     assert report["action"] == action and report["recommended"] == target
 
 
-BALANCED = ROOT / "docs/wild-balanced"
+BALANCED = ROOT / "fixtures/wild-balanced"
 
 
 def desktop_cli(root, v1, v2, training=BALANCED / "training.json"):

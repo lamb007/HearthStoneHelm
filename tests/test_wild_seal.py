@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = [sys.executable, str(ROOT / "scripts/wild_seal.py")]
-DECKS = ROOT / "docs/wild-exit/evaluation/decks.json"
+DECKS = ROOT / "fixtures/wild-exit/evaluation/decks.json"
 
 
 def test_pilot_draw_balances_training_decks_without_mirrors(tmp_path):
@@ -25,7 +25,7 @@ def test_fixed_pools_keep_holdout_separate_and_cross_every_opponent(tmp_path):
     out = tmp_path / "inputs"
     subprocess.run([*CLI, "--prepare", out], check=True)
     main = json.loads(DECKS.read_bytes())
-    held = json.loads((ROOT / "docs/wild-balanced/holdout/decks.json").read_bytes())
+    held = json.loads((ROOT / "fixtures/wild-balanced/holdout/decks.json").read_bytes())
     assert (out / "main/decks.json").read_bytes() == DECKS.read_bytes()
     assert len(json.loads((out / "main/pairs.json").read_bytes())) == 276
     assert json.loads((out / "holdout/decks.json").read_bytes()) == main | held
@@ -34,7 +34,7 @@ def test_fixed_pools_keep_holdout_separate_and_cross_every_opponent(tmp_path):
 
 def test_prepare_rejects_an_unrelated_model_in_the_final_verification(tmp_path):
     copied = tmp_path / "verified"
-    shutil.copytree(ROOT / "docs/wild-balanced/verified", copied)
+    shutil.copytree(ROOT / "fixtures/wild-balanced/verified", copied)
     manifest = copied / "manifest.json"
     record = json.loads(manifest.read_bytes())
     record["models"]["wild-exit-v2"] = "0" * 64
@@ -66,13 +66,13 @@ def test_offline_builder_checks_the_applied_patch_before_writing_inputs(tmp_path
 
 def test_same_weight_smoke_test_cannot_replace_either_development_match(tmp_path):
     out = tmp_path / "plan.json"
-    small = ROOT / "docs/wild-balanced/profiles/advisor-0"
+    small = ROOT / "fixtures/wild-balanced/profiles/advisor-0"
     result = subprocess.run([*CLI, "--create", out, "--v1", small, "--v2", small], capture_output=True, text=True)
     assert result.returncode == 2 and "mismatched duel identity" in result.stderr and not out.exists()
 
 
 def test_development_cannot_replace_the_terminal_test(tmp_path):
-    balanced = ROOT / "docs/wild-balanced"
+    balanced = ROOT / "fixtures/wild-balanced"
     pilot = shutil.copytree(balanced / "pilot/v1", tmp_path / "pilot")
     subprocess.run([*CLI, "--check", "v1", "development", pilot], check=True)
     run = subprocess.run([*CLI, "--check", "v1", "main", pilot], capture_output=True, text=True)
@@ -88,7 +88,7 @@ def test_development_cannot_replace_the_terminal_test(tmp_path):
 
 def test_changed_plan_cannot_be_used_even_if_both_versions_share_it(tmp_path):
     for field in ("overlap", "incomplete", "search", "schedule"):
-        plan = json.loads((ROOT / "docs/wild-balanced/plan.json").read_bytes())
+        plan = json.loads((ROOT / "fixtures/wild-balanced/plan.json").read_bytes())
         if field == "overlap":
             plan["rechecks"]["v1"]["first"] = plan["phases"]["main"]["first"]
         elif field == "incomplete":
@@ -106,7 +106,7 @@ def test_changed_plan_cannot_be_used_even_if_both_versions_share_it(tmp_path):
 
 def test_cannot_reseal_an_edited_development_report(tmp_path):
     copied = tmp_path / "v1"
-    shutil.copytree(ROOT / "docs/wild-balanced/pilot/v1", copied)
+    shutil.copytree(ROOT / "fixtures/wild-balanced/pilot/v1", copied)
     report = copied / "report.json"
     report.write_bytes(report.read_bytes() + b"\n")
     out = tmp_path / "plan.json"
@@ -117,7 +117,7 @@ def test_cannot_reseal_an_edited_development_report(tmp_path):
 def test_rebuild_from_complete_groups_rounds_up_to_two_rotations(tmp_path):
     path = tmp_path / "rebuilt.json"
     subprocess.run([*CLI, "--create", path], check=True)
-    assert path.read_bytes() == (ROOT / "docs/wild-balanced/plan.json").read_bytes()
+    assert path.read_bytes() == (ROOT / "fixtures/wild-balanced/plan.json").read_bytes()
     result = json.loads(path.read_bytes())
     development = result["development"]
     assert sum(development["v1"]["scores"]) == 142 / 4
@@ -131,7 +131,7 @@ def test_rebuild_from_complete_groups_rounds_up_to_two_rotations(tmp_path):
 
 def test_cannot_restore_the_interrupted_engine_for_scoring(tmp_path):
     amended = tmp_path / "amendment.json"
-    data = json.loads((ROOT / "docs/wild-balanced/amendment.json").read_bytes())
+    data = json.loads((ROOT / "fixtures/wild-balanced/amendment.json").read_bytes())
     data["scoring_patch_sha256"] = data["original_patch_sha256"]
     amended.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
     run = subprocess.run([*CLI, "--verify", "--amendment", amended], capture_output=True, text=True)
@@ -139,7 +139,7 @@ def test_cannot_restore_the_interrupted_engine_for_scoring(tmp_path):
 
 
 def test_amendment_requires_the_unmodified_interrupted_evidence(tmp_path):
-    root = ROOT / "docs/wild-balanced"
+    root = ROOT / "fixtures/wild-balanced"
     archive = Path("evaluation/interrupted/v1/main")
     manifest = shutil.copy(root / "amendment.json", tmp_path)
     copied = shutil.copytree(root / archive, tmp_path / archive)
@@ -153,7 +153,7 @@ def test_amendment_requires_the_unmodified_interrupted_evidence(tmp_path):
 
 
 def test_scoring_rejects_rows_reused_from_the_interrupted_run(tmp_path):
-    root = ROOT / "docs/wild-balanced"
+    root = ROOT / "fixtures/wild-balanced"
     folder = tmp_path / "main"
     folder.mkdir()
     report = json.loads((root / "pilot/v1/report.json").read_bytes())
@@ -167,14 +167,14 @@ def test_scoring_rejects_rows_reused_from_the_interrupted_run(tmp_path):
 
 
 def test_complete_duels_from_a_voided_scoring_run_are_ineligible():
-    archive = ROOT / "docs/wild-balanced/evaluation/void-1/results/v1"
+    archive = ROOT / "fixtures/wild-balanced/evaluation/void-1/results/v1"
     for phase in ("main", "beam_ev"):
         run = subprocess.run([*CLI, "--check", "v1", phase, archive / phase], capture_output=True, text=True)
         assert run.returncode == 2 and "reused" in run.stderr
 
 
 def test_scoring_requires_the_entire_amendment_history(tmp_path):
-    root = ROOT / "docs/wild-balanced"
+    root = ROOT / "fixtures/wild-balanced"
     manifest = shutil.copy(root / "amendment.json", tmp_path)
     archive = Path("evaluation/interrupted")
     shutil.copytree(root / archive, tmp_path / archive)
@@ -193,7 +193,7 @@ def test_scoring_requires_the_entire_amendment_history(tmp_path):
 
 
 def test_unfinished_duel_without_a_report_cannot_supply_even_one_scoring_row(tmp_path):
-    archive = ROOT / "docs/wild-balanced/evaluation/void-2/results/v2/main"
+    archive = ROOT / "fixtures/wild-balanced/evaluation/void-2/results/v2/main"
     assert not (archive / "report.json").exists()
     rows = (archive / "games.jsonl").read_bytes().splitlines()
     assert len(rows) == 828
@@ -204,7 +204,7 @@ def test_unfinished_duel_without_a_report_cannot_supply_even_one_scoring_row(tmp
 
 
 def test_desktop_duels_match_the_same_sealed_schedule_and_native_reports():
-    root = ROOT / "docs/wild-balanced/evaluation"
+    root = ROOT / "fixtures/wild-balanced/evaluation"
     for version in ("v1", "v2"):
         folder = root / version / "main"
         subprocess.run([*CLI, "--check", version, "main", folder], check=True)

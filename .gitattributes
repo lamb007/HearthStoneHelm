@@ -2,37 +2,5 @@
 arriver/cards.json -text -diff
 # Preserve patch context and binary hunks on Windows.
 patches/*.patch -text whitespace=-blank-at-eol,-space-before-tab
-# Preserve the SHA-256 of paired evaluation inputs and delivery reports.
-docs/wild-exit/evaluation/*.json text eol=lf
-docs/wild-exit/evaluation/*.jsonl text eol=lf
-
-# Preserve the historical duel trace and diagnostic patch for #83.
-docs/wild-exit/miracle/*.patch -text whitespace=-blank-at-eol,-space-before-tab
-docs/wild-exit/miracle/*.jsonl text eol=lf
-
-# Keep the Wild holdout archive byte-identical across platforms.
-docs/wild-balanced/holdout/*.json text eol=lf
-
-# Preserve Wild training evidence checksums.
-docs/wild-balanced/training.json text eol=lf
-docs/wild-balanced/training-games.csv text eol=lf
-docs/wild-balanced/interrupted.json text eol=lf
-docs/wild-balanced/snapshot-error.json text eol=lf
-docs/wild-balanced/sixth-error.json text eol=lf
-docs/wild-balanced/sixth-retry.json text eol=lf
-
-# Preserve the development evidence and sealed evaluation inputs.
-docs/wild-balanced/verified/*.json text eol=lf
-docs/wild-balanced/pilot/**/*.json text eol=lf
-docs/wild-balanced/pilot/**/*.jsonl text eol=lf
-docs/wild-balanced/plan.json text eol=lf
-docs/wild-exit/training.json text eol=lf
-
-# Preserve the original schedules, games and report checksums.
-docs/wild-balanced/evaluation/**/*.json text eol=lf
-docs/wild-balanced/evaluation/**/*.jsonl text eol=lf
-docs/wild-balanced/amendment.json text eol=lf
-docs/wild-balanced/amendment-*.json text eol=lf
-docs/wild-balanced/evaluation/**/sums text eol=lf
-docs/wild-balanced/evaluation/**/*.log text eol=lf
-docs/wild-balanced/evaluation/**/interrupted.utc text eol=lf
+# Sealed model and duel fixtures must retain their exact bytes, including on Windows.
+fixtures/wild-*/** -text

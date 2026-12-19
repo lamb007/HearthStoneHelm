@@ -19,10 +19,10 @@ from wild_balanced import DECKS_SHA, INITIAL_SHA, RANGES, schedule
 from wild_rollout import shard_seeds
 from hslegend.adapters.hearthpilot.diagnostics import scan, summarize
 
-OPPONENTS = ROOT / "docs/wild-exit/evaluation/decks.json"
+OPPONENTS = ROOT / "fixtures/wild-exit/evaluation/decks.json"
 MINIMUM = 12
-PRIOR = ROOT / "docs/wild-run/holdout.json"
-FIRST = ROOT / "docs/wild-exit/training.json"
+PRIOR = ROOT / "fixtures/wild-run/holdout.json"
+FIRST = ROOT / "fixtures/wild-exit/training.json"
 
 
 def history(record):
@@ -120,6 +120,7 @@ def screen(entries, fixed, used):
         elif mains[code] in trained_mains:
             reason, detail = "same_main", identity
         elif identity in evaluated:
+            # The sealed manifest stores the original label, independent of the fixture location.
             reason, detail = "prior_evaluation", "docs/wild-run/holdout.json"
         elif identity in seen:
             reason, detail = "duplicate", seen[identity]

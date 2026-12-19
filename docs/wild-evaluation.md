@@ -1,21 +1,20 @@
 # 狂野模型配对评测
 
-[首轮 GPU 配对评测](wild-exit/evaluation.md)记录了 wild-exit-v1 对训练前冻结基准的 400 局排程、逐局结果与复验方法。
-
-[均衡训练后的开发试跑与封存计划](wild-balanced/plan.md)给出两版模型共用的终测排程、独立种子和离线核对方法。两版均已完成主评测，各 552 组、2,208 局。见[换版建议与正式判定](wild-balanced/README.md)。
+对比模型时固定对手、套牌、种子、搜索配置和推理预算。评测种子应与训练、验证和开发阶段隔离。模拟对战胜率不能直接推算真实天梯胜率。
 
 ## 四局交叉对战
 
-`--cross` 让每个种子固定两套不同构筑。候选模型先持第一套打先手和后手，再与基准模型交换构筑打两个座次。原生对战只交换交给双方的套牌，同一座次仍用原来的随机种子和搜索组号。按牌表顺序取所有不重复的两两组合，走完一轮再从首对开始。首批 24 套牌一轮有 276 组、1,104 局，每个模型各持每套牌打 46 局。
+`--cross` 让每个种子固定两套不同构筑。候选模型先持第一套打先手和后手，再与基准模型交换构筑打两个座次。原生对战只交换交给双方的套牌，同一座次仍用原来的随机种子和搜索组号。按牌表顺序取所有不重复的两两组合，走完一轮再从首对开始。使用 24 套牌时，一轮有 276 组、1,104 局，每个模型各持每套牌打 46 局。
 
 四局交叉对战默认用 `--profile advisor`。候选和基准都采用桌面默认的 Gumbel，常规推演 16 次、起始动作 8 个、疑似斩杀 64 次，采用 `world2max`、`delta`、`minmax`，价值混合系数为 0。斩杀检查限时 15 毫秒，启用计划复用，换牌采样 16 次。EV 重排前 4 项，先验权重 0.002，采样 12 个世界。
 
-如需独立复测，使用 `--profile beam_ev`，沿用[首轮](wild-exit/evaluation.md)的参数。两种配置分别报告，判断训练收益只看桌面配置。本轮按[范围修订](wild-balanced/decision.md#本轮评测范围)取消两版 Beam EV 复测。旧两局模式仍采用 Beam EV。这些参数仅在评测进程内生效。
+可用 `--profile beam_ev` 单独复测，与桌面配置分开报告。旧两局模式默认采用 Beam EV。这些参数仅在评测进程内生效。
 
 下例先排出完整一轮，再用其中第一组做 CPU 验证。输出目录必须各自新建。排程和离线复核只需要与对战相同的代码、牌表和依赖，无需权重或 GPU。
 
 ```sh
-D=docs/wild-exit/evaluation/decks.json
+python scripts/wild_decks.py --out runs/wild24
+D=runs/wild24/decks.json
 python scripts/wild_duel.py --cross --profile advisor --schedule-only --decks "$D" --first 8350042 --seeds 276 --out runs/plan
 python scripts/wild_duel.py --cross --profile advisor --candidate runs/candidate.pt --baseline runs/init/baseline.pt \
   --decks "$D" --first 8350042 --seeds 1 --workers 4 --out runs/cross
@@ -24,7 +23,7 @@ python scripts/wild_duel.py --cross --profile advisor --analyze-only "$R/games.j
   --pairs "$R/pairs.json" --archetypes "$R/archetypes.json" --first 8350042 --seeds 1 --out runs/recount
 ```
 
-- `--swap-slots` 同时调换权重的加载顺序和工作进程的访问槽位。候选仍是候选，使用槽位 1，基准使用槽位 0。复算时沿用原来的 `--profile` 和 `--swap-slots`。见[同权重 CPU 核查](wild-balanced/profiles/README.md)。
+- `--swap-slots` 同时调换权重的加载顺序和工作进程的访问槽位。候选仍是候选，使用槽位 1，基准使用槽位 0。复算时沿用原来的 `--profile` 和 `--swap-slots`。
 - `plan.json` 和 `report.json` 的 `profile`、`candidate_slot`、`baseline_slot`、`search` 和 `baseline_search` 分别指定配置名、双方槽位和搜索参数。原生工作进程把解析后的参数和实际槽位写入逐局记录。实跑与离线分析都会逐局核对，任何不符记为 `wrong_profile`，该局不计分，整份报告标记未完成。旧手工计分样例在未传 `--profile` 且全部记录均无配置字段时仍可复算，报告不标配置，不能支持推荐。
 - `--pairs` 指定按顺序循环的对阵，可用来固定对手。文件内容如 `[["暗牧","海盗战"],["奇迹德","海盗战"]]`。每次运行从列表首对开始。分片执行时应按整轮切分，或给每片提供相应的对阵列表。
 - `--archetypes` 接受 JSON 对象，每个套牌名称对应一个流派名。未传入时每个名称各列一项。报告的 `archetypes` 按实际持牌方汇总有效局数、胜负表现和决策耗时。

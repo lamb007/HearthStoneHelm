@@ -21,7 +21,7 @@ python scripts/wild_init.py --verify ../wild-run/start
 
 ## 原生离线 ExIt
 
-[首轮 GPU 训练记录](wild-exit/training.md)列出全部 24 套牌的实际参训情况、候选模型校验值、资源消耗和复跑命令。查看[正式模型验收和回滚说明](wild-exit/README.md)可核对交付包、400 局评测结果与已知限制。
+训练与桌面部署分开进行。训练命令仅写入指定目录。请用同一初始权重的冻结副本进行[配对评测](wild-evaluation.md)，再按[模型交付指南](wild-models.md)导出和手动启用。
 
 先按[模型搜索自博弈](wild-selfplay.md)采集种子 42 的海盗战与暗牧分片。保留初始化目录中的冻结副本和清单。用同一份初始权重训练，输出到新目录。
 
@@ -48,9 +48,7 @@ python -m pytest hearthpilot/exp/test_train_autostone.py hearthpilot/exp/test_st
 
 ## 24 套均衡自博弈与失败重试
 
-[正式训练记录](wild-balanced/training.md)提供 wild-exit-v2 的逐局记录、清单摘要、四次中断与重采经过，以及无需权重的离线复核命令。
-
-参考[首轮清单](wild-exit/training.md)核验官方权重、原有 `wild-init-v1` 初始与冻结文件、词表和首批候选。保留原文件，使用新目录。生成排程无需权重或 GPU。
+按上文核验初始权重及冻结副本。在独立目录生成排程，避免覆盖已有文件。生成排程无需权重或 GPU。
 
 ```sh
 D=../wild-run
