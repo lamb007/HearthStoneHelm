@@ -12,3 +12,7 @@ class WildDeckOrderTests(unittest.TestCase):
         subprocess.run(["dotnet", "run", "--project", wild_scan.ROOT / "hearthpilot/exp",
                         "-c", "Release", "--", "wild-order-verify",
                         "AAEBAZ8FAuWwBI/OAw7zDPUM2grZClr5CqECnglD7gTTAqAF1AW0AgAA"], check=True)
+
+    def test_dragon_nest_before_sphere(self):
+        subprocess.run(["dotnet", "run", "--project", wild_scan.ROOT / "hearthpilot/exp",
+                        "-c", "Release", "--", "wild-druid-copy-verify"], check=True)

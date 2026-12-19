@@ -3738,10 +3738,10 @@ index 0000000..0fbe0e5
 +}
 diff --git a/exp/tests/DruidCopyProof.cs b/exp/tests/DruidCopyProof.cs
 new file mode 100644
-index 0000000..0ce2843
+index 0000000..b48112c
 --- /dev/null
 +++ b/exp/tests/DruidCopyProof.cs
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,216 @@
 +extern alias simulator;
 +using Simulation = simulator::HsSim.Simulation;
 +using SabberStoneCore.Actions;
@@ -3759,13 +3759,14 @@ index 0000000..0ce2843
 +    public static int Run()
 +    {
 +        var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
-+        Controller Setup(string code = Singleton)
++        Controller Setup(string code = Singleton, bool second = false)
 +        {
 +            var deck = ImportedDeck.Parse("Dragon Druid", code, meta);
 +            var game = ImportedDeck.CreateGame(deck, deck, 42, meta);
 +            Check(Simulation.Process(game, ChooseTask.Mulligan(game.Player2, [])) &&
 +                  Simulation.Process(game, ChooseTask.Mulligan(game.Player1, [])), "Mulligans");
-+            var p = game.Player1;
++            if (second) End(game.Player1);
++            var p = game.CurrentPlayer;
 +            foreach (var card in p.HandZone.ToArray()) p.SetasideZone.Add(p.HandZone.Remove(card));
 +            foreach (var card in p.DeckZone.ToArray()) p.SetasideZone.Add(p.DeckZone.Remove(card));
 +            p.BaseMana = 10;
@@ -3860,6 +3861,33 @@ index 0000000..0ce2843
 +            }
 +            ChooseDragon(nest, options[0]);
 +            ChooseDragon(other, options[1]);
++        }
++
++        var sphere = Setup(second: true);
++        Play(sphere, Give(sphere, "SCH_259"));
++        Play(sphere, Give(sphere, "WW_824"));
++        AddDeck(sphere, "CS2_120");
++        AddDeck(sphere, "CS2_182");
++        End(sphere);
++        Check(sphere.Choice == null && sphere.Opponent.Choice == null, "Neither choice opens on the opponent's turn");
++        End(sphere.Opponent);
++        var dragonOffer = sphere.Choice.Choices.Select(id => sphere.Game.IdEntityDic[id].Card).ToArray();
++        Check(dragonOffer.Length == 3 && dragonOffer.All(c => c.IsRace(Race.DRAGON)) && sphere.HandZone.IsEmpty,
++              "Nest offers Dragons before Sphere inspects and the turn draw");
++        var keep = sphere.Game.CloneForSimulation(42).Player2;
++        foreach (var owner in new[] { sphere, keep })
++        {
++            var chosen = owner == keep ? dragonOffer[1] : dragonOffer[0];
++            Pick(owner, chosen.Id);
++            var received = owner.HandZone.Single();
++            Check(received.Card == chosen && received.Cost == Math.Max(0, chosen.Cost - 4) &&
++                  owner.Choice.Choices.Select(id => owner.Game.IdEntityDic[id].Card.Id).SequenceEqual(["CS2_182", "SCH_259t"]),
++                  "Discount the Dragon before Sphere inspects the top card");
++            Pick(owner, owner == keep ? "CS2_182" : "SCH_259t");
++            Check(owner.HandZone.Count == 2 && owner.HandZone.Last().Card.Id == (owner == keep ? "CS2_182" : "CS2_120") &&
++                  owner.Hero.Weapon.Durability == (owner == keep ? 4 : 3) && owner.Choice == null &&
++                  Simulation.Legal(owner.Game).OfType<EndTurnTask>().Single().Controller == owner,
++                  "One turn draw after Sphere, then resume the same player's turn");
 +        }
 +
 +        foreach (var id in new[] { "DED_002", "DEEP_025", "WW_824", "VAC_406" })
@@ -27293,7 +27321,7 @@ index 97e236c..0e7b190 100644
  			MustHaveTargetToPlay = original.MustHaveTargetToPlay;
  			TargetingType = original.TargetingType;
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs b/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs
-index 0093783..01eccb1 100644
+index 0093783..b5d2c3c 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Model/Decisions/Game.Decisions.cs
 @@ -153,6 +153,9 @@ namespace SabberStoneCore.Model
@@ -27306,6 +27334,14 @@ index 0093783..01eccb1 100644
                      }
                      // A resumed real effect can summon/destroy before opening its next prompt.
                      // Settle that work so the exposed decision is a valid snapshot boundary.
+@@ -165,6 +168,7 @@ namespace SabberStoneCore.Model
+                     }
+                 }
+                 finally { _snapshotOperationDepth--; }
++                ResumeTurnStart();
+                 Actions.AutoPlayRules.CompleteTurn(this);
+                 CheckDeadHeroes();
+                 SettleTerminalState();
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Entities/Character.cs b/fasterstone/engine/SabberStoneCore/src/Model/Entities/Character.cs
 index f9f1794..58ab9e0 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Model/Entities/Character.cs
@@ -27506,7 +27542,7 @@ index 0c16c81..ac0132c 100644
                  CurrentPlayer.NumMinionsPlayerKilledThisTurn++;
                  NumMinionsKilledThisTurn++;
 diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Game.cs b/fasterstone/engine/SabberStoneCore/src/Model/Game.cs
-index 3982398..27671c9 100644
+index 3982398..610e7e8 100644
 --- a/fasterstone/engine/SabberStoneCore/src/Model/Game.cs
 +++ b/fasterstone/engine/SabberStoneCore/src/Model/Game.cs
 @@ -94,6 +94,16 @@ namespace SabberStoneCore.Model
@@ -27526,7 +27562,15 @@ index 3982398..27671c9 100644
  		/// <summary>
  		/// Temporal container to store Enchantment entities of One_Turn_effects.
  		/// </summary>
-@@ -1125,7 +1135,7 @@ namespace SabberStoneCore.Model
+@@ -927,6 +937,7 @@ namespace SabberStoneCore.Model
+ 			bool result;
+ 			try { result = gameTask.Process(); historyAction.Finish(result); }
+ 			catch { historyAction.Abort(); throw; }
++            if (result && gameTask is ChooseTask) ResumeTurnStart();
+             Actions.AutoPlayRules.CompleteTurn(this);
+ 
+             CheckDeadHeroes();
+@@ -1125,7 +1136,7 @@ namespace SabberStoneCore.Model
              IReadOnlyList<Minion> opponentLastTurnPlayedMinions = null,
              IReadOnlyList<string> ownLastTurnPlayedCards = null,
              IReadOnlyList<string> opponentLastTurnOtherPlayedCards = null,
@@ -27535,7 +27579,7 @@ index 3982398..27671c9 100644
          {
              Facts.ImportingLiveSnapshot = false;
              if (Turn >= 2 && earlierOwnOldGod != null)
-@@ -1155,6 +1165,7 @@ namespace SabberStoneCore.Model
+@@ -1155,6 +1166,7 @@ namespace SabberStoneCore.Model
              }
              Facts.TurnStarted();
              if (ownGainedArmorThisTurn) Facts.ArmorGained(CurrentPlayer.Hero, 1);
@@ -27543,7 +27587,7 @@ index 3982398..27671c9 100644
  
              static IEnumerable<Card> ImplementedCards(IReadOnlyList<string> ids)
              {
-@@ -1307,6 +1318,12 @@ namespace SabberStoneCore.Model
+@@ -1307,6 +1319,12 @@ namespace SabberStoneCore.Model
                  }
              }
              minion[(GameTag)32700] = mask;
@@ -27556,7 +27600,7 @@ index 3982398..27671c9 100644
              if (activationsThisTurn >= 1)
              {
                  minion[(GameTag)32701] = Turn + 1;
-@@ -1606,7 +1623,12 @@ namespace SabberStoneCore.Model
+@@ -1606,7 +1624,17 @@ namespace SabberStoneCore.Model
  		/// </summary>
  		public void MainStart()
  		{
@@ -27564,13 +27608,31 @@ index 3982398..27671c9 100644
 +            // Sphere inspects the top before the ordinary turn draw (including draw replacements).
 +            var weapon = CurrentPlayer.Hero.Weapon;
 +            if (weapon?.Card.Id == "SCH_259" && !CurrentPlayer.DeckZone.IsEmpty)
++            {
++                // A turn-start discovery (e.g. Purified Dragon Nest) must finish before Sphere opens.
++                // Stay in MAIN_START so clones resume here without replaying start triggers.
++                if (Player1.Choice != null || Player2.Choice != null) return;
 +                Cards.FromId("SCH_259t").Power.PowerTask.Process(this, CurrentPlayer, weapon, null);
++            }
 +            else
 +                MainDraw();
  
  			Log(LogLevel.INFO, BlockType.PLAY, "Game", !Logging ? "" : $"[T:{Turn}/R:{Turn / 2}] with CurrentPlayer {CurrentPlayer.Name} " +
  					 $"[HP:{CurrentPlayer.Hero.Health}/M:{CurrentPlayer.RemainingMana}]");
-@@ -1892,6 +1914,7 @@ namespace SabberStoneCore.Model
+@@ -1616,6 +1644,12 @@ namespace SabberStoneCore.Model
+ 			NextStep = Step.MAIN_ACTION;
+ 		}
+ 
++        private void ResumeTurnStart()
++        {
++            if (Step == Step.MAIN_START && State == State.RUNNING && Player1.Choice == null && Player2.Choice == null)
++                MainStart();
++        }
++
+ 		/// <summary>
+ 		/// Part of the state machine.
+ 		/// Runs when STATE = RUNNING &amp;&amp; NEXTSTEP = MAIN_END
+@@ -1892,6 +1926,7 @@ namespace SabberStoneCore.Model
  						minion.ActivateTask(PowerActivation.DEATHRATTLE);
  
  					minion.Controller.GraveyardZone.Add(minion);
