@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import time
 import subprocess
@@ -304,24 +305,44 @@ def test_wild_advisor_replay(package, windows, tmp_path):
             time.sleep(.1)
         pytest.fail(str(status["match"]))
 
+    def timed_hint(started, check):
+        match = wait_for(check)
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        print(f"回放 {match['deck']} {elapsed_ms:.0f}ms {match['recommendation']}")
+        assert match["model"] == info["version"]
+        return match
+
     def advance(chunk, expected, previous=None):
+        started = time.perf_counter()
         with log.open("ab") as stream:
             stream.writelines(chunk)
-        match = wait_for(lambda m: m and expected in (m["recommendation"] or "") and m["recommendation"] != previous)
+        match = timed_hint(started, lambda m: m and expected in (m["recommendation"] or "")
+                           and m["recommendation"] != previous)
         return match["recommendation"]
 
+    def turn_three(chunk):
+        normal = advance(chunk, "T3")
+        assert "胜率" in normal and "1. " in normal
+        assert normal.split("当前推荐：")[-1].startswith((
+            "打出1号位", "打出2号位", "打出3号位", "使用英雄技能", "结束回合"))
+
+    def mulligan(started, name):
+        match = timed_hint(started, lambda m: m and m["recommendation"])
+        assert match["deck"] == name
+        assert "换牌决策" in match["recommendation"]
+        assert sorted(re.findall(r"(\d+)号位", match["recommendation"])) == ["1", "2", "3"]
+        return match
+
     try:
+        started = time.perf_counter()
         result = web_ui.api_advisor({"enabled": True, "strategy": "hearthpilot:防战"})
         assert result["ok"], result
+        start = mulligan(started, "自组战")
         assert not web_ui.api_start({})["ok"]
         assert not decks({"action": "delete", "id": deck["id"]})["ok"]
         assert not windows({"action": "select", "id": model["id"]})["ok"]
-        start = wait_for(lambda m: m and m["recommendation"])
-        assert start["deck"] == "自组战" and start["model"] == info["version"]
-        assert "换牌决策" in start["recommendation"] and "3号位" in start["recommendation"]
 
-        normal = advance(lines[57:90], "T3")
-        assert "胜率" in normal and "1. " in normal
+        turn_three(lines[57:90])
         lethal = advance(lines[90:-12], "T7")
         choice = advance(lines[-12:-6], "发现/技能选择")
         assert any(slot in choice.split("｜")[0] for slot in (
@@ -360,16 +381,15 @@ def test_wild_advisor_replay(package, windows, tmp_path):
     replay = (ROOT / "tests/fixtures/standard_cthun_druid_match.power.log").read_bytes().splitlines(True)
     log.write_bytes(b"".join(replay[:57]))
     try:
+        started = time.perf_counter()
         assert web_ui.api_advisor({"enabled": True})["ok"]
-        start = wait_for(lambda m: m and m["recommendation"])
-        assert start["deck"] == "克苏恩德" and start["model"] == info["version"]
-        assert "换牌决策" in start["recommendation"]
-        normal = advance(replay[57:90], "T3")
-        assert "胜率" in normal and "1. " in normal
-        assert normal.split("当前推荐：")[-1].startswith((
-            "打出1号位", "打出2号位", "打出3号位", "使用英雄技能", "结束回合"))
+        mulligan(started, "克苏恩德")
+        turn_three(replay[57:90])
         turn_seven = advance(replay[90:-6], "T7")
         assert "胜率" in turn_seven and "1. " in turn_seven
+        assert turn_seven.split("当前推荐：")[-1].startswith((
+            "发动古神技能克苏恩的愤怒", "发动古神技能克苏恩的领域", "发动古神技能克苏恩的凝视",
+            "发动古神技能克苏恩的仆从", "2号位随从攻击", "结束回合"))
         discover = advance(replay[-6:], "发现/技能选择")
         assert any(slot in discover.split("｜")[0] for slot in (
             "1号位「冰风雪人」", "2号位「森金持盾卫士」", "3号位「激活」"))

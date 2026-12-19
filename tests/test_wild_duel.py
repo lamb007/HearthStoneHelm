@@ -26,6 +26,29 @@ def decks(tmp_path):
     return path
 
 
+def test_default_duel_uses_standard_decks(tmp_path):
+    from wild_native import auto, build_worker, server_options
+
+    if not (path := os.getenv("HELM_STANDARD_PT")):
+        pytest.skip("set HELM_STANDARD_PT to the official standard checkpoint")
+    # 克苏恩术 contains JAIL_509, which is banned in Wild. Omit match_mode.
+    catalog = json.loads((EXP / "standard-decks-v3722.json").read_bytes())
+    pair = {name: catalog[name] for name in ("克苏恩术", "防战")}
+    decks = tmp_path / "standard.json"
+    decks.write_text(json.dumps(pair))
+    out = tmp_path / "games.jsonl"
+    worker = build_worker()
+    with auto.gpu_server(server_options("cpu"), Path(path), Path(path)) as port:
+        command = auto.worker_command(worker, "autostone-duel", decks=decks, first=42, seeds=1, workers=2,
+                                      model=f"gpu:127.0.0.1:{port}/0", opp_model=f"gpu:127.0.0.1:{port}/1",
+                                      out=out)
+        stats = auto.run_worker(command, timeout=300)
+    assert stats["valid"] == 2 and stats["errors"] == 0
+    games = [json.loads(line) for line in out.read_bytes().splitlines()]
+    assert sorted(game["Seat"] for game in games) == [1, 2]
+    assert all({game["Primary"], game["Opponent"]} == pair.keys() for game in games)
+
+
 def test_native_duel_can_plan_paired_seats_without_models(tmp_path, decks):
     path = tmp_path / "schedule.jsonl"
     subprocess.run(["dotnet", "run", "-c", "Release", "--", "autostone-duel",
