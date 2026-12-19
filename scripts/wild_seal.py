@@ -1,6 +1,7 @@
 """Draw the shared Wild development duels and verify the independent evaluation plan."""
 import argparse
 from collections import Counter
+from dataclasses import dataclass
 from hashlib import sha256
 from itertools import combinations, product
 import json
@@ -57,12 +58,12 @@ def pools(verified):
 
 def schedule(first, pairs, rounds):
     """Native schedule_only byte representation for the two frozen deck lists."""
+    from wild_native import cross_schedule
+
     lines = []
-    for seed, pair in enumerate(pairs * rounds, first):
-        for own, seat in product((0, 1), (1, 2)):
-            row = dict(Seed=seed, Seat=seat, Ownership=own, Primary=pair[own], Opponent=pair[1-own])
-            line = json.dumps(row, separators=(",", ":"))
-            lines.append(re.sub(r"\\u([0-9a-f]{4})", lambda m: "\\u" + m[1].upper(), line))
+    for row in cross_schedule(first, pairs, rounds):
+        line = json.dumps(row, separators=(",", ":"))
+        lines.append(re.sub(r"\\u([0-9a-f]{4})", lambda m: "\\u" + m[1].upper(), line))
     return ("\n".join(lines) + "\n").encode()
 
 
@@ -276,10 +277,26 @@ def build_plan(args, inputs, models, pilot_patch):
                 development=dev, power=power, phases=phases, rechecks=rechecks)
 
 
-def check_result(args, plan, inputs, models, archives):
+@dataclass(frozen=True)
+class SealedEvaluation:
+    plan: dict
+    inputs: dict
+    models: dict
+
+    def check_phase(self, version, phase, folder):
+        spec = self.plan["phases"].get(phase)
+        if not spec or version not in spec["candidates"]:
+            raise ValueError(f"Unexpected {phase} duel for {version}")
+        decks, pairs = self.inputs[spec["pool"]]
+        check_duel(folder, self.models[version], decks, pairs, spec["first"], spec["rounds"],
+                   spec["profile"], self.models.get(spec["baseline"]))
+
+
+def check_result(args, seal, archives):
     from wild_regression import analyze
 
     version, phase, path = args.check
+    plan, models = seal.plan, seal.models
     folder = Path(path)
     if version not in models:
         raise ValueError("Expected v1 or v2")
@@ -293,7 +310,7 @@ def check_result(args, plan, inputs, models, archives):
     if phase == "development":
         if sha256((folder / "report.json").read_bytes()).hexdigest() != plan["development"][version]["report_sha256"]:
             raise ValueError("Development result differs from the plan")
-        decks = inputs["main"][0]
+        decks = seal.inputs["main"][0]
         check_duel(folder, models[version], decks, draw(decks), plan["development"]["first"], 1,
                    pilot_patch=plan["engine"]["patch_sha256"])
     elif phase == "recheck":
@@ -301,7 +318,7 @@ def check_result(args, plan, inputs, models, archives):
         # Recompute the #89 triggers from the sealed main and holdout games.
         main, held = folder.parent / "main", folder.parent / "holdout"
         for prior, path in (("main", main), ("holdout", held)):
-            check_phase(version, prior, path, plan, inputs, models)
+            seal.check_phase(version, prior, path)
         source = argparse.Namespace(version=models[version]["version"], training=SECOND, verified=args.verified,
                                     main=main, holdout=held, example=None, recheck=None,
                                     recheck_first=spec["first"], rounds=spec["rounds"])
@@ -310,16 +327,7 @@ def check_result(args, plan, inputs, models, archives):
             raise ValueError("No triggered rechecks")
         check_duel(folder, models[version], decks, pairs, spec["first"], spec["rounds"])
     else:
-        check_phase(version, phase, folder, plan, inputs, models)
-
-
-def check_phase(version, phase, folder, plan, inputs, models):
-    if phase not in plan["phases"] or version not in plan["phases"][phase]["candidates"]:
-        raise ValueError(f"Unexpected {phase} duel for {version}")
-    spec = plan["phases"][phase]
-    decks, pairs = inputs[spec["pool"]]
-    check_duel(folder, models[version], decks, pairs, spec["first"], spec["rounds"],
-               spec["profile"], models.get(spec["baseline"]))
+        seal.check_phase(version, phase, folder)
 
 
 def main():
@@ -358,7 +366,7 @@ def main():
         elif args.plan.read_bytes() != data:
             raise ValueError("Plan differs from development, frozen inputs or independent seed ranges")
         if args.check:
-            check_result(args, plan, inputs, models, archives)
+            check_result(args, SealedEvaluation(plan, inputs, models), archives)
         if args.prepare:
             prepare(args.prepare, inputs, plan["phases"])
         print(PLAN_SHA)

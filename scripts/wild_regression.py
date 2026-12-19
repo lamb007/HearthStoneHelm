@@ -14,6 +14,7 @@ from wild_checkpoint import VOCAB_SHA256
 from wild_decks import encode
 from wild_duel import BUILD, ROOT, eval_autostone, reconcile, sha256, write
 from wild_holdout import FIRST, MINIMUM, history
+from wild_native import cross_schedule
 from wild_profiles import validate_profile
 
 # SHA-256 of the pre-training selection, including codes, canonical identities and exclusions.
@@ -100,12 +101,7 @@ def compare(folder, decks, pairs, identity, used, held=(), expected=None):
     schedule = (folder / "schedule.jsonl").read_bytes().splitlines()
     if len(schedule) != seeds * 4:
         raise ValueError(f"{folder}: incomplete schedule")
-    plan = {}
-    for i in range(seeds):
-        pair = pairs[i % len(pairs)]
-        for own, seat in product((0, 1), (1, 2)):
-            plan[first+i, seat, own] = dict(Seed=first+i, Seat=seat, Ownership=own,
-                                           Primary=pair[own], Opponent=pair[1-own])
+    plan = {(m["Seed"], m["Seat"], m["Ownership"]): m for m in cross_schedule(first, pairs, seeds // len(pairs))}
     if any(json.loads(line) != match for line, match in zip(schedule, plan.values(), strict=True)):
         raise ValueError(f"{folder}: schedule differs from plan")
     games, anomalies = reconcile(folder / "games.jsonl", plan, report, timed_out=False)

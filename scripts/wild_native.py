@@ -1,4 +1,5 @@
 """Shared HearthPilot worker and deck schedule for Wild self-play and duels."""
+from itertools import product
 import os
 import subprocess
 import sys
@@ -30,3 +31,10 @@ def duel_schedule(worker, decks, first, seeds, output, **options):
     if len(plan) != seeds * (4 if "cross_pairs" in options else 2):
         raise ValueError("Incomplete native schedule")
     return command, plan
+
+
+def cross_schedule(first, pairs, rounds):
+    """Expected four-game groups, independent of the native schedule_only output."""
+    for seed, pair in enumerate(pairs * rounds, first):
+        for own, seat in product((0, 1), (1, 2)):
+            yield dict(Seed=seed, Seat=seat, Ownership=own, Primary=pair[own], Opponent=pair[1-own])

@@ -409,3 +409,24 @@ def test_duel_profiles_are_exclusive_to_cross_protocol(tmp_path, decks):
     result = duel(decks, out, "--schedule-only", "--profile", "advisor", "--swap-slots", "--seeds", "1")
     assert result.returncode == 2 and "--cross" in result.stderr
     assert not out.exists()
+
+
+def test_profiled_cross_replay_requires_timing_for_each_active_side(tmp_path):
+    main = ROOT / "docs/wild-balanced/evaluation/v2/main"
+    with (main / "games.jsonl").open(encoding="utf-8") as stream:
+        games = [game for game in map(json.loads, stream) if game["Seed"] == 9200000]
+    assert games[0]["Steps"] > 0 and games[1]["OpponentSteps"] > 0
+    del games[0]["AvgDecisionMs"]
+    games[1]["OpponentAvgDecisionMs"] = None
+    games[2].update(OpponentSteps=0, OpponentAvgDecisionMs=None)
+    source = tmp_path / "games.jsonl"
+    source.write_text("\n".join(map(json.dumps, games)), encoding="utf-8")
+    out = tmp_path / "analysis"
+    result = duel(main / "decks.json", out, "--cross", "--first", "9200000", "--seeds", "1",
+                  "--pairs", main / "pairs.json", "--analyze-only", source)
+    assert result.returncode == 1, result.stderr
+    assert (out / "games.jsonl").read_bytes() == source.read_bytes()
+    report = json.loads((out / "report.json").read_bytes())
+    assert not report["complete"] and report["error_rate"] == 0.5
+    assert report["native"]["valid"] == 2 and report["native"]["paired_seeds"] == 0
+    assert [a["kind"] for a in report["anomalies"]] == ["malformed", "malformed"]

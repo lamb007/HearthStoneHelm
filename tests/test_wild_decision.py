@@ -204,3 +204,24 @@ def test_desktop_pins_training_manifest_even_before_review(tmp_path):
     result = desktop_cli(tmp_path, tmp_path / "v1", tmp_path / "v2", path)
     assert result.returncode == 2 and "training.json" in result.stderr
     assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.skipif(not shutil.which("dotnet"), reason="requires .NET 10 SDK")
+def test_desktop_version_reports_include_concurrent_timing_and_errors(tmp_path):
+    evaluation = BALANCED / "evaluation"
+    result = desktop_cli(tmp_path, evaluation / "v1", evaluation / "v2")
+    assert result.returncode == 0, result.stderr
+    decision = json.loads((tmp_path / "out/decision.json").read_bytes())
+    assert decision["action"] == "keep"
+    for version in ("v1", "v2"):
+        report = json.loads((tmp_path / f"out/{version}.json").read_bytes())
+        assert report["decision"] == decision
+        original = json.loads((evaluation / version / "main/report.json").read_bytes())
+        main = decision["versions"][report["candidate"]]["main"]
+        assert main["error_rate"] == original["error_rate"] == 0
+        assert main["avgDecisionMs"] == original["native"]["avgDecisionMs"]
+        assert main["opponentAvgDecisionMs"] == original["native"]["opponentAvgDecisionMs"]
+        timing, = [row for row in decision["rows"] if report["candidate"] in row and "并发" in row]
+        assert f'候选 {main["avgDecisionMs"]:.2f} 毫秒' in timing
+        assert f'基准 {main["opponentAvgDecisionMs"]:.2f} 毫秒' in timing
+        assert "异常率 0.00%" in timing and "不代表桌面提示延迟" in timing
