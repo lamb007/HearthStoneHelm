@@ -103,4 +103,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_windows.
 
 ## 维护者发布
 
-在 GitHub Actions 的 **Release** 工作流选择目标提交所在的分支，填写全新版本标签。预发布请勾选 prerelease 并使用带后缀的标签。推送 `v*` 标签也会触发同一流程，二者选一即可。流程在 Windows x64 和 macOS arm64 分别测试并构建，两者通过后校验附件并发布。带连字符的版本会标为预发布。发布后核对标签指向、附件列表和 SHA-256。
+在 GitHub Actions 的 **Release** 工作流选择目标提交所在的分支，填写全新版本标签。预发布请勾选 prerelease 并使用带后缀的标签。推送 `v*` 标签也会触发同一流程，二者选一即可。默认仅测试、构建和发布 Windows x64。若手动勾选 `include_macos`，才会额外构建 macOS arm64 并要求两端同时通过。工作流在发布前校验附件。带连字符的版本会标为预发布。发布后核对标签指向、附件列表和 SHA-256。

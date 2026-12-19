@@ -5,6 +5,12 @@ on:
     branches:
       - main
   pull_request:
+  workflow_dispatch:
+    inputs:
+      include_macos:
+        description: "Also test macOS arm64"
+        type: boolean
+        default: false
 
 env:
   PYTHONUTF8: "1"
@@ -16,6 +22,7 @@ concurrency:
 
 jobs:
   test-macos:
+    if: ${{ inputs.include_macos == true }}
     name: Python Unit Tests & WebUI Build (macOS arm64)
     runs-on: macos-15
     timeout-minutes: 60

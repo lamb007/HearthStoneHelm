@@ -131,7 +131,7 @@ python3 scripts/env_bootstrap.py --mirror official
 
 #### 方式一：直接下载桌面客户端安装包（推荐 · macOS & Windows 双端）
 
-- **前往 [GitHub Releases](https://github.com/lamb007/HearthStoneHelm/releases) 下载最新版安装包**：
+- **在 [GitHub Releases](https://github.com/lamb007/HearthStoneHelm/releases) 选择带有 macOS 附件的版本**：
   - **macOS Apple Silicon**：下载 `HearthStoneHelm-*-arm64.dmg`（或 `*-arm64-mac.zip`），打开后将 **炉石星舵（`HearthStoneHelm.app`）** 拖入 `/Applications` 双击运行即可；
   - **Windows 10 / 11（x64）**：下载 `HearthStoneHelm-Setup-*-win-x64.exe`（安装版）或 `HearthStoneHelm-Portable-*-win-x64.exe`（便携版），双击并在 UAC 弹窗点击「是」以管理员身份启动。
 - **源码直接启动客户端**：

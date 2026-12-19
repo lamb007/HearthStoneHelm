@@ -66,7 +66,9 @@ try {
             $digest = (Get-FileHash -Algorithm SHA256 "dist/win/$name").Hash.ToLowerInvariant()
             "$digest  $name"
         }
-        $sums | Set-Content dist/win/SHA256SUMS.txt -Encoding Ascii
+        # The release runner verifies this file with sha256sum on Linux.
+        $sumFile = Join-Path (Get-Location).Path 'dist/win/SHA256SUMS.txt'
+        [IO.File]::WriteAllText($sumFile, ($sums -join "`n") + "`n", [Text.Encoding]::ASCII)
         $sums | Write-Host
     }
 } finally {

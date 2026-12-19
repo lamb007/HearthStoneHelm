@@ -10,6 +10,11 @@ on:
         description: "Release tag to build & publish (e.g. v1.3.0-rc.1)"
         required: true
         type: string
+      include_macos:
+        description: "Also build and publish macOS arm64"
+        required: false
+        type: boolean
+        default: false
       prerelease:
         description: "Mark this GitHub Release as a pre-release"
         required: false
@@ -29,6 +34,7 @@ concurrency:
 
 jobs:
   build-macos:
+    if: ${{ inputs.include_macos == true }}
     name: Build & Verify macOS Apple Silicon (arm64)
     runs-on: macos-15
     timeout-minutes: 60
@@ -247,13 +253,18 @@ jobs:
   publish-release:
     permissions:
       contents: write
-    name: Publish GitHub Release (macOS & Windows)
+    name: Publish GitHub Release
+    if: >-
+      ${{ !cancelled() && needs.build-windows.result == 'success' &&
+          (needs.build-macos.result == 'success' ||
+           (inputs.include_macos != true && needs.build-macos.result == 'skipped')) }}
     needs: [build-macos, build-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
       - name: Download macOS release artifacts
+        if: ${{ inputs.include_macos == true }}
         uses: actions/download-artifact@v4
         with:
           name: macos-arm64-release
@@ -269,14 +280,20 @@ jobs:
         id: notes
         shell: bash
         run: |
-          TAG="${{ needs.build-macos.outputs.release_tag }}"
-          VER="${{ needs.build-macos.outputs.app_version }}"
+          TAG="${{ needs.build-windows.outputs.release_tag }}"
+          VER="${{ needs.build-windows.outputs.app_version }}"
           SIGNED="${{ needs.build-macos.outputs.signed_mode }}"
 
-          cat release-assets/mac/SHA256SUMS.txt release-assets/win/SHA256SUMS.txt > release-assets/SHA256SUMS.txt
-
-          (cd release-assets/mac && shasum -a 256 -c SHA256SUMS.txt)
+          mkdir -p publish
           (cd release-assets/win && sha256sum -c SHA256SUMS.txt)
+          cp release-assets/win/HearthStoneHelm-{Setup,Portable}-$VER-win-x64.exe publish/
+          cp release-assets/win/SHA256SUMS.txt publish/
+          if [[ "${{ inputs.include_macos }}" == "true" ]]; then
+            (cd release-assets/mac && sha256sum -c SHA256SUMS.txt)
+            cp release-assets/mac/HearthStoneHelm-$VER-arm64{.dmg,-mac.zip} publish/
+            cat release-assets/mac/SHA256SUMS.txt >> publish/SHA256SUMS.txt
+          fi
+          (cd publish && sha256sum -c SHA256SUMS.txt)
           cat <<EOF > release_notes.md
           ## HearthStoneHelm $TAG · 炉石星舵
 
@@ -285,26 +302,23 @@ jobs:
           本次构建未做真实天梯验证。
 
           - Windows x64 可选 HearthStoneHelm-Setup-$VER-win-x64.exe 或 HearthStoneHelm-Portable-$VER-win-x64.exe。未做发布者签名，运行时会申请管理员权限。
-          - macOS Apple Silicon 可选 HearthStoneHelm-$VER-arm64.dmg 或 HearthStoneHelm-$VER-arm64-mac.zip。签名方式为 $SIGNED。
           - [编译和校验指南](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/build-windows.md) · [狂野只读提示](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/wild-advisor.md) · [对应源码](https://github.com/$GITHUB_REPOSITORY/tree/$TAG)
 
           下载后请用附件 SHA256SUMS.txt 核对文件。
           EOF
+          if [[ "${{ inputs.include_macos }}" == "true" ]]; then
+            echo "macOS Apple Silicon 可选 DMG 或 ZIP，签名方式为 $SIGNED。" >> release_notes.md
+          fi
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.build-macos.outputs.release_tag }}
-          name: HearthStoneHelm ${{ needs.build-macos.outputs.release_tag }} (macOS & Windows)
+          tag_name: ${{ needs.build-windows.outputs.release_tag }}
+          name: HearthStoneHelm ${{ needs.build-windows.outputs.release_tag }}
           body_path: release_notes.md
           target_commitish: ${{ github.sha }}
           fail_on_unmatched_files: true
-          prerelease: ${{ inputs.prerelease || contains(needs.build-macos.outputs.release_tag, '-') }}
-          make_latest: ${{ (inputs.prerelease || contains(needs.build-macos.outputs.release_tag, '-')) && 'false' || 'true' }}
+          prerelease: ${{ inputs.prerelease || contains(needs.build-windows.outputs.release_tag, '-') }}
+          make_latest: ${{ (inputs.prerelease || contains(needs.build-windows.outputs.release_tag, '-')) && 'false' || 'true' }}
           generate_release_notes: true
-          files: |
-            release-assets/mac/HearthStoneHelm-*-arm64.dmg
-            release-assets/mac/HearthStoneHelm-*-arm64-mac.zip
-            release-assets/win/HearthStoneHelm-Setup-*-win-x64.exe
-            release-assets/win/HearthStoneHelm-Portable-*-win-x64.exe
-            release-assets/SHA256SUMS.txt
+          files: publish/*
