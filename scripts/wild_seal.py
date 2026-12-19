@@ -14,7 +14,10 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 PLAN_SHA = "983ed55638793b52aefe9a55b572a6ecd97104a63711f913c9d1408579c89d02"
-AMENDMENT_SHA = "9f58ee83cd24b140865b07c4f898b19a915c35443cbfcbfa02acc1a052c99513"
+AMENDMENT_SHAS = (
+    "9f58ee83cd24b140865b07c4f898b19a915c35443cbfcbfa02acc1a052c99513",
+    "e91e194a2451b7d6684f71d2a798284bfdb3ce236a6850b3becd6d4604063e08",
+)
 ROOT = Path(__file__).resolve().parents[1]
 BALANCED = ROOT / "docs/wild-balanced"
 FIRST = ROOT / "docs/wild-exit/training.json"
@@ -76,23 +79,50 @@ def prepare(out, inputs, phases):
         (folder / "archetypes.json").write_bytes(encode({k: k for k in decks}))
 
 
-def check_amendment(path):
-    if sha256(path.read_bytes()).hexdigest() != AMENDMENT_SHA:
-        raise ValueError("Amendment differs from the sealed scoring engine correction")
-    amendment = read(path)
-    if (amendment["plan_sha256"] != PLAN_SHA or
-            amendment["scoring_patch_sha256"] != sha256((ROOT / "patches/wild.patch").read_bytes()).hexdigest()):
-        raise ValueError("Scoring engine or plan differs from amendment")
-    interrupted = amendment["interrupted"]
+def require_digest(path, expected):
+    if sha256(path.read_bytes()).hexdigest() != expected:
+        raise ValueError(f"Amendment differs from sealed evidence: {path}")
+
+
+def check_amendments(path):
+    # The first amendment recorded one interrupted duel inline.
+    require_digest(path, AMENDMENT_SHAS[0])
+    first = read(path)
+    if first["plan_sha256"] != PLAN_SHA:
+        raise ValueError("Plan differs from amendment")
+    interrupted = first["interrupted"]
     archive = path.parent / "evaluation/interrupted" / interrupted["version"] / interrupted["phase"]
     for name, digest in interrupted["files"].items():
-        if sha256((archive / name).read_bytes()).hexdigest() != digest:
-            raise ValueError(f"Interrupted evidence differs from amendment: {name}")
+        require_digest(archive / name, digest)
     report = read(archive / "report.json")
     if (report["complete"] or report["worker_exit"] != interrupted["worker_exit"] or
-            report["patch_sha256"] != amendment["original_patch_sha256"]):
+            report["patch_sha256"] != first["original_patch_sha256"]):
         raise ValueError("Expected the incomplete original duel")
-    return amendment["original_patch_sha256"], archive
+
+    # Each subsequent correction binds the preceding seal and the worker's checksums.
+    archives = [archive]
+    patch = first["scoring_patch_sha256"]
+    for number, digest in enumerate(AMENDMENT_SHAS[1:], 2):
+        correction = path.with_name(f"amendment-{number}.json")
+        require_digest(correction, digest)
+        record = read(correction)
+        voided = record["invalidated"]
+        if record["previous_amendment_sha256"] != AMENDMENT_SHAS[number - 2] or voided["eligible"] is not False:
+            raise ValueError(f"Invalid amendment chain at {correction}")
+        directory = path.parent / voided["archive"]
+        sums = directory / "sums"
+        require_digest(sums, voided["sums_sha256"])
+        for line in sums.read_text(encoding="utf-8").splitlines():
+            checksum, name = line.split("  ", 1)
+            file = directory / name
+            require_digest(file, checksum)
+            if file.name == "report.json":
+                if read(file)["patch_sha256"] != patch:
+                    raise ValueError(f"Unexpected archived engine in {file}")
+                archives.append(file.parent)
+        patch = record["scoring_patch_sha256"]
+    require_digest(ROOT / "patches/wild.patch", patch)
+    return first["original_patch_sha256"], archives
 
 
 def reject_reuse(folder, archive):
@@ -108,7 +138,7 @@ def reject_reuse(folder, archive):
     with (folder / "games.jsonl").open("rb") as current:
         for row in map(json.loads, current):
             if original.get(key(row)) == row:
-                raise ValueError(f"{folder}: reused interrupted game {key(row)}")
+                raise ValueError(f"{folder}: reused archived game {key(row)} from {archive}")
 
 
 def check_engine(pilot):
@@ -244,16 +274,20 @@ def build_plan(args, inputs, models, pilot_patch):
                 development=dev, power=power, phases=phases, rechecks=rechecks)
 
 
-def check_result(args, plan, inputs, models, archive):
+def check_result(args, plan, inputs, models, archives):
     from wild_regression import analyze
 
     version, phase, path = args.check
     folder = Path(path)
     if version not in models:
         raise ValueError("Expected v1 or v2")
-    # Only v1/main shares both models and seed range with the interrupted attempt.
-    if version == "v1" and phase in ("main", "recheck"):
-        reject_reuse(folder if phase == "main" else folder.parent / "main", archive)
+    for archive in archives:
+        if archive.parent.name != version:
+            continue
+        if archive.name == phase:
+            reject_reuse(folder, archive)
+        elif phase == "recheck" and archive.name in ("main", "holdout"):
+            reject_reuse(folder.parent / archive.name, archive)
     if phase == "development":
         if sha256((folder / "report.json").read_bytes()).hexdigest() != plan["development"][version]["report_sha256"]:
             raise ValueError("Development result differs from the plan")
@@ -308,7 +342,7 @@ def main():
             return
         from wild_decks import encode
 
-        pilot_patch, archive = check_amendment(args.amendment)
+        pilot_patch, archives = check_amendments(args.amendment)
         check_engine(args.pilot)
         inputs = pools(args.verified)
         models = {"v1": read(FIRST), "v2": read(SECOND)}
@@ -322,7 +356,7 @@ def main():
         elif args.plan.read_bytes() != data:
             raise ValueError("Plan differs from development, frozen inputs or independent seed ranges")
         if args.check:
-            check_result(args, plan, inputs, models, archive)
+            check_result(args, plan, inputs, models, archives)
         if args.prepare:
             prepare(args.prepare, inputs, plan["phases"])
         print(PLAN_SHA)
