@@ -1,0 +1,21 @@
+seed 9200429 seat 1: InvalidOperationException: Cannot start a suspendable effect over an existing choice.
+ownership=1 legal_indices=[18,4,0,0,1,1,0,3,0,3,0,3,3,3,1,0,3,0,0,5,1,0,4,4,0,1,11,3,0,2,4,0,0,8,0,2,2,2,3,2,0,16,14,19,16,17,3,1,2,0,1,3,0,0,3,1,0,0,8,1,1,0,25,2,23,4,21,3,1,1,1,2,1,0,1,3,2,0,30,42,2,13,14,12,10,10,10,1,0,0,6,3,2,0,17,11,13,15,11,9,9,18,42,1,5,0,0,4,2,0,22,1,1,11,0,0,3,4,35,3,2,1,10,2,2,2,2,1,0,13,14,2,21,14,2,32,35,0,55,24,0,1,0,0,10,11,3,3,0,6,21,13,2,10,0,32,1,2,2,8,0,1,1,1,0,0,15,7,8,1,6,0,48,1,52,1,18,13,38,33,2,0,1,0]
+   at SabberStoneCore.Model.Events.ResolutionScheduler.RunEffect(Game game, String recipeKey, Controller controller, IEntity source, IPlayable target, TaskStack stack) in /_/SabberStoneCore/src/Model/Events/ResolutionScheduler.cs:line 179
+   at SabberStoneCore.Tasks.SuspendableTask.Process(Game& game, Controller& controller, IEntity& source, IPlayable& target, TaskStack& stack) in /_/SabberStoneCore/src/Tasks/SuspendableTask.cs:line 25
+   at SabberStoneCore.Model.Game.MainStart() in /_/SabberStoneCore/src/Model/Game.cs:line 1627
+   at SabberStoneCore.Model.GameEventManager.NextStepEvent(Game game, Step step) in /_/SabberStoneCore/src/Model/GameEventManager.cs:line 107
+   at SabberStoneCore.Model.Game.MainStartTriggers() in /_/SabberStoneCore/src/Model/Game.cs:line 1571
+   at SabberStoneCore.Model.GameEventManager.NextStepEvent(Game game, Step step) in /_/SabberStoneCore/src/Model/GameEventManager.cs:line 112
+   at SabberStoneCore.Model.Game.MainReady() in /_/SabberStoneCore/src/Model/Game.cs:line 1541
+   at SabberStoneCore.Model.GameEventManager.NextStepEvent(Game game, Step step) in /_/SabberStoneCore/src/Model/GameEventManager.cs:line 97
+   at SabberStoneCore.Model.Game.MainNext() in /_/SabberStoneCore/src/Model/Game.cs:line 1807
+   at SabberStoneCore.Model.GameEventManager.NextStepEvent(Game game, Step step) in /_/SabberStoneCore/src/Model/GameEventManager.cs:line 134
+   at SabberStoneCore.Model.Game.MainCleanUp() in /_/SabberStoneCore/src/Model/Game.cs:line 1746
+   at SabberStoneCore.Model.GameEventManager.NextStepEvent(Game game, Step step) in /_/SabberStoneCore/src/Model/GameEventManager.cs:line 124
+   at SabberStoneCore.Model.Game.MainEnd() in /_/SabberStoneCore/src/Model/Game.cs:line 1680
+   at SabberStoneCore.Tasks.PlayerTasks.EndTurnTask.Process() in /_/SabberStoneCore/src/Tasks/PlayerTasks/EndTurnTask.cs:line 35
+   at SabberStoneCore.Model.Game.ProcessCore(PlayerTask gameTask, Boolean preserveHistory) in /_/SabberStoneCore/src/Model/Game.cs:line 938
+   at SabberStoneCore.Model.Game.Process(PlayerTask gameTask, Boolean preserveHistory) in /_/SabberStoneCore/src/Model/Game.cs:line 896
+   at HsSim.Simulation.Process(Game game, PlayerTask task) in /_/fasterstone/sim/HsSim/Simulation.cs:line 426
+   at TurnValueExperiment.AutoPlayMatch(AutoRun run, Int32 seed, Int32 seat, ImportedDeck primary, ImportedDeck opponent, AutoMatchTrace trace, AutoStoneSeatPolicy learner, AutoStoneSeatPolicy other, MetaPlaySettings settings, Boolean record, Boolean recordOther, AutoAutopsyTracker autopsy, Action`3 observeDecision, Func`3 stopBeforeDecision, Action`1 observeAfterTask, Func`3 policy) in /_/exp/AutoStoneWorker.cs:line 2590
+   at TurnValueExperiment.<>c__DisplayClass503_0.<AutoStoneDuelCore>b__2(Int32 index, Int32 seed, Int32 seat, Int32 ownership, ImportedDeck primary, ImportedDeck opponent) in /_/exp/AutoStoneWorker.cs:line 2828
