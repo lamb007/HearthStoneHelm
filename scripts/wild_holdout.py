@@ -62,6 +62,21 @@ def history(record):
     return {decks[name] for name in updates.keys() | validation.keys()}
 
 
+def main_identity(row):
+    """Validate WildScan's CLASS/card,.../owner:card,... before ignoring sideboards."""
+    hero, main, side = row["Identity"].split("/")
+    cards = main.split(",")
+    extras = side.split(",") if side else []
+    if (not hero or hero != row["Contents"]["hero_class"] or cards != sorted(cards)
+            or any(not card or ":" in card for card in cards) or extras != sorted(extras)):
+        raise ValueError("Invalid canonical deck identity")
+    for entry in extras:
+        owner, card = entry.split(":")
+        if owner not in cards or not card:
+            raise ValueError("Invalid canonical sideboard identity")
+    return hero, tuple(cards)
+
+
 def screen(entries, fixed, used):
     prior = json.loads(PRIOR.read_bytes()).values()
     codes = [*sorted(used), *prior, *(e["code"] for e in entries)]
@@ -72,20 +87,18 @@ def screen(entries, fixed, used):
         if not diagnostics[code]["ok"] or not rows[code]["Identity"]:
             raise ValueError("Unverifiable training deck")
         trained.add(rows[code]["Identity"])
-    # Keep the class and canonical main deck, dropping only the sideboard suffix.
-    mains = {identity.rsplit("/", 1)[0] for identity in trained}
+    mains = {code: main_identity(row) for code, row in rows.items() if row["Identity"]}
+    trained_mains = {mains[code] for code in used}
     evaluated = {rows[code]["Identity"] for code in prior}
     if None in evaluated:
         raise ValueError("Unverifiable prior holdout")
-    training_mains = {name: Counter(rows[code]["Identity"].split("/")[1].split(","))
-                      for name, code in fixed.items()}
+    training_cards = {name: Counter(mains[code][1]) for name, code in fixed.items()}
 
     def similarity(code):
-        identity = rows[code]["Identity"]
-        if not identity:
+        if code not in mains:
             return 1, 0, ""
-        cards = Counter(identity.split("/")[1].split(","))
-        count, nearest = max(((cards & other).total(), name) for name, other in training_mains.items())
+        cards = Counter(mains[code][1])
+        count, nearest = max(((cards & other).total(), name) for name, other in training_cards.items())
         return count / cards.total(), count, nearest
 
     overlap = {code: similarity(code) for code in rows}
@@ -104,7 +117,7 @@ def screen(entries, fixed, used):
             reason, detail = "invalid_code", "Original code required"
         elif identity in trained:
             reason, detail = "training", identity
-        elif identity.rsplit("/", 1)[0] in mains:
+        elif mains[code] in trained_mains:
             reason, detail = "same_main", identity
         elif identity in evaluated:
             reason, detail = "prior_evaluation", "docs/wild-run/holdout.json"
