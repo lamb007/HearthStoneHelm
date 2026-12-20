@@ -491,6 +491,7 @@ function InnerShell({
                   pilotInfo={pilotInfo}
                   onRefreshStatus={fetchStatus}
                   onRefreshPilot={fetchPilot}
+                  onOpenInitPage={() => setShowInitPage(true)}
                 />
               )}
             </>

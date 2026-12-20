@@ -421,15 +421,17 @@ def resolve_hearthpilot_paths(
     }
 
 
-def probe_hearthpilot_environment(pilot_root: str | Path | None = None) -> dict[str, Any]:
-    """Read-only environment readiness probe used by selfcheck / hsctl / web_ui."""
+def probe_hearthpilot_environment(
+    pilot_root: str | Path | None = None, *, require_standard_model: bool = True,
+) -> dict[str, Any]:
+    """Probe the runtime. Wild sessions validate their own model separately."""
     paths = resolve_hearthpilot_paths(pilot_root=pilot_root)
     missing: list[str] = []
     if not paths["bridge_py"].is_file():
         missing.append(f"桥接脚本缺失 ({paths['bridge_py']})")
     if not paths["worker_dll"].is_file():
         missing.append(f".NET Worker 缺失 ({paths['worker_dll']})")
-    if not paths["checkpoint"] or not Path(paths["checkpoint"]).is_file():
+    if require_standard_model and (not paths["checkpoint"] or not Path(paths["checkpoint"]).is_file()):
         missing.append(f"模型权重缺失 ({paths['checkpoint']})")
     if not paths["decks_file"].is_file():
         missing.append(f"卡组词表缺失 ({paths['decks_file']})")
@@ -450,8 +452,9 @@ def probe_hearthpilot_environment(pilot_root: str | Path | None = None) -> dict[
 
     ready = not missing
     ckpt_name = Path(paths["checkpoint"]).name if paths["checkpoint"] else "无"
+    weight_status = f"权重 {ckpt_name} · " if require_standard_model else ""
     summary = (
-        f"内置就绪（权重 {ckpt_name} · 设备 {torch_device} · .NET {Path(paths['dotnet_bin']).name}）"
+        f"内置就绪（{weight_status}设备 {torch_device} · .NET {Path(paths['dotnet_bin']).name}）"
         if ready
         else "；".join(missing)
     )

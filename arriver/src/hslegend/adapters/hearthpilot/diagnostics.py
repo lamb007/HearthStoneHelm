@@ -18,6 +18,11 @@ _scanner = ContextVar("wild_scan_dotnet", default=None)
 
 def _build():
     dotnet = os.getenv("HEARTHPILOT_DOTNET") or "dotnet"
+    # Windows packages refresh this build at startup. A source checkout
+    # still needs to compile edits to the engine and importer.
+    if (sys.platform == "win32" and (PROJECT.parents[1] / ".seed-meta.json").is_file()
+            and (PROJECT / "bin/Release/net10.0/Experiment.dll").is_file()):
+        return dotnet
     subprocess.run([dotnet, "build", PROJECT, "-c", "Release", "--nologo", "-v:q"],
                    check=True, stdout=sys.stderr)
     return dotnet

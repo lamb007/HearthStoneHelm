@@ -1,6 +1,6 @@
 {
   "name": "hearthstonehelm-desktop",
-  "version": "1.3.0-rc.2",
+  "version": "1.3.0-rc.3",
   "description": "炉石星舵 · HearthStoneHelm — Cross-Platform macOS & Windows Hearthstone Autonomous Pilot (Electron + Ant Design 5 + HearthPilot)",
   "main": "main.cjs",
   "author": "HearthStoneHelm",

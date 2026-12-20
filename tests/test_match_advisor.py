@@ -2,6 +2,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 import web_ui
 from hslegend.adapters.hearthpilot.advisor import ReadOnlyAdvisor
 from hslegend.adapters.hearthpilot.planner import HearthPilotPlanner
@@ -57,6 +59,33 @@ def test_stop_advice_does_not_send_automation_stop(monkeypatch):
     assert web_ui.api_advisor({"enabled": False})["ok"]
     advisor.stop.assert_called_once()
     fsm.request_immediate_stop.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [
+    FileNotFoundError("Experiment.dll missing"),
+    PermissionError(13, "access denied", "Power.log"),
+    BrokenPipeError("worker disconnected"),
+])
+def test_advisor_logs_engine_and_access_errors_then_stops(monkeypatch, error):
+    monkeypatch.setattr(web_ui, "CTRL", web_ui._Controller())
+    advisor = web_ui.CTRL.advisor = Mock()
+    advisor.stopped.is_set.side_effect = [False, True]
+    advisor.poll.side_effect = error
+    monkeypatch.setattr(web_ui, "_log", Mock())
+    web_ui._advisor_worker(advisor)
+    assert web_ui.CTRL.advisor is None
+    assert str(error) in (web_ui.CTRL.last_error or "")
+    web_ui._log.assert_called_once_with("ERROR", web_ui.CTRL.last_error)
+    advisor.close.assert_called_once()
+
+
+def test_advisor_retries_when_game_rotates_log(monkeypatch, tmp_path):
+    monkeypatch.setattr(web_ui, "CTRL", web_ui._Controller())
+    advisor = web_ui.CTRL.advisor = Mock()
+    advisor.stopped.is_set.side_effect = [False, False, True]
+    advisor.poll.side_effect = [FileNotFoundError(2, "rotated", str(tmp_path / "Power.log")), None]
+    web_ui._advisor_worker(advisor)
+    assert advisor.poll.call_count == 2 and not web_ui.CTRL.last_error
 
 
 def test_input_during_search_clears_same_options_until_new_options(tmp_path, monkeypatch):
@@ -213,6 +242,25 @@ def wild_replay(tmp_path, monkeypatch):
     monkeypatch.setattr(HearthPilotPlanner, "_ensure_client", lambda self: client)
     advisor = ReadOnlyAdvisor(tmp_path, "wild", lambda _: None, wild=WildSession("自组", "deck", "model.pt", "v1", ()))
     return advisor, client, session / "Power.log", lines
+
+
+def test_wild_opening_with_trailing_whitespace_and_windows_newlines(tmp_path, monkeypatch):
+    advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
+    client.mulligan.return_value = {"ok": True, "replace": [{"EntityId": 31}]}
+    opening = b"".join(line.rstrip() + b" \t\r\n" for line in lines[:57])
+    log.write_bytes(opening)
+    try:
+        advisor.poll()
+        assert advisor.match and advisor.match["mulligan"]
+        assert "替换 [1号位" in advisor.match["recommendation"]
+        previous = advisor.match["id"]
+        with log.open("ab") as stream:
+            stream.write(opening)
+        advisor.poll()
+        assert advisor.match["id"] != previous
+        assert client.mulligan.call_count == 2
+    finally:
+        advisor.close()
 
 
 def test_wild_generated_hero_in_hand_is_not_a_portrait(tmp_path, monkeypatch):

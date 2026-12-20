@@ -299,7 +299,7 @@ def _parse_game_state_body(body: str):
 
 
 def parse_line(line_str):
-    line_str = line_str.rstrip("\r\n")
+    line_str = line_str.rstrip(" \t\r\n")
     if "GameState." not in line_str and "ChoiceCardMgr." not in line_str:
         return None
 

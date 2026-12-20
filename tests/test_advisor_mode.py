@@ -6,11 +6,13 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 import config
 import web_ui
+from hslegend.adapters.hearthpilot import diagnostics, planner
 
 
 @pytest.fixture
@@ -80,6 +82,68 @@ def test_wild_requires_personal_deck_and_model_before_advice(windows):
         assert web_ui.status_snapshot()["match_mode"] == "standard"
     finally:
         web_ui.api_advisor({"enabled": False})
+
+
+def test_wild_advisor_reports_missing_worker_before_claiming_success(windows, monkeypatch):
+    windows.write_text(json.dumps({"match_mode": "wild", "log_root": str(windows.parent)}))
+    monkeypatch.setattr(planner, "DEFAULT_PILOT_ROOT", windows.parent / "hearthpilot")
+    monkeypatch.setattr(web_ui, "selected_wild_deck", lambda: {"code": "AAEtest", "name": "自组"})
+    weights = windows.parent / "wild.pt"
+    weights.touch()
+    monkeypatch.setattr(web_ui, "selected_wild_model", lambda _: {
+        "path": str(weights), "version": "v1", "training": {"decks": []},
+    })
+    log = Mock()
+    monkeypatch.setattr(web_ui, "_log", log)
+    monkeypatch.setattr(web_ui, "CTRL", web_ui._Controller())
+    try:
+        result = web_ui.api_advisor({"enabled": True})
+        assert not result["ok"] and "Experiment.dll" in result["error"]
+        assert "环境配置" in result["error"] and "模型权重缺失" not in result["error"]
+        assert web_ui.CTRL.advisor is None
+        log.assert_called_with("ERROR", result["error"])
+    finally:
+        web_ui.api_advisor({"enabled": False})
+
+
+def test_wild_engine_check_is_independent_of_standard_weights(windows, monkeypatch):
+    root = windows.parent / "pilot"
+    monkeypatch.setattr(planner, "DEFAULT_PILOT_ROOT", root)
+    monkeypatch.setattr(planner, "_resolve_dotnet", lambda _: "dotnet")
+    monkeypatch.setattr(web_ui, "uses_box_ai", lambda: False)
+    monkeypatch.setattr(web_ui, "_LIVE_SERVICES_CACHE", dict(web_ui._LIVE_SERVICES_CACHE, ts=0, pilot_ts=0))
+    monkeypatch.setitem(sys.modules, "torch", Mock())
+    paths = planner.resolve_hearthpilot_paths()
+    for key in ("bridge_py", "decks_file", "worker_dll"):
+        paths[key].parent.mkdir(parents=True, exist_ok=True)
+        paths[key].touch()
+
+    def engine(mode):
+        return next(s for s in web_ui._live_services_snapshot({"match_mode": mode}, True)
+                    if s["key"] == "hearthpilot")
+
+    assert "模型权重缺失" in engine("standard")["detail"]
+    assert engine("wild")["running"]
+    assert not engine("standard")["running"]
+
+
+def test_packaged_windows_deck_validation_needs_no_sdk(tmp_path, monkeypatch):
+    project = tmp_path / "tools/WildScan"
+    worker = project / "bin/Release/net10.0/Experiment.dll"
+    worker.parent.mkdir(parents=True)
+    worker.touch()
+    monkeypatch.setattr(diagnostics, "sys", SimpleNamespace(platform="win32", stderr=sys.stderr))
+    monkeypatch.setattr(diagnostics, "PROJECT", project)
+    commands = Mock()
+    commands.check_output.return_value = b'{"cards": {}, "decks": [], "Id": "test"}'
+    monkeypatch.setattr(diagnostics, "subprocess", commands)
+    (tmp_path / ".seed-meta.json").write_text("{}")
+    diagnostics.scan([], {})
+    commands.run.assert_not_called()
+    assert commands.check_output.call_args.args[0][1] == worker
+    (tmp_path / ".seed-meta.json").unlink()
+    diagnostics.scan([], {})
+    commands.run.assert_called_once()
 
 
 def test_wild_blocks_automation_even_before_opening_advice(windows):

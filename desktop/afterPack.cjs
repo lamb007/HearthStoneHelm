@@ -1,6 +1,7 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { syncWindowsPilotEngine } = require('./windows-bootstrap.cjs');
 
 function findRceditWin() {
   const localAppData = process.env.LOCALAPPDATA || '';
@@ -56,8 +57,9 @@ function detectDefaultLocalIdentity() {
 }
 
 exports.default = async function afterPack(context) {
-  if (context.electronPlatformName === 'win32' && process.platform === 'win32') {
-    patchWindowsExecutableManifest(context);
+  if (context.electronPlatformName === 'win32') {
+    syncWindowsPilotEngine(path.resolve(__dirname, '..'), path.join(context.appOutDir, 'resources', 'backend'));
+    if (process.platform === 'win32') patchWindowsExecutableManifest(context);
     return;
   }
   if (process.platform !== 'darwin') return;

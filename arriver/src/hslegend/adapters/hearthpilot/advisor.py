@@ -67,13 +67,13 @@ class ReadOnlyAdvisor:
         # On mid-session attachment only the latest match matters.
         start = data.rfind(b"GameState.DebugPrintPower() - CREATE_GAME", 0, end)
         start = data.rfind(b"\n", 0, start) + 1 if start >= 0 else 0
-        lines = data[start:end].decode("utf-8", errors="replace").splitlines()
+        lines = [line.rstrip(" \t") for line in data[start:end].decode("utf-8", errors="replace").splitlines()]
         for line in lines:
             if "GameState.SendOption()" in line or "GameState.SendChoices()" in line:
                 self._awaiting_options = True
             elif ("GameState.DebugPrintOptions() - id=" in line
                   or "GameState.DebugPrintEntityChoices() - id=" in line
-                  or line.rstrip().endswith(" - CREATE_GAME")):
+                  or line.endswith(" - CREATE_GAME")):
                 self._awaiting_options = False
             record = log_op.parse_line(line)
             if record is not None:

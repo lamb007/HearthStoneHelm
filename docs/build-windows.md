@@ -49,6 +49,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_windows.
 
 `-Unpacked` 只生成最后一行的目录版。便携启动器也会在本机创建运行环境。不要从其他电脑复制 `.venv`、已安装的 SDK 或用户配置。
 
+从 `1.3.0-rc.3` 起，Windows 安装版和便携版随包提供编译好的推理引擎和狂野套牌校验工具。两者的主程序集都叫 `Experiment.dll`，分别位于 `hearthpilot/exp` 和 `tools/WildScan` 下，不能互换。打包脚本对照本次构建检查两组文件，并对包内的推理引擎运行 `advisor-live-smoke`。启动时星舵会检查默认工作目录并补齐缺失或过期的文件。手动指定的独立源码目录仍由使用者自行编译。
+
 ## 3. 校验和首次运行
 
 对本地构建，在仓库根目录运行下列命令。对发布页下载的版本，将所选程序与同一版本的 `SHA256SUMS.txt` 放在同一目录，进入该目录后跳过第一行。校验只针对已经下载的 Windows 程序。重新编译生成的文件可能因时间戳等因素与发布附件不同。

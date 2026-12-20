@@ -1,3 +1,34 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Both projects produce an Experiment.dll with a different entry point. Ship
+// only their managed runtime files, never a developer's entire build tree.
+const engineFiles = ['Experiment.deps.json', 'Experiment.runtimeconfig.json',
+  'HsSim.dll', 'SabberStoneCore.dll', 'Experiment.dll'];
+
+exports.syncWindowsPilotEngine = function syncWindowsPilotEngine(source, target) {
+  const files = ['hearthpilot/exp', 'tools/WildScan'].flatMap((project) =>
+    engineFiles.map((name) => path.join(project, 'bin', 'Release', 'net10.0', name)));
+  // Check the complete bundle before replacing any installed file.
+  for (const file of files) {
+    const stat = fs.statSync(path.join(source, file));
+    if (!stat.isFile() || !stat.size) throw new Error(`无效的 HearthPilot 文件 ${file}`);
+  }
+  for (const file of files) {
+    const dest = path.join(target, file);
+    const bytes = fs.readFileSync(path.join(source, file));
+    if (fs.existsSync(dest) && fs.readFileSync(dest).equals(bytes)) continue;
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const temp = `${dest}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(temp, bytes);
+      fs.renameSync(temp, dest);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
+  }
+};
+
 exports.windowsBootstrapArgs = function windowsBootstrapArgs(scriptArgs) {
   const joinedArgs = scriptArgs.map((a) => `'${String(a).replace(/'/g, "''")}'`).join(' ');
   return [

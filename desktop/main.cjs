@@ -14,7 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const http = require('http');
 const { spawn, execFileSync } = require('child_process');
-const { windowsBootstrapArgs } = require('./windows-bootstrap.cjs');
+const { syncWindowsPilotEngine, windowsBootstrapArgs } = require('./windows-bootstrap.cjs');
 const { bindMatchOverlay } = require('./match-overlay.cjs');
 
 const IS_MAC = process.platform === 'darwin';
@@ -232,6 +232,8 @@ async function openReactSetupView(projectRoot, autoStart = false) {
 function ensureSeededRuntimeWorkspace(seedDir) {
   if (!isValidProjectRoot(seedDir)) return null;
   const targetDir = path.join(app.getPath('userData'), 'runtime-workspace');
+  // Repair a missing or stale worker even if the source stamp still matches.
+  if (IS_WIN) syncWindowsPilotEngine(seedDir, targetDir);
   const markerPath = path.join(targetDir, '.seed-meta.json');
   const currentVersion = String(app.getVersion() || '0.0.0');
   const pilotSrcPath = path.join(seedDir, 'hearthpilot', 'exp', 'AutoStoneAdvisor.cs');
@@ -294,7 +296,7 @@ function ensureSeededRuntimeWorkspace(seedDir) {
       fs.rmSync(path.join(targetDir, 'frontend', 'dist'), { recursive: true, force: true });
     }
     // If upstream HearthPilot C# sources changed, invalidate old compiled Experiment.dll so bootstrap rebuilds it
-    if (existingMeta && existingMeta.pilotStamp && existingMeta.pilotStamp !== pilotStamp) {
+    if (!IS_WIN && existingMeta && existingMeta.pilotStamp && existingMeta.pilotStamp !== pilotStamp) {
       fs.rmSync(path.join(targetDir, 'hearthpilot', 'exp', 'bin'), { recursive: true, force: true });
     }
     // Copy pristine source files from read-only app bundle into writable userData workspace
@@ -349,7 +351,10 @@ async function resolveProjectRoot(forcePrompt = false) {
     if (process.env.HS_PILOT_ROOT) candidates.push(process.env.HS_PILOT_ROOT);
 
     const userLoc = readJsonSafe(getUserLocatorPath());
-    if (userLoc && userLoc.projectRoot) candidates.push(userLoc.projectRoot);
+    if (typeof userLoc?.projectRoot === 'string' && userLoc.projectRoot && !(app.isPackaged && IS_WIN &&
+        path.relative(path.join(app.getPath('userData'), 'runtime-workspace'), userLoc.projectRoot) === '')) {
+      candidates.push(userLoc.projectRoot);
+    }
 
     // When running from source (`pnpm --dir desktop start`), prefer the parent checkout directly
     if (!app.isPackaged) {
@@ -364,8 +369,14 @@ async function resolveProjectRoot(forcePrompt = false) {
     if (process.resourcesPath) {
       const bundledSeed = path.join(process.resourcesPath, 'backend');
       if (isValidProjectRoot(bundledSeed)) {
-        const synced = ensureSeededRuntimeWorkspace(bundledSeed);
-        if (synced && isValidProjectRoot(synced)) return synced;
+        try {
+          const synced = ensureSeededRuntimeWorkspace(bundledSeed);
+          if (synced && isValidProjectRoot(synced)) return synced;
+        } catch (err) {
+          dialog.showErrorBox('HearthPilot 环境更新失败',
+            `请完全退出旧版星舵后重新打开。若问题持续，请重新下载安装包。\n${err.message}`);
+          return null;
+        }
       }
     }
 

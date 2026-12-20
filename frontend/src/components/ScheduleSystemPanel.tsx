@@ -35,6 +35,7 @@ interface ScheduleSystemPanelProps {
   pilotInfo: HearthPilotEndpointInfo | null;
   onRefreshStatus: () => Promise<void>;
   onRefreshPilot: () => Promise<void>;
+  onOpenInitPage: () => void;
 }
 
 export const ScheduleSystemPanel: React.FC<ScheduleSystemPanelProps> = ({
@@ -42,6 +43,7 @@ export const ScheduleSystemPanel: React.FC<ScheduleSystemPanelProps> = ({
   pilotInfo,
   onRefreshStatus,
   onRefreshPilot,
+  onOpenInitPage,
 }) => {
   const { message } = AntdApp.useApp();
   const isWin = detectHostPlatform() === 'win32';
@@ -351,9 +353,10 @@ export const ScheduleSystemPanel: React.FC<ScheduleSystemPanelProps> = ({
                 <Cpu size={14} weight="bold" />
                 <span>策略层与账号日志路径（解耦热插拔升级架构）</span>
               </div>
-              <Title level={5} style={{ margin: '4px 0 12px' }}>
-                战网识别信息 & HearthPilot 神经网络引擎
-              </Title>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, margin: '4px 0 12px' }}>
+                <Title level={5} style={{ margin: 0 }}>战网识别信息与 HearthPilot 引擎</Title>
+                <Button size="small" onClick={onOpenInitPage}>环境配置</Button>
+              </div>
 
               <Row gutter={[12, 10]}>
                 <Col xs={24} sm={9}>
@@ -470,8 +473,9 @@ export const ScheduleSystemPanel: React.FC<ScheduleSystemPanelProps> = ({
                   alignItems: 'center',
                 }}
               >
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  {pilotInfo?.environment?.summary || '内置 HearthPilot 策略层就绪'}
+                <Text type="secondary" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>
+                  {status?.live_services?.find(s => s.key === 'hearthpilot')?.detail ||
+                    pilotInfo?.environment?.summary || '正在检查 HearthPilot 环境…'}
                 </Text>
                 <Button
                   size="small"

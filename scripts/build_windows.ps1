@@ -45,6 +45,16 @@ try {
         'hearthpilot/exp/Experiment.csproj', 'hearthpilot/fasterstone/engine/SabberStoneCore/src/CardSets/Client/Sets/WildDeckOrder.cs')) {
         if (-not (Test-Path "$backend/$file" -PathType Leaf)) { throw "Missing $file in package" }
     }
+    foreach ($project in @('hearthpilot/exp', 'tools/WildScan')) {
+        foreach ($file in @('Experiment.dll', 'Experiment.deps.json', 'Experiment.runtimeconfig.json',
+                            'SabberStoneCore.dll', 'HsSim.dll')) {
+            $relative = "$project/bin/Release/net10.0/$file"
+            if ((Get-FileHash "$backend/$relative").Hash -ne (Get-FileHash $relative).Hash) {
+                throw "Missing or incorrect engine in package: $relative"
+            }
+        }
+    }
+    Invoke-BuildTool dotnet @("$backend/hearthpilot/exp/bin/Release/net10.0/Experiment.dll", 'advisor-live-smoke')
     $private = Get-ChildItem $backend -Recurse -Force -File -Include *.pt,*.hsm,.git,ui_config.json,wild_decks.json
     if ($private) { throw "Unexpected local data in package: $private" }
     $version = (Get-Content 'desktop/package.json' -Raw -Encoding UTF8 | ConvertFrom-Json).version

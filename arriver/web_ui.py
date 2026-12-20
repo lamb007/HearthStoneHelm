@@ -1354,8 +1354,11 @@ def _advisor_worker(advisor):
         while not advisor.stopped.is_set():
             try:
                 advisor.poll()
-            except OSError:
-                # The game may rotate its log between discovery and open.
+            except FileNotFoundError as exc:
+                # Retry only a game log disappearing between discovery and open.
+                # A missing worker or model cannot be fixed by polling the same file.
+                if not exc.filename or Path(exc.filename).name.lower() not in ("power.log", "decks.log"):
+                    raise
                 advisor.close()
             advisor.stopped.wait(0.25)
     except Exception as exc:
@@ -1445,7 +1448,7 @@ def api_wild_decks(body):
 def api_advisor(body):
     """A separate inference-only session. Never start the FSM or its input hooks."""
     from hslegend.adapters.hearthpilot.advisor import ReadOnlyAdvisor
-    from hslegend.adapters.hearthpilot.planner import WildSession
+    from hslegend.adapters.hearthpilot.planner import WildSession, probe_hearthpilot_environment
 
     with CTRL.lock:
         if body.get("enabled") is False and "match_mode" not in body:
@@ -1485,6 +1488,14 @@ def api_advisor(body):
         if mode == "wild":
             try:
                 deck = selected_wild_deck()
+                # Wild validates its own weights. Check the shared runtime
+                # before model verification calls the .NET deck scanner.
+                if deck:
+                    env = probe_hearthpilot_environment(require_standard_model=False)
+                    if not env["ready"]:
+                        error = f"HearthPilot 环境未就绪，{env['summary']}。请打开「环境配置」并安装 HearthPilot 环境。"
+                        _log("ERROR", error)
+                        return {"ok": False, "error": error}
                 model = selected_wild_model(deck["code"]) if deck else None
             except ValueError as exc:
                 return {"ok": False, "error": str(exc)}
@@ -1521,6 +1532,7 @@ def api_advisor(body):
         except Exception:
             CTRL.advisor = None
             raise
+        _log("SYS", "只读推荐已开启，正在读取炉石对局日志。")
     return {"ok": True, "message": "已打开只读推荐，请在炉石中自行对战。"}
 
 
@@ -7441,8 +7453,10 @@ def _is_process_running_by_names(names: tuple[str, ...]) -> bool:
 def _live_services_snapshot(cfg: dict, hotkey_ok: bool) -> list[dict]:
     """实时检测游戏与核心相关服务是否已启动（带 1.2s 轻量缓存，专供首页实时展示未启动项）。"""
     now = time.monotonic()
-    box_mode = uses_box_ai()
-    if (box_mode == _LIVE_SERVICES_CACHE.get("box_mode")
+    wild = _match_mode(cfg) == "wild"
+    box_mode = not wild and uses_box_ai()
+    mode_changed = wild != _LIVE_SERVICES_CACHE.get("wild")
+    if (not mode_changed and box_mode == _LIVE_SERVICES_CACHE.get("box_mode")
             and (now - float(_LIVE_SERVICES_CACHE["ts"])) < 1.2
             and _LIVE_SERVICES_CACHE["items"]):
         return list(_LIVE_SERVICES_CACHE["items"])
@@ -7470,11 +7484,11 @@ def _live_services_snapshot(cfg: dict, hotkey_ok: bool) -> list[dict]:
         hs_up = _is_process_running_by_names(("hearthstone", "炉石传说"))
 
     # 3. HearthPilot inference engine (cached 3.5s)
-    if not box_mode and (now - float(_LIVE_SERVICES_CACHE["pilot_ts"])) >= 3.5:
+    if not box_mode and (mode_changed or now - float(_LIVE_SERVICES_CACHE["pilot_ts"]) >= 3.5):
         try:
             from hslegend.adapters.hearthpilot.planner import probe_hearthpilot_environment
 
-            pinfo = probe_hearthpilot_environment()
+            pinfo = probe_hearthpilot_environment(require_standard_model=not wild)
             _LIVE_SERVICES_CACHE["pilot_ready"] = bool(pinfo.get("ready"))
             _LIVE_SERVICES_CACHE["pilot_detail"] = str(pinfo.get("summary") or "HearthPilot 推理服务未就绪")
         except Exception as exc:
@@ -7504,7 +7518,7 @@ def _live_services_snapshot(cfg: dict, hotkey_ok: bool) -> list[dict]:
             "key": "hearthpilot",
             "label": "HearthPilot 推理引擎",
             "running": pilot_up,
-            "detail": _LIVE_SERVICES_CACHE["pilot_detail"] or "HearthPilot 推理引擎未启动",
+            "detail": _LIVE_SERVICES_CACHE["pilot_detail"] or "HearthPilot 环境未就绪",
         },
         {
             "key": "hs_logs",
@@ -7548,6 +7562,7 @@ def _live_services_snapshot(cfg: dict, hotkey_ok: bool) -> list[dict]:
             "detail": detail,
         })
     _LIVE_SERVICES_CACHE["box_mode"] = box_mode
+    _LIVE_SERVICES_CACHE["wild"] = wild
     _LIVE_SERVICES_CACHE["ts"] = now
     _LIVE_SERVICES_CACHE["items"] = items
     return list(items)

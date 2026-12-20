@@ -129,7 +129,7 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
       const depsReady = Boolean(nextEnv?.ready);
       if (!permsReady || !depsReady) {
         hadUnreadyOnceRef.current = true;
-      } else if (hadUnreadyOnceRef.current && !autoCompletedRef.current) {
+      } else if (hadUnreadyOnceRef.current && !autoCompletedRef.current && !nextEnv?.installer?.running) {
         autoCompletedRef.current = true;
         message.success('运行环境已就绪，正在进入炉石星舵主界面…');
         setTimeout(() => {
@@ -177,7 +177,8 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
   const isDepInstalling = Boolean(installingDeps || envStatus?.installer?.running);
   const permsReady = !isMac || (perms.accessibility && perms.screen);
   const depsReady = Boolean(envStatus?.ready);
-  const allReady = permsReady && depsReady;
+  const pilotReady = depsReady && (!isWindows || Boolean(envStatus?.pilot_ready));
+  const allReady = permsReady && depsReady && !isDepInstalling;
   const mirrorList = envStatus?.mirrors?.length ? envStatus.mirrors : DEFAULT_MIRRORS;
   const depError = ipcError || envStatus?.installer?.last_error || null;
 
@@ -192,7 +193,7 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
     return () => window.clearInterval(timer);
   }, [shouldPoll, probeAll]);
 
-  const currentStep = !permsReady ? 0 : !depsReady ? 1 : 2;
+  const currentStep = !permsReady ? 0 : !pilotReady ? 1 : 2;
 
   const handleOpenPermission = async (kind: 'accessibility' | 'screen') => {
     if (kind === 'screen') setRequestedScreenOnce(true);
@@ -361,14 +362,15 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
                 },
                 {
                   title: '下载运行与推理依赖',
-                  description: depsReady
+                  description: pilotReady
                     ? '全部组件就绪'
                     : isDepInstalling
                       ? '正在下载配置…'
+                      : depsReady ? '盒子可用，可安装 HearthPilot'
                       : permsReady
                         ? '选择镜像源一键安装'
                         : '待第 1 步授权后解锁',
-                  status: depsReady ? 'finish' : permsReady ? 'process' : 'wait',
+                  status: pilotReady ? 'finish' : permsReady ? 'process' : 'wait',
                 },
                 {
                   title: '进入炉石星舵主界面',
@@ -585,7 +587,7 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
                 background: 'var(--hs-card-elevated)',
                 opacity: permsReady ? 1 : 0.72,
                 border: `1px solid ${
-                  depsReady
+                  pilotReady
                     ? 'rgba(16, 185, 129, 0.35)'
                     : permsReady
                       ? 'rgba(59, 130, 246, 0.45)'
@@ -611,17 +613,17 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      background: depsReady
+                      background: pilotReady
                         ? 'rgba(16, 185, 129, 0.14)'
                         : permsReady
                           ? 'rgba(37, 99, 235, 0.12)'
                           : 'rgba(148, 163, 184, 0.14)',
-                      color: depsReady ? '#10b981' : permsReady ? 'var(--hs-accent)' : '#94a3b8',
+                      color: pilotReady ? '#10b981' : permsReady ? 'var(--hs-accent)' : '#94a3b8',
                       flexShrink: 0,
                       marginTop: 2,
                     }}
                   >
-                    {depsReady ? (
+                    {pilotReady ? (
                       <CheckCircle size={20} weight="fill" />
                     ) : permsReady ? (
                       <Package size={20} weight="duotone" />
@@ -637,7 +639,7 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
                       <Tag
                         bordered={false}
                         color={
-                          depsReady
+                          pilotReady
                             ? 'success'
                             : isDepInstalling
                               ? 'processing'
@@ -647,10 +649,11 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
                         }
                         style={{ margin: 0 }}
                       >
-                        {depsReady
+                        {pilotReady
                           ? '全部就绪'
                           : isDepInstalling
                             ? '正在下载配置…'
+                            : depsReady ? '基础环境已就绪'
                             : !permsReady
                               ? '等待第 1 步授权'
                               : `待安装 (${missingDeps.length || 5} 项)`}
@@ -666,7 +669,7 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
                   </div>
                 </div>
 
-                {(!depsReady || (isWindows && !envStatus?.pilot_ready)) && (
+                {!pilotReady && (
                   <Space size={8} wrap>
                     <Select
                       size="middle"
@@ -698,7 +701,7 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
               </div>
 
               {/* Per-component live checklist */}
-              {components.length > 0 && (!depsReady || (isWindows && !envStatus?.pilot_ready)) && (
+              {components.length > 0 && !pilotReady && (
                 <div
                   style={{
                     marginTop: 12,
@@ -736,7 +739,10 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
                           color={comp.ready ? 'success' : comp.optional ? 'default' : 'warning'}
                           style={{ margin: 0, fontSize: 11, flexShrink: 0 }}
                         >
-                          {comp.ready ? '就绪' : comp.optional ? '可选' : '待下载'}
+                          {comp.ready ? '就绪'
+                            : isWindows && ['pilot_python', 'dotnet', 'simulator'].includes(comp.key) ? 'AI 提示必需'
+                            : isWindows && comp.key === 'checkpoint' ? '标准模式需要'
+                            : comp.optional ? '可选' : '待下载'}
                         </Tag>
                       </div>
                       {!comp.ready && comp.detail && (
@@ -811,14 +817,14 @@ export const InitializationPage: React.FC<InitializationPageProps> = ({
                 <>
                   <CheckCircle size={16} weight="fill" style={{ color: '#10b981' }} />
                   <Text style={{ fontSize: 13, color: '#10b981', fontWeight: 600 }}>
-                    授权与依赖已全部完成，正在进入炉石星舵主界面！
+                    {pilotReady ? '环境已就绪，可以进入主界面。' : '盒子模式已可用。使用 AI 提示前请检查上方的 HearthPilot 依赖。'}
                   </Text>
                 </>
               ) : (
                 <>
                   <Warning size={16} weight="fill" style={{ color: '#f59e0b' }} />
                   <Text type="secondary" style={{ fontSize: 12.5 }}>
-                    {!permsReady
+                    {isDepInstalling ? '正在配置运行环境，请等待安装完成。' : !permsReady
                       ? '第 1 步：请先开启上方两项 macOS 系统权限。'
                       : isWindows
                         ? '第 2 步：点击「仅安装盒子模式」或「安装 HearthPilot 环境」，就绪后自动进入主界面。'

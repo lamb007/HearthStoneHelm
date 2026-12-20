@@ -582,6 +582,7 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
     }
     return list;
   }, [connected, status, hsProcessAlive, pilotInfo, hostPlatform]);
+  const pilotIssue = unstartedServices.find((s) => s.key === 'hearthpilot');
 
   return (
     <div>
@@ -988,7 +989,7 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
                               : '开启 AI 提示'}
                         </span>
                         <span className="hs-mode-sub">
-                          {advising ? '浮窗运行中 · 点击关闭' : '只读推荐 · 不操作鼠标'}
+                          {advising ? (view?.phase || '等待读取对局') : '只读推荐 · 不操作鼠标'}
                         </span>
                       </span>
                     </button>}
@@ -1038,7 +1039,11 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
                   }}
                 >
                   <Eye size={15} weight="duotone" style={{ color: 'var(--hs-emerald)', flexShrink: 0 }} />
-                  <span>只读 AI 提示已就绪：进入炉石对局后左上角将自动弹出推荐浮窗，脚本不会触碰你的鼠标。</span>
+                  <span>
+                    {!view ? '正在等待读取对局。已在对局中时，请检查炉石日志目录。'
+                      : !view.window ? '已读到对局，请将炉石窗口切到前台以显示浮窗。'
+                      : '已读到对局。浮窗跟随炉石窗口，换牌和出牌由你操作。'}
+                  </span>
                 </div>
               ) : (
                 <div className="hs-utility-strip">
@@ -1196,7 +1201,7 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
           <Space size={8} wrap>
             <Warning size={16} weight="fill" style={{ color: '#f59e0b' }} />
             <Text strong style={{ fontSize: 12.5 }}>
-              实时检测 · {unstartedServices.length} 项服务未启动：
+              实时检测 · {unstartedServices.length} 项未就绪
             </Text>
             {unstartedServices.map((svc) => (
               <Tag
@@ -1209,9 +1214,14 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
               </Tag>
             ))}
           </Space>
-          {unstartedServices.some((s) => s.key.startsWith('perm_')) && onOpenInitPage && (
+          {pilotIssue && (
+            <Text style={{ flex: '1 1 260px', fontSize: 12.5, overflowWrap: 'anywhere' }}>
+              {pilotIssue.detail}。HearthPilot 会在开启 AI 提示后自动加载。
+            </Text>
+          )}
+          {(pilotIssue || unstartedServices.some((s) => s.key.startsWith('perm_'))) && onOpenInitPage && (
             <Button size="small" type="primary" ghost onClick={onOpenInitPage} style={{ borderRadius: 8 }}>
-              前往授权向导 →
+              {pilotIssue ? '环境配置' : '前往授权向导 →'}
             </Button>
           )}
         </div>
