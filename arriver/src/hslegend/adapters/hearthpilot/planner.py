@@ -61,12 +61,40 @@ _EITHER_SIDE_CARD_IDS = frozenset({
 })
 
 
-@cache
-def _hero_portraits() -> frozenset[str]:
-    from card_data import catalog
+_LOG_CARD_ID = re.compile(r"\b(CardID|cardId)=([A-Za-z0-9_]+)(?=\s|\]|$)")
 
-    return frozenset(c["id"] for c in catalog().values()
-                     if c.get("type") == "HERO" and c.get("set") == "HERO_SKINS")
+
+@dataclass(frozen=True)
+class _WildHeroCatalog:
+    portraits: frozenset[str]
+    power_aliases: dict[str, str]
+    power_names: dict[str, str]
+
+
+@cache
+def _wild_heroes() -> _WildHeroCatalog:
+    """Join cosmetic powers to the worker's basic powers using the pinned card catalog."""
+    from card_data import catalog
+    from power_log_parser import BASIC_POWERS
+
+    cards = catalog().values()
+    portraits = frozenset(c["id"] for c in cards
+                          if c.get("type") == "HERO" and c.get("set") == "HERO_SKINS")
+    powers = {c["id"]: c for c in cards if c.get("type") == "HERO_POWER"}
+
+    def signature(card):
+        return (card.get("cardClass"), card.get("cost"), card.get("name"), card.get("text"))
+
+    basic = {hero + "bp": power for hero, power in BASIC_POWERS.items() if hero + "bp" in powers}
+    exact = {signature(powers[cid]): power for cid, power in basic.items()}
+    names = {power: powers[cid]["name"] for cid, power in basic.items()}
+    # The same skin can also have an upgraded power. A shared class or an
+    # ID prefix alone would incorrectly reduce that to its basic effect.
+    aliases = dict(basic)
+    for cid, card in powers.items():
+        if card.get("set") == "HERO_SKINS" and (power := exact.get(signature(card))):
+            aliases[cid] = power
+    return _WildHeroCatalog(portraits, aliases, names)
 
 
 def _is_assemble_card(card_id: Optional[str]) -> bool:
@@ -650,6 +678,8 @@ class HearthPilotPlanner:
             self._lookahead = bool(ready.get("lookahead"))
             deck_cards = ready["ownDeckCards"]
             self._implemented = frozenset(ready.get("implementedCards") or ())
+            self._power_aliases = {cid: power for cid, power in _wild_heroes().power_aliases.items()
+                                   if power in self._implemented}
         else:
             deck_name, deck_cards, deck_code = self._resolve_deck_profile(self._strategy_key)
         self._tracker = PowerLogTracker(
@@ -685,7 +715,7 @@ class HearthPilotPlanner:
         """Only visible, active entities affect this decision. Ignore play history and hero skins."""
         if not self._wild:
             return set()
-        return self._tracker.active_card_ids(_hero_portraits()) - self._implemented
+        return self._tracker.active_card_ids(_wild_heroes().portraits) - self._implemented
 
     def approximation_warning(self) -> str | None:
         if not self._wild:
@@ -977,6 +1007,12 @@ class HearthPilotPlanner:
                     if m_br:
                         self._tracker.entities.pop(int(m_br.group(1)), None)
 
+        # Use one ID for the simulation, legality checks and action history.
+        # Keep entity IDs, costs, targets, EXHAUSTED and the original log intact.
+        if self._wild and ("CardID=" in raw_line or "cardId=" in raw_line):
+            raw_line = _LOG_CARD_ID.sub(
+                lambda m: f"{m[1]}={self._power_aliases.get(m[2], m[2])}", raw_line,
+            )
         self._tracker.feed_line(raw_line)
 
     def feed_lines(self, lines: list[str] | tuple[str, ...]) -> None:
@@ -1874,7 +1910,7 @@ class HearthPilotPlanner:
                         and step.get("target") == "__ENEMY_HERO__"
                         and card in self._implemented and (not eid or played.get(eid) == card))
             if not summoned:
-                if not self._tracker.visible_followup(step, implemented=self._implemented, portraits=_hero_portraits()):
+                if not self._tracker.visible_followup(step, implemented=self._implemented, portraits=_wild_heroes().portraits):
                     break
                 summons_only = False
             if step.get("type") == "PLAY_CARD":
@@ -1890,7 +1926,7 @@ class HearthPilotPlanner:
     def _allows_advice_step(self, step: dict[str, Any]) -> bool:
         """Validate `step` against live `DebugPrintOptions`, fixing upstream Old God target rules."""
         if self._wild:
-            return self._tracker.allows_advice(step, implemented=self._implemented, portraits=_hero_portraits())
+            return self._tracker.allows_advice(step, implemented=self._implemented, portraits=_wild_heroes().portraits)
         if self._tracker.allows_advice(step):
             return True
         if str(step.get("type") or "") != "ACTIVATE_OLD_GOD":
@@ -2061,7 +2097,8 @@ class HearthPilotPlanner:
                 target_name = _safe_card_name(target_cid) or None
             choose_one = int(step.get("chooseOne") or 0)
             choice_card_id = f"#{choose_one}" if choose_one in (1, 2, 3, 4) else None
-            name = _safe_card_name(source_cid) or "英雄技能"
+            name = _wild_heroes().power_names.get(source_cid) if self._wild else None
+            name = name or _safe_card_name(source_cid) or "英雄技能"
             return ProposedAction(
                 action_id=self._next_action_id(),
                 frame_id=frame_id,

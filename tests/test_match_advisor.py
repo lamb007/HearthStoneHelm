@@ -263,6 +263,54 @@ def test_wild_opening_with_trailing_whitespace_and_windows_newlines(tmp_path, mo
         advisor.close()
 
 
+@pytest.mark.parametrize("our_power,enemy_power", [
+    ("CS2_102_H1", "HERO_07ebp"),
+    ("HERO_01bp", "HERO_07bp"),
+    ("CS2_102", "CS2_056"),
+])
+def test_wild_cosmetic_powers_keep_legal_advice(tmp_path, monkeypatch, our_power, enemy_power):
+    advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
+    client.ready_info["implementedCards"].append("CS2_056")
+    client.advise.return_value = {
+        "ok": True, "winProb": .65,
+        "line": [{"type": "HERO_POWER", "sourceEntityId": 13, "source": "CS2_102"}],
+    }
+    lines[13] = lines[13].replace(b"HERO_01", b"HERO_01a")
+    lines[23] = lines[23].replace(b"HERO_01", b"HERO_07bx")
+    lines[28] = lines[28].replace(b"CS2_102", enemy_power.encode())
+    lines[22] = lines[22].replace(b"value=2", b"value=1")
+    log.write_bytes(b"".join(lines[:90]).replace(b"CS2_102", our_power.encode()))
+    try:
+        advisor.poll()
+        request = client.advise.call_args.args[0]
+        assert request["ownHero"]["heroPowerId"] == "CS2_102"
+        assert request["enemyHero"]["heroPowerId"] == "CS2_056"
+        assert request["ownHero"]["heroPowerCost"] == 1
+        assert not advisor.match["warning"]
+        assert "全副武装" in advisor.match["recommendation"] and "65.0%" in advisor.match["recommendation"]
+        with log.open("ab") as stream:
+            stream.write(lines[84].replace(b"id=2", b"id=3"))
+            stream.write(lines[89].replace(b"CS2_102", our_power.encode()).replace(b"error=NONE", b"error=REQ_EXHAUSTED"))
+        advisor.poll()
+        assert not advisor.match["recommendation"]
+    finally:
+        advisor.close()
+
+
+def test_wild_does_not_reduce_upgraded_powers_to_basic_ones(tmp_path, monkeypatch):
+    advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
+    log.write_bytes(b"".join(lines[:90]).replace(b"CS2_102", b"CS2_102_H1_AT_132"))
+    client.advise.return_value = {"ok": True, "line": [
+        {"type": "HERO_POWER", "sourceEntityId": 13, "source": "CS2_102"},
+    ]}
+    try:
+        advisor.poll()
+        assert client.advise.call_args.args[0]["ownHero"]["heroPowerId"] == "CS2_102_H1_AT_132"
+        assert advisor.match["warning"] and not advisor.match["recommendation"]
+    finally:
+        advisor.close()
+
+
 def test_wild_generated_hero_in_hand_is_not_a_portrait(tmp_path, monkeypatch):
     advisor, client, log, lines = wild_replay(tmp_path, monkeypatch)
     lines[67] = lines[67].replace(b"MINION", b"HERO")
