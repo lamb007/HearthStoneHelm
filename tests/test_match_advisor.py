@@ -359,3 +359,90 @@ def test_wild_choice_warns_about_hidden_deck_order(tmp_path, monkeypatch):
         assert "森金持盾卫士" in advisor.match["recommendation"]
     finally:
         advisor.close()
+
+
+def test_lookahead_reports_complete_samples_and_real_mulligan_slots(tmp_path, monkeypatch):
+    from hslegend.adapters.hearthpilot.planner import WildSession
+
+    session = tmp_path / "Hearthstone_2026_12_16_14_00_00"
+    session.mkdir()
+    lines = (Path(__file__).parent / "fixtures/wild_warrior.power.log").read_bytes().splitlines(True)
+    (session / "Power.log").write_bytes(b"".join(lines[:57]))
+    cards = ["TLC_602", "CORE_EX1_606", "BE_009"]
+    client = Mock(ready_info={"lookahead": True, "ownDeckCards": cards, "implementedCards": cards})
+    client.mulligan.return_value = {
+        "ok": True, "openingSearch": True, "openingSamples": 12, "replace": [{"EntityId": 33}],
+    }
+    monkeypatch.setattr(HearthPilotPlanner, "_ensure_client", lambda self: client)
+    advisor = ReadOnlyAdvisor(tmp_path, "wild", lambda _: None, wild=WildSession("试用", "code", "m.pt", "v", ()))
+    try:
+        advisor.poll()
+        text = advisor.match["recommendation"]
+        assert "前三回合推演 12 组" in text and "替换 [3号位" in text
+        assert "胜率" not in text and not client.mulligan.call_args.args[0]["hasCoin"]
+    finally:
+        advisor.close()
+
+
+def test_lookahead_previews_summoned_attacks_only_after_a_legal_first_step(tmp_path, monkeypatch):
+    from hslegend.adapters.hearthpilot.planner import WildSession
+
+    session = tmp_path / "Hearthstone_2026_12_16_14_00_00"
+    session.mkdir()
+    lines = (Path(__file__).parent / "fixtures/wild_warrior.power.log").read_bytes().splitlines(True)
+    (session / "Power.log").write_bytes(b"".join(lines[:90]))
+    client = Mock(ready_info={
+        "lookahead": True, "ownDeckCards": ["FIR_929", "FIR_929"],
+        "implementedCards": ["TLC_602", "CORE_EX1_606", "FIR_929", "CS2_102", "CS2_182", "JAIL_421", "BE_009"],
+    })
+    play = {"type": "PLAY_CARD", "sourceEntityId": 34, "source": "FIR_929"}
+    future = {"type": "MINION_ATTACK", "source": "JAIL_421", "sourceEntityId": 0, "target": "__ENEMY_HERO__"}
+    client.advise.return_value = {
+        "ok": True, "line": [play, future, future], "lethal": True, "winProb": 1, "neuralWinProb": 0.81,
+        "candidates": [{"step": play}, {"step": {"type": "END_TURN"}, "winProb": 0.37}],
+    }
+    monkeypatch.setattr(HearthPilotPlanner, "_ensure_client", lambda self: client)
+    advisor = ReadOnlyAdvisor(tmp_path, "wild", lambda _: None, wild=WildSession("试用", "code", "m.pt", "v", ()))
+    try:
+        advisor.poll()
+        text = advisor.match["recommendation"]
+        assert "若成功召唤" in text and text.count("突牙") == 2
+        assert "斩杀" not in text and "突牙" not in text.split("当前推荐：")[-1]
+        assert "模型估计胜率 81.0%" in text and "100.0%" not in text
+        assert "备选首步" in text and "37.0%" not in text
+        assert advisor._planner.win_prob_percent() == 81.0
+    finally:
+        advisor.close()
+
+
+def test_lookahead_shows_a_coin_followup_but_stops_at_unseen_draws(tmp_path, monkeypatch):
+    from hslegend.adapters.hearthpilot.planner import WildSession
+
+    session = tmp_path / "Hearthstone_2026_12_16_14_00_00"
+    session.mkdir()
+    lines = (Path(__file__).parent / "fixtures/wild_warrior.power.log").read_text(encoding="utf-8").splitlines(True)
+    lines[37] = lines[37].replace("SPELL", "MINION")
+    lines[67] = lines[67].replace("MINION", "SPELL")
+    lines[68] = lines[68].replace("COST value=2", "COST value=0")
+    log = "".join(lines[:90]).replace("TLC_602", "NX2_050").replace("FIR_929", "GAME_005")
+    log = log.replace("tag=RESOURCES_USED value=0", "tag=RESOURCES_USED value=3")
+    log = log.replace("cardId=NX2_050 player=1] error=NONE", "cardId=NX2_050 player=1] error=REQ_RESOURCES")
+    (session / "Power.log").write_text(log, encoding="utf-8")
+    client = Mock(ready_info={
+        "lookahead": True, "ownDeckCards": ["NX2_050", "CORE_EX1_606"],
+        "implementedCards": ["NX2_050", "CORE_EX1_606", "GAME_005", "CS2_102", "CS2_182", "JAIL_421", "BE_009"],
+    })
+    coin = {"type": "PLAY_CARD", "sourceEntityId": 34, "source": "GAME_005"}
+    hand = {"type": "PLAY_CARD", "sourceEntityId": 31, "source": "NX2_050"}
+    unseen = {"type": "PLAY_CARD", "sourceEntityId": 0, "source": "JAIL_421"}
+    client.advise.return_value = {"ok": True, "line": [coin, hand, unseen], "lethal": False}
+    monkeypatch.setattr(HearthPilotPlanner, "_ensure_client", lambda self: client)
+    advisor = ReadOnlyAdvisor(tmp_path, "wild", lambda _: None, wild=WildSession("试用", "code", "m.pt", "v", ()))
+    try:
+        advisor.poll()
+        text = advisor.match["recommendation"]
+        assert "若局面符合推演，可接" in text and "错误产物" in text and "突牙" not in text
+        now = text.split("当前推荐：")[-1]
+        assert "幸运币" in now and "错误产物" not in now
+    finally:
+        advisor.close()

@@ -9,6 +9,33 @@ const status = {
 const log = (msg) => ({ level: 'INFO', t: '14:06:20', msg, match_id: 'current' });
 const route = '[策略推荐] T15 整回合路线（胜率 41.3% · 230ms）：1. 打出「盛宴之角」 → 2. 迅猛龙 → 德雷阿佳丝 ｜ 当前执行：打出8号位盛宴之角';
 
+test('a projected follow-up never becomes the current read-only action', () => {
+  const recommendation = '[策略推荐] T15 整回合路线（模型估计胜率 81.4% · 110ms）：1. 幸运币 ｜ 若局面符合推演，可接 海盗 → 攻击 → 敌方英雄 ｜ 当前推荐：幸运币';
+  const match = { ...status.match, recommendation };
+  const view = (changes = {}) => matchView({
+    ...status, running: false, advising: true, match: { ...match, ...changes },
+  }, []).plan;
+  assert.deepEqual(view().steps, ['幸运币']);
+  assert.equal(view().conditional, '若局面符合推演，可接 海盗 → 攻击 → 敌方英雄');
+  assert.equal(view().modelEstimate, true);
+  assert.equal(view().winProb, 81.4);
+  assert.equal(view().lethal, false);
+  assert.equal(view({ warning: '场面不完整' }).conditional, '');
+  assert.equal(view({ turn: 16 }).conditional, '');
+  const summon = view({ recommendation: '[策略推荐] T15 整回合路线（100ms）：1. A → 2. B ｜ 若成功召唤，可接 C → 敌方英雄 ｜ 备选首步：D' });
+  assert.deepEqual(summon.steps, ['A', 'B']);
+  assert.equal(summon.conditional, '若成功召唤，可接 C → 敌方英雄');
+});
+
+test('mulligan shows the completed search budget separately from the two lists', () => {
+  const recommendation = '[策略推荐] 换牌决策（前三回合推演 24 组 · 1300ms）：保留 [1号位] ｜ 替换 [2号位]';
+  const advisor = { ...status, running: false, advising: true, match: { ...status.match, mulligan: true, recommendation } };
+  const { plan } = matchView(advisor, []);
+  assert.equal(plan.mulliganSummary, '保留 [1号位] ｜ 替换 [2号位]');
+  assert.equal(plan.openingSamples, 24);
+  assert.equal(plan.winProb, null);
+});
+
 test('a dispatched click needs game confirmation and a retry is a separate attempt', () => {
   const logs = [log(route), log('[执行] 打出8号位法术「盛宴之角」'), log('执行结果：已执行手牌：盛宴之角')];
   assert.equal(matchView(status, logs).operations[0].result, '待确认');

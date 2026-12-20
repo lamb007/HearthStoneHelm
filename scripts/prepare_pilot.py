@@ -6,6 +6,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 PILOT = ROOT / "hearthpilot"
 PATCH = ROOT / "patches/wild.patch"
+LOOKAHEAD = ROOT / "patches/lookahead.patch"
 
 
 def prepare(undo=False):
@@ -16,12 +17,23 @@ def prepare(undo=False):
     if subprocess.check_output([*git, "rev-parse", "HEAD"]) != expected:
         raise SystemExit("HearthPilot revision differs from the pinned submodule")
     apply = [*git, "apply", "--whitespace=nowarn"]
-    args = ["--reverse"] if undo else []
-    inverse = [] if undo else ["--reverse"]
-    already_done = subprocess.run([*apply, "--check", *inverse, PATCH], stderr=subprocess.DEVNULL)
-    if already_done.returncode:
-        # Git checks every hunk before writing. Never reset the user's checkout.
-        subprocess.run([*apply, *args, PATCH], check=True)
+    def applied(patch):
+        return subprocess.run([*apply, "--check", "--reverse", patch],
+                              stderr=subprocess.DEVNULL).returncode == 0
+
+    # The second patch edits lines introduced by the first. Check and undo it
+    # first, so an already prepared tree is never patched a second time.
+    if applied(LOOKAHEAD):
+        if not undo:
+            return
+        subprocess.run([*apply, "--reverse", LOOKAHEAD], check=True)
+    if undo:
+        if subprocess.run([*apply, "--check", PATCH], stderr=subprocess.DEVNULL).returncode:
+            subprocess.run([*apply, "--reverse", PATCH], check=True)
+    else:
+        if not applied(PATCH):
+            subprocess.run([*apply, PATCH], check=True)
+        subprocess.run([*apply, LOOKAHEAD], check=True)
 
 
 if __name__ == "__main__":

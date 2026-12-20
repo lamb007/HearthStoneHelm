@@ -616,6 +616,7 @@ class HearthPilotPlanner:
         )
         self._pilot_root_override = pilot_root
         self._wild = wild
+        self._lookahead = False
         self._catalog_dir = None
         self._checkpoint_override = wild.checkpoint if wild else checkpoint
         self._device_override = device
@@ -643,6 +644,7 @@ class HearthPilotPlanner:
             # so hidden draws use the selected deck even for untrained lists.
             deck_name, deck_code = wild.name, wild.code
             ready = self._ensure_client().ready_info
+            self._lookahead = bool(ready.get("lookahead"))
             deck_cards = ready["ownDeckCards"]
             self._implemented = frozenset(ready.get("implementedCards") or ())
         else:
@@ -653,6 +655,10 @@ class HearthPilotPlanner:
             deck_code=deck_code,
             match_mode="wild" if wild else "standard",
         )
+        if self._lookahead:
+            self._tracker.opening_shuffles = ready.get("openingShuffles") or {}
+            self._tracker.lookahead = True
+            self._tracker.hero_armor = ready.get("heroArmor") or {}
         self._tailed_path: Optional[Path] = None
         self._tailed_offset: int = 0
         self._decks_log_mtime_ns: int = 0
@@ -1088,6 +1094,10 @@ class HearthPilotPlanner:
                 else:
                     keep_labels.append(label)
             win_tag = f"胜率 {win_pct:.1f}% · " if win_pct is not None else ""
+            if self._lookahead:
+                rounds = resp.get("openingSamples")
+                win_tag = (f"前三回合推演 {rounds} 组 · " if resp.get("openingSearch") and rounds
+                           else "手牌估值 · ")
             keep_str = "、".join(keep_labels) if keep_labels else "无"
             rep_str = "、".join(replace_labels) if replace_labels else "不换（全留）"
             self._report(f"[策略推荐] 换牌决策（{win_tag}{elapsed_ms:.0f}ms）：保留 [{keep_str}] ｜ 替换 [{rep_str}]")
@@ -1700,11 +1710,14 @@ class HearthPilotPlanner:
         t0 = time.perf_counter()
         resp = client.advise(payload)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        if self._lookahead:
+            # A cached 100% claim is only valid for the complete verified line.
+            self._last_win_prob = self._last_win_prob_turn = None
         if not isinstance(resp, dict) or not resp.get("ok"):
             return [], self._last_win_prob
-        approximate = bool(self.unsupported_cards())
+        approximate = bool(self.unsupported_cards()) or bool(self._lookahead and resp.get("warnings"))
         win_pct = None if approximate else _extract_win_prob_percent(resp)
-        if win_pct is not None:
+        if win_pct is not None and not self._lookahead:
             self._last_win_prob = win_pct
             self._last_win_prob_turn = int(getattr(state, "game_num_turns_in_play", 0) or 0)
 
@@ -1797,6 +1810,15 @@ class HearthPilotPlanner:
                 for i, pa in enumerate(proposed_list, start=1):
                     line_descs.append(f"{i}. {pa.raw_instruction}")
             plan_text = " → ".join(line_descs)
+            if (self._lookahead and resp.get("lethal") and len(line_descs) != len(raw_steps)
+                    and win_pct is not None):
+                # A clipped line cannot justify displaying a guaranteed win.
+                win_pct = _extract_win_prob_percent({"winProb": resp.get("neuralWinProb")})
+            # Mana gains, removal of taunts and summons can unlock a later step.
+            # Its preview is text only and never changes the selectable actions.
+            if (self._lookahead and chosen_step_idx == 0 and line_descs and not approximate
+                    and not resp.get("warnings") and not payload.get("enemySecretCount")):
+                plan_text += self._conditional_line(raw_steps, len(line_descs))
             sig = ("advise", turn, opt_id, plan_text)
             if self._should_report(sig):
                 top_score = 0.0
@@ -1809,13 +1831,16 @@ class HearthPilotPlanner:
                 if self._wild:
                     lethal_tag = " 🔥斩杀线" if resp.get("lethal") and len(line_descs) == len(raw_steps) else ""
                 eff_win = win_pct if self._wild or win_pct is not None else self._last_win_prob
-                w_str = f"胜率 {eff_win:.1f}%{lethal_tag} · " if eff_win is not None else ""
+                win_label = "模型估计胜率" if self._lookahead and not lethal_tag else "胜率"
+                w_str = f"{win_label} {eff_win:.1f}%{lethal_tag} · " if eff_win is not None else ""
                 alt_descs: list[str] = []
                 for cand in candidates_raw[1:3]:
                     if isinstance(cand, dict) and isinstance(cand.get("step"), dict):
                         if self._wild and not self._allows_advice_step(cand["step"]):
                             continue
-                        cw = None if approximate else _extract_win_prob_percent(cand)
+                        # Lookahead ranks lines by a blended score, without
+                        # a calibrated win probability for each alternative.
+                        cw = None if approximate or self._lookahead else _extract_win_prob_percent(cand)
                         cw_tag = f"({cw:.1f}%)" if cw is not None else ""
                         alt_descs.append(f"{self._describe_raw_step(cand['step'])}{cw_tag}")
                 alt_str = f" ｜ 备选首步：{' / '.join(alt_descs)}" if alt_descs else ""
@@ -1824,7 +1849,40 @@ class HearthPilotPlanner:
                     f" ｜ 当前执行：{proposed_list[0].normalized_instruction}{alt_str}"
                 )
 
+        if self._lookahead:
+            if proposed_list and win_pct is not None:
+                self._last_win_prob, self._last_win_prob_turn = win_pct, turn
+            return proposed_list, self._last_win_prob
         return proposed_list, win_pct or self._last_win_prob
+
+    def _conditional_line(self, steps: list[dict[str, Any]], start: int) -> str:
+        """Stop at unknown draws, choices and targets that are not yet visible."""
+        played = {s.get("sourceEntityId"): s.get("source") for s in steps[:start]
+                  if s.get("type") == "PLAY_CARD"}
+        preview = []
+        summons_only = True
+        for step in steps[start:]:
+            if not isinstance(step, dict):
+                break
+            eid, card = step.get("sourceEntityId"), step.get("source")
+            # A simulated summon has no corresponding live ID yet. A Charge
+            # minion played earlier in this line can still have its hand ID.
+            summoned = (step.get("type") == "MINION_ATTACK"
+                        and step.get("target") == "__ENEMY_HERO__"
+                        and card in self._implemented and (not eid or played.get(eid) == card))
+            if not summoned:
+                if not self._tracker.visible_followup(step, implemented=self._implemented, portraits=_hero_portraits()):
+                    break
+                summons_only = False
+            if step.get("type") == "PLAY_CARD":
+                if eid in played:
+                    break
+                played[eid] = card
+            preview.append(self._describe_raw_step(step))
+        if not preview:
+            return ""
+        label = "若成功召唤，可接" if summons_only else "若局面符合推演，可接"
+        return f" ｜ {label} " + " → ".join(preview)
 
     def _allows_advice_step(self, step: dict[str, Any]) -> bool:
         """Validate `step` against live `DebugPrintOptions`, fixing upstream Old God target rules."""

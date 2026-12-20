@@ -1,5 +1,6 @@
 """Run or analyze native AutoStone paired Wild duels with two models."""
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -211,9 +212,13 @@ def evaluate(args):
     raw = args.decks.read_bytes()
     decks, engine = verified_decks(raw)
     revision = subprocess.check_output(["git", "-C", ROOT / "hearthpilot", "rev-parse", "HEAD"], text=True).strip()
+    # A duel generated on the updated worker is ineligible for a historical seal.
+    patch = (ROOT / "patches/wild.patch").read_bytes()
+    if (ROOT / "hearthpilot/exp/AdvisorLookahead.cs").exists():
+        patch += (ROOT / "patches/lookahead.patch").read_bytes()
     report = dict(card_build=BUILD, match_mode="wild", engine=engine, first=args.first,
                   seeds=args.seeds, training_ranges=args.training_range, hearthpilot=revision,
-                  patch_sha256=sha256(ROOT / "patches/wild.patch"))
+                  patch_sha256=hashlib.sha256(patch).hexdigest())
     if args.candidate:
         models(args, report)
     out = args.out.resolve()

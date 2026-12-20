@@ -1,0 +1,2724 @@
+diff --git a/client/power_log_parser.py b/client/power_log_parser.py
+index 3c6c050..d47d955 100644
+--- a/client/power_log_parser.py
++++ b/client/power_log_parser.py
+@@ -190,15 +190,16 @@ class _ActionBlock:
+ class PowerLogTracker:
+     def __init__(self, deck_name="防战", own_deck_cards=None, deck_code="", match_mode="standard"):
+         self.match_mode = match_mode
+-        self.deck_name = deck_name
+-        self.own_deck_list = list(own_deck_cards or [])
+-        self.deck_code = deck_code or ""
++        self.set_deck(deck_name, own_deck_cards, deck_code)
+         self.reset()
+ 
+     def set_deck(self, deck_name, own_deck_cards, deck_code=""):
+         self.deck_name = deck_name
+         self.own_deck_list = list(own_deck_cards or [])
+         self.deck_code = deck_code or ""
++        self.opening_shuffles = {}
++        self.lookahead = False
++        self.hero_armor = {}
+ 
+     def reset(self):
+         self.match_generation = getattr(self, "match_generation", 0) + 1
+@@ -239,15 +240,27 @@ class PowerLogTracker:
+         self.options_id = None
+         self.options = {}
+         self.option_entries = {}
++        self._taunt_entries = []
+         self.option_entry = None
+         self.sub_options = {}
+         self.sub_option_entry = None
+         self.block_depth = 0
+         self.history_events = []
+         self.own_cards_played_this_turn = 0
++        self.damaged_this_turn = set()
++        self._spent_attacks = set()
++        self._original_slots = {1: set(), 2: set()}
++        self._initial_owner = {}
++        self._initial_card = {}
++        self._replacement_armor = {}
++        self._awakened = set()
++        self._hero_attack_sources = {}
++        self._last_entered_enchantment = None
+         self.event_turn = 0
+         self.event_turn_step = 0
+         self.start_of_game_seen = set()
++        self._opening_creators = {}
++        self._opening_sources = {}
+         self.start_of_game_order = 0
+         self._active_action_block = None
+         self.last_turn_player_id = None
+@@ -408,6 +421,8 @@ class PowerLogTracker:
+             else:
+                 self._record_event(*event)
+         self.last_turn_player_id = next((pid for pid in current if pid != prev or self.event_turn == 0), None)
++        self.damaged_this_turn.clear()
++        self._spent_attacks.clear()
+         self.event_turn = turn
+         self.last_chosen_card_id = ""
+         self.last_chosen_turn = -1
+@@ -461,6 +476,14 @@ class PowerLogTracker:
+         pid = entity.itag("CONTROLLER") or ref_player
+         zone = (ref_zone if not tag else "") or entity.tag("ZONE") or ref_zone
+         card = entity.card_id or ref_card
++        if self.lookahead and pid in (1, 2):
++            # Control changes and transformations must not put the original
++            # card back in the deck. Only remember identities once revealed.
++            self._initial_owner.setdefault(entity.id, pid)
++            if self.event_turn == 0 and zone == "DECK":
++                self._original_slots[pid].add(entity.id)
++            if card and card not in ("INVALID", "UNKNOWN", "UNKNOWN_SECRET"):
++                self._initial_card.setdefault(entity.id, card)
+         if zone == "PLAY":
+             entity.was_on_board = True
+             if not entity.play_entry_controller:
+@@ -497,6 +520,16 @@ class PowerLogTracker:
+         if tag in PROGRESS_TAGS:
+             self.dirty = True
+ 
++    def _unlabelled_start(self, fields, source_zone, card):
++        # Some streams omit TriggerKeyword. A mulligan exchange also creates
++        # hidden entities, so only accept the narrow post-exchange window.
++        game = self.entities.get(self.game_entity_id)
++        return (self.opening_shuffles and fields.get("TriggerKeyword", "0") in ("0", "")
++                and source_zone in ("DECK", "HAND") and (not card or card in self.opening_shuffles)
++                and game and game.tag("STEP") == "BEGIN_MULLIGAN" and game.itag("TURN") <= 1
++                and len(self.players) == 2 and all(self.entities[eid].tag("MULLIGAN_STATE") == "DONE"
++                                                  for eid in self.players.values()))
++
+     def _event_block_start(self, body):
+         fields = dict(RE_BLOCK_FIELD.findall(body))
+         block = fields.get("BlockType")
+@@ -529,7 +562,8 @@ class PowerLogTracker:
+         source_card = src_fields.get("cardId") or effect
+         source_type = src.tag("CARDTYPE")
+         target_hero_owner = self._event_hero_owner(dst_id)
+-        if block == "TRIGGER" and fields.get("TriggerKeyword") == "START_OF_GAME_KEYWORD":
++        if block == "TRIGGER" and (fields.get("TriggerKeyword") == "START_OF_GAME_KEYWORD"
++                                   or self._unlabelled_start(fields, source_zone, progress_card or effect)):
+             kind = 12
+         elif block == "DECK_ACTION":
+             kind = 11 if src.itag("FORGE") or fields.get("TriggerKeyword") == "FORGE" else None
+@@ -573,9 +607,75 @@ class PowerLogTracker:
+             played_card=normalize_card_id(src_fields.get("cardId") or src.card_id),
+         )
+ 
+-    def _event_source_tag_change(self, entity, tag, value):
++    def _observe_awake(self, entity, tag, value):
++        # Missing DORMANT alone is inconclusive. A witnessed wake belongs to
++        # this particular board visit, even after the turn counter resets.
++        if not self.lookahead:
++            return
++        if (tag == "ZONE" and value != "PLAY") or (tag == "DORMANT" and _to_int(value) > 0):
++            self._awakened.discard(entity.id)
++        elif (tag == "DORMANT_AWAKENED_THIS_TURN" and value == "1"
++              or tag == "DORMANT" and value == "0" and entity.itag("DORMANT") > 0 and entity.tag("ZONE") == "PLAY"):
++            self._awakened.add(entity.id)
++
++    def _attack_effects_expired(self, effects):
++        return bool(effects) and all(
++            (e := self.entities.get(eid)) and e.card_id == cid
++            and e.tag("ZONE") in ("REMOVEDFROMGAME", "GRAVEYARD", "SETASIDE")
++            for eid, cid in effects)
++
++    def _record_hero_attack(self, hero, previous):
++        # Check the weapon at the time of the report. A later equip does not
++        # explain attack observed before that weapon entered play.
++        prior = self._hero_attack_sources.pop(hero.id, None)
++        if hero.itag("ATK") <= 0:
++            return
++        effects = {}
++        for e in self.entities.values():
++            if e.tag("ZONE") != "PLAY":
++                continue
++            if (e.tag("CARDTYPE") == "WEAPON" and e.tag("CONTROLLER") == hero.tag("CONTROLLER")
++                    and e.itag("ATK", -1) != 0):
++                return
++            if (e.tag("CARDTYPE") == "ENCHANTMENT" and e.itag("ATTACHED") == hero.id
++                    and e.itag("TAG_ONE_TURN_EFFECT") == 1):
++                if not e.card_id:
++                    return
++                effects[e.id, e.card_id] = e.itag("TAG_SCRIPT_DATA_NUM_1")
++        if not effects:
++            return
++        # Some clients omit the amount on a variable enchantment. Only use
++        # observed increases from zero with one new attachment immediately
++        # before each ATK event. The engine must also confirm a pure ATK bonus.
++        old = _to_int(previous, -1)
++        known = {}
++        if prior:
++            turn, earlier = prior
++            if all(v > 0 for v in earlier.values()) and sum(earlier.values()) == old:
++                if turn < self.event_turn and self._attack_effects_expired(earlier):
++                    old = 0
++                elif turn == self.event_turn and earlier.keys() <= effects.keys():
++                    known = earlier
++        added = effects.keys() - known.keys()
++        if len(added) == 1 and old == sum(known.values()) and hero.itag("ATK") > old:
++            key, = added
++            if key[0] == self._last_entered_enchantment:
++                effects.update(known)
++                if not effects[key]:
++                    effects[key] = hero.itag("ATK") - old
++        self._hero_attack_sources[hero.id] = (self.event_turn, effects)
++
++    def _event_source_tag_change(self, entity, tag, value, previous=None):
++        if self.lookahead:
++            if tag == "ATK" and entity.tag("CARDTYPE") == "HERO":
++                self._record_hero_attack(entity, previous)
++            self._last_entered_enchantment = (entity.id if tag == "ZONE" and value == "PLAY"
++                                              and entity.tag("CARDTYPE") == "ENCHANTMENT" else None)
+         if tag == "ZONE" and value != "PLAY":
+             entity.hand_play = None
++            self._spent_attacks.discard(entity.id)
++        if tag in ("NUM_ATTACKS_THIS_TURN", "EXHAUSTED") and value == "0":
++            self._spent_attacks.discard(entity.id)
+         action = self._active_action_block
+         if action is None or action.kind not in (None, 1, 8) or entity.id != action.source.id:
+             return
+@@ -634,6 +734,8 @@ class PowerLogTracker:
+             card = action.played_card
+         if kind == 12:
+             key = (pid, card)
++            if self.opening_shuffles and card:
++                self._opening_sources[src.id] = card
+             if card and key not in self.start_of_game_seen:
+                 self.start_of_game_seen.add(key)
+                 self._record_event(0, min(15, self.start_of_game_order), kind, pid, card)
+@@ -641,6 +743,11 @@ class PowerLogTracker:
+             return
+         if action.turn < 1:
+             return
++        # A completed attack can exhaust its source without emitting the
++        # NUM_ATTACKS_THIS_TURN delta. This matters if Charge is re-applied.
++        if (self.lookahead and kind in (2, 3) and action.turn == self.event_turn
++                and src.tag("ZONE") == "PLAY" and src.itag("EXHAUSTED")):
++            self._spent_attacks.add(src.id)
+         if action.turn == self.event_turn and self.last_turn_player_id is None:
+             self.last_turn_player_id = pid
+             self._record_begun_turn(pid)
+@@ -877,6 +984,10 @@ class PowerLogTracker:
+         if m:
+             eid = int(m.group(1) or m.group(2))
+             cid = normalize_card_id(m.group(3))
++            action = self._active_action_block
++            if (self.opening_shuffles and action and action.kind == 12 and
++                    "Creating" in body and eid != action.source.id):
++                self._opening_creators[eid] = action.source.id
+             e = self._get_entity(eid)
+             if cid:
+                 e.card_id = cid
+@@ -917,6 +1028,7 @@ class PowerLogTracker:
+         m = RE_CHANGE_ENTITY.match(body)
+         if m:
+             eid = int(m.group(1) or m.group(2))
++            self._awakened.discard(eid)
+             cid = normalize_card_id(m.group(3))
+             e = self._get_entity(eid)
+             e.hand_play = None
+@@ -947,6 +1059,7 @@ class PowerLogTracker:
+         m = RE_HIDE_ENTITY.match(body)
+         if m:
+             eid = int(m.group(1) or m.group(2))
++            self._awakened.discard(eid)
+             e = self._get_entity(eid)
+             e.tags[m.group(3)] = m.group(4)
+             self._event_source_tag_change(e, m.group(3), m.group(4))
+@@ -974,13 +1087,24 @@ class PowerLogTracker:
+             if eid is not None:
+                 e = self._get_entity(eid)
+                 prev_val = e.tags.get(tag)
++                if tag == "HERO_ENTITY" and self.hero_armor and prev_val and val != prev_val:
++                    # Some streams omit ARMOR when a hero card is played.
++                    # Only fill this gap on a witnessed play. Explicit tags win.
++                    old = self.entities.get(_to_int(prev_val))
++                    new = self.entities.get(_to_int(val))
++                    action = self._active_action_block
++                    if (new and old and new.card_id in self.hero_armor and action and action.kind == 1
++                            and action.source.id == new.id and eid in self.players.values()):
++                        carried = old.itag("ARMOR", self._replacement_armor.get(old.id, 0))
++                        self._replacement_armor[new.id] = carried + self.hero_armor[new.card_id]
+                 ref_fields = dict(RE_BLOCK_REF_FIELD.findall(raw_ent))
+                 ref_player = _to_int(ref_fields.get("player"))
+                 self._record_burn(e, prev_val or ref_fields.get("zone", ""), val, ref_player)
++                self._observe_awake(e, tag, val)
+                 e.tags[tag] = val
+                 if tag == "ZONE" and val == "DECK":
+                     e.was_burned = False
+-                self._event_source_tag_change(e, tag, val)
++                self._event_source_tag_change(e, tag, val, prev_val)
+                 self._observe_progress_entity(e, tag, ref_fields.get("cardId", ""), ref_player, ref_fields.get("zone", ""))
+                 if tag in ("CURRENT_PLAYER", "STEP", "TURN") and val != prev_val:
+                     self.options_id = None
+@@ -1000,8 +1124,21 @@ class PowerLogTracker:
+                 if self.local_player_id is not None:
+                     own_peid = self.players.get(self.local_player_id)
+                     own_hero_eid = self._get_entity(own_peid).itag("HERO_ENTITY") if own_peid else None
++                    if (self.match_mode == "wild" and tag == "DAMAGE" and _to_int(val) > _to_int(prev_val)
++                            and (eid == own_hero_eid or (e.tag("CARDTYPE") == "MINION"
++                                 and e.itag("CONTROLLER") == self.local_player_id and e.tag("ZONE") == "PLAY"))):
++                        self.damaged_this_turn.add(eid)
+                     if tag == "ARMOR" and eid == own_hero_eid and _to_int(val) != _to_int(prev_val):
+                         self.own_armor_changed_this_turn = True
++                        # An entire hit can land on armor without changing DAMAGE.
++                        # Count only matching retaliation in direct hero combat.
++                        combat = self._active_action_block
++                        lost = _to_int(prev_val) - _to_int(val)
++                        if (self.match_mode == "wild" and lost > 0 and combat and combat.kind == 3
++                                and combat.depth == self.block_depth and combat.source.id == eid
++                                and combat.target_type == "MINION" and combat.target_player == 3 - self.local_player_id
++                                and lost == min(_to_int(prev_val), combat.target.itag("ATK"))):
++                            self.damaged_this_turn.add(eid)
+                     if tag == "POWERED_UP" and e.card_id == "TTN_469" and e.itag("CONTROLLER") == self.local_player_id and _to_int(val) == 1:
+                         self.own_armor_changed_this_turn = True
+                     if tag == "ARMOR" and eid == own_hero_eid and _to_int(val) > _to_int(prev_val):
+@@ -1028,6 +1165,7 @@ class PowerLogTracker:
+             tname, tval = m.group(1), m.group(2)
+             self._record_burn(self.current_entity, self.current_entity.show_prev_zone, tval,
+                               self.current_entity.show_header_player)
++            self._observe_awake(self.current_entity, tname, tval)
+             self.current_entity.tags[tname] = tval
+             if tname == "ZONE" and tval == "DECK":
+                 self.current_entity.was_burned = False
+@@ -1051,6 +1189,7 @@ class PowerLogTracker:
+             self.options_id = int(header.group(1))
+             self.options = {}
+             self.option_entries = {}
++            self._taunt_entries = []
+             self.option_entry = None
+             self.sub_options = {}
+             self.sub_option_entry = None
+@@ -1092,6 +1231,14 @@ class PowerLogTracker:
+             self.sub_option_entry = set()
+             return
+         target = RE_OPTION_TARGET.match(body)
++        if (self.lookahead and target and target.group(2) in ("REQ_TARGET_TAUNTER", "REQ_MUST_TARGET_TAUNTER")
++                and self.sub_option_entry is None and self.option_entry and self.option_entry[0] == "POWER"):
++            # An enchantment may change combat rules without a separate TAUNT
++            # delta. Keep this specific option's valid targets only until the
++            # next options frame, even if the rejected target is printed first.
++            error, targets = self.option_entries[self.option_entry][-1]
++            if error == "NONE":
++                self._taunt_entries.append((self.option_entry[1], targets))
+         if target and target.group(2) == "NONE":
+             target_id = self._resolve_entity_ref(target.group(1))
+             if target_id:
+@@ -1255,11 +1402,10 @@ class PowerLogTracker:
+         prepared = bool(entity.itag("PREPARED") or preparing or "JAIL_907e" in attached)
+         entries = self.option_entries.get(("POWER", entity.id), ()) if self.options_id is not None else ()
+         client_locked = bool(entries) and all(error in PLAY_LOCK_ERRORS for error, _ in entries)
+-        return {
+-            "cantPlay": (
+-                entity.itag("LITERALLY_UNPLAYABLE") == 1 or entity.itag("CANT_PLAY") == 1
+-                or preparing or bool(lock) or arrival_locked or client_locked
+-            ),
++        attached_lock = (entity.itag("LITERALLY_UNPLAYABLE") == 1 or entity.itag("CANT_PLAY") == 1
++                         or preparing or bool(lock) or arrival_locked)
++        state = {
++            "cantPlay": attached_lock or client_locked,
+             "lockEnchantment": lock,
+             "prepare": (bool(entity.itag("PREPARE") or "CAP_407e" in attached)
+                         and not prepared and not client_locked),
+@@ -1267,6 +1413,9 @@ class PowerLogTracker:
+             "prepared": prepared,
+             "tradeable": entity.itag("TRADEABLE") != 0 and not client_locked,
+         }
++        if self.lookahead and client_locked and not attached_lock:
++            state["clientOnlyLock"] = True
++        return state
+ 
+     def _cant_attack(self, entity):
+         return entity.itag("CANT_ATTACK") == 1 or bool(self._active_attached_ids(entity.id, SLEEP_ENCHANTMENTS))
+@@ -1504,6 +1653,17 @@ class PowerLogTracker:
+             label = "__OWN_HERO__" if target.itag("CONTROLLER") == self.local_player_id else "__ENEMY_HERO__"
+         return bool(label and label == step.get("target"))
+ 
++    def visible_followup(self, step, *, implemented, portraits):
++        """Check identities for a conditional preview, never for an executable action."""
++        if step.get("type") not in ("PLAY_CARD", "MINION_ATTACK", "HERO_ATTACK", "HERO_POWER"):
++            return False
++        if not self._matches_live_entities(step, implemented, portraits):
++            return False
++        source = self.entities[step["sourceEntityId"]]
++        if step["type"] == "PLAY_CARD":
++            return not self._hand_action_state(source)["cantPlay"]
++        return True
++
+     def allows_advice(self, step, *, implemented=None, portraits=()):
+         if self.options_id is None or not isinstance(step, dict) or not step.get("type"):
+             return False
+@@ -1648,20 +1808,20 @@ class PowerLogTracker:
+             }
+             if weapon_ent.card_id == "WW_010t":
+                 weapon_dto["scriptData1"] = weapon_ent.itag("TAG_SCRIPT_DATA_NUM_1")
+-        return {
++        dto = {
+             "entityId": hero.id,
+             "class": self._hero_class_of(pid),
+             "cardId": hero.card_id or None,
+             "baseHealth": max(1, hero.itag("HEALTH", 30)),
+             "damage": hero.itag("DAMAGE"),
+-            "armor": hero.itag("ARMOR"),
++            "armor": hero.itag("ARMOR", self._replacement_armor.get(hero.id, 0)),
+             "attack": hero.itag("ATK"),
+             "frozen": hero.itag("FROZEN") == 1,
+             "cantAttack": self._cant_attack(hero),
+             "immune": hero.itag("IMMUNE") == 1 or hero.itag("CANT_BE_DAMAGED") == 1,
+             "windfury": hero.itag("WINDFURY") == 1,
+             "exhausted": hero.itag("EXHAUSTED") == 1,
+-            "attacksThisTurn": hero.itag("NUM_ATTACKS_THIS_TURN"),
++            "attacksThisTurn": hero.itag("NUM_ATTACKS_THIS_TURN") or int(hero.id in self._spent_attacks),
+             "baseMana": pe.itag("RESOURCES", 1),
+             "usedMana": pe.itag("RESOURCES_USED"),
+             "tempMana": pe.itag("TEMP_RESOURCES"),
+@@ -1677,6 +1837,13 @@ class PowerLogTracker:
+             "heroPowerExhausted": (hp_ent.itag("EXHAUSTED") == 1) if hp_ent else False,
+             "weapon": weapon_dto,
+         }
++        observation = self._hero_attack_sources.get(hero.id)
++        if self.lookahead and dto["attack"] > 0 and observation:
++            turn, effects = observation
++            if turn < self.event_turn and self._attack_effects_expired(effects):
++                dto["expiredAttackEnchantments"] = [cid for _, cid in effects]
++                dto["expiredAttackValues"] = list(effects.values())
++        return dto
+ 
+     def _old_god_abilities(self, entity):
+         """Return minion ability CardIds in Hearthstone's fixed UI slot order."""
+@@ -1737,7 +1904,7 @@ class PowerLogTracker:
+                 and (e.itag("OLD_GOD") == 1 or e.itag("ACTIVATABLE_MINION") == 1 or e.card_id in ACTIVATABLE_CARD_IDS)
+             )
+             used_abilities = self._old_god_used_abilities(e) if activatable else []
+-            raw_attacks = e.itag("NUM_ATTACKS_THIS_TURN")
++            raw_attacks = e.itag("NUM_ATTACKS_THIS_TURN") or int(e.id in self._spent_attacks)
+             num_turns_in_play = e.itag("NUM_TURNS_IN_PLAY", 1)
+             exhausted = e.itag("EXHAUSTED") == 1
+             # Live Hearthstone sets NUM_ATTACKS_THIS_TURN=1 & EXHAUSTED=0 after an Old God's 1st activation
+@@ -1806,6 +1973,8 @@ class PowerLogTracker:
+             }
+             if ct == "MINION":
+                 dto["enchantments"] = self._attached_enchantment_ids(e)
++                if self.lookahead and not dormant and e.id in self._awakened:
++                    dto["alreadyAwake"] = True
+             if activatable:
+                 dto["usedAbilities"] = used_abilities
+                 dto["oldGodAbilities"] = self._old_god_abilities(e)
+@@ -1832,6 +2001,49 @@ class PowerLogTracker:
+             "DeadMinions": sorted(dead_minions),
+         }
+ 
++    def _opening_copies(self, pid):
++        # Use only complete groups of friendly entities, accounting for cards
++        # that have already left the deck. Never assign an ID to a hidden slot.
++        owners, inferred = {}, []
++        if not self.opening_shuffles:
++            return owners, inferred
++        groups = {}
++        unlabelled = {}
++        for e in self.entities.values():
++            if self._initial_owner.get(e.id, e.itag("CONTROLLER")) != pid or e.tag("CARDTYPE") in ("HERO", "HERO_POWER", "ENCHANTMENT"):
++                continue
++            source_id = e.itag("CREATOR") or e.itag("DISPLAYED_CREATOR") or self._opening_creators.get(e.id)
++            source = self.entities.get(source_id)
++            if not source or self._initial_owner.get(source_id, source.itag("CONTROLLER")) != pid:
++                continue
++            card = self._opening_sources.get(source_id) or self._initial_card.get(source_id, source.card_id)
++            if not card and self._opening_creators.get(e.id) == source_id:
++                unlabelled.setdefault(source_id, []).append(e)
++                continue
++            if card not in self.opening_shuffles:
++                continue
++            owners[e.id] = source_id
++            groups.setdefault((source_id, card), []).append(e)
++        # Only one unexplained friendly group and one compatible, unobserved
++        # source. Re-evaluate on each request as cards are revealed.
++        if len(unlabelled) == 1:
++            source_id, group = next(iter(unlabelled.items()))
++            observed = {e.card_id for e in self.entities.values() if e.itag("CONTROLLER") == pid}
++            observed.update(card for _, card in groups)
++            known = Counter(self._initial_card.get(e.id, e.card_id) for e in group if e.card_id)
++            matches = [card for card, ids in self.opening_shuffles.items()
++                       if card not in observed and len(ids) == len(group) and not known - Counter(ids)]
++            if len(matches) == 1 and all(e.card_id or e.tag("ZONE") == "DECK" for e in group):
++                groups[source_id, matches[0]] = group
++                owners.update((e.id, source_id) for e in group)
++        for (_, card), group in groups.items():
++            expected = Counter(self.opening_shuffles[card])
++            known = Counter(self._initial_card.get(e.id, e.card_id) for e in group if e.card_id)
++            if (sum(expected.values()) == len(group) and not known - expected
++                    and all(e.card_id or e.tag("ZONE") == "DECK" for e in group)):
++                inferred.extend((expected - known).elements())
++        return owners, inferred
++
+     def build_advise_request(self):
+         own_pid = self.local_player_id or 1
+         opp_pid = 3 - own_pid
+@@ -1848,19 +2060,31 @@ class PowerLogTracker:
+         own_deck_count = 0
+         opp_played = []
+         own_seen_from_deck = Counter()
+-        own_deck_generated = []
++        opening_creators, own_deck_generated = self._opening_copies(own_pid)
+         own_deck_known = []
+         own_dead_minions = []
+         enemy_dead_minions = []
+         own_active_enchantments = []
+         own_setesh_turns = 0
+         started_with_cthun = "BE_013" in self.own_deck_list
++        slots = self._original_slots[own_pid]
++        # A partial log is not a roster. Only exclude unlabelled generated
++        # entities by id if every original deck slot was actually observed.
++        complete_roster = bool(slots) and len(slots) == len(self.own_deck_list)
+ 
+         for e in self.entities.values():
+             ctrl = e.itag("CONTROLLER")
+             zone = e.tag("ZONE")
+             ct = e.tag("CARDTYPE")
+-            creator = e.itag("CREATOR")
++            creator = e.itag("CREATOR") or opening_creators.get(e.id, 0)
++            if complete_roster:
++                started = e.id in slots
++            else:
++                started = creator == 0 and self._initial_owner.get(e.id, ctrl) == own_pid
++            original = self._initial_card.get(e.id, e.card_id)
++            if (started and original and (ctrl != own_pid or zone != "DECK" or e.card_id != original)
++                    and (complete_roster or ct not in ("HERO", "HERO_POWER", "ENCHANTMENT"))):
++                own_seen_from_deck["TOY_330" if original == "TOY_330t11" else original] += 1
+ 
+             if ctrl == own_pid:
+                 if e.card_id == "BE_013" and zone in ("DECK", "HAND", "PLAY", "GRAVEYARD"):
+@@ -1877,7 +2101,7 @@ class PowerLogTracker:
+                     own_deck_count += 1
+                     if e.card_id and ct not in ("HERO", "HERO_POWER", "ENCHANTMENT"):
+                         own_deck_known.append(e.card_id)
+-                        if creator != 0:
++                        if not started or e.card_id != original:
+                             own_deck_generated.append(e.card_id)
+                 elif zone == "GRAVEYARD" and ct == "MINION" and e.was_on_board and e.card_id:
+                     own_dead_minions.append(e.card_id)
+@@ -1887,7 +2111,7 @@ class PowerLogTracker:
+                     own_hand.append((e.itag("ZONE_POSITION", 99), {
+                         "entityId": e.id, "cardId": e.card_id,
+                         "cardType": ct, "zonePosition": e.itag("ZONE_POSITION"),
+-                        "startedInDeck": creator == 0 and e.card_id != "GAME_005",
++                        "startedInDeck": started and e.card_id != "GAME_005",
+                         "cost": e.itag("COST"), "attack": e.itag("ATK"), "health": e.itag("HEALTH"),
+                         "modularPart1": e.itag("MODULAR_ENTITY_PART_1"),
+                         "modularPart2": e.itag("MODULAR_ENTITY_PART_2"),
+@@ -1916,8 +2140,6 @@ class PowerLogTracker:
+                         "questProgress": e.itag("QUEST_PROGRESS"),
+                         "questTotal": e.itag("QUEST_PROGRESS_TOTAL"),
+                     })
+-                if zone != "DECK" and e.card_id and creator == 0 and ct not in ("HERO", "HERO_POWER", "ENCHANTMENT"):
+-                    own_seen_from_deck["TOY_330" if e.card_id == "TOY_330t11" else e.card_id] += 1
+             elif ctrl == opp_pid:
+                 if zone == "HAND":
+                     enemy_hand_count += 1
+@@ -1959,6 +2181,14 @@ class PowerLogTracker:
+ 
+         own_board = self._build_board_dtos(own_pid)
+         enemy_board = self._build_board_dtos(opp_pid)
++        if self.lookahead and self.options_id is not None and self._taunt_entries and self.is_our_main_turn():
++            defenders = {m["entityId"]: m for m in enemy_board if not m["isLocation"] and not m["dormant"]}
++            for eid, targets in self._taunt_entries:
++                attacker = self.entities.get(eid)
++                if (attacker and attacker.itag("CONTROLLER") == own_pid and attacker.tag("ZONE") == "PLAY"
++                        and attacker.tag("CARDTYPE") in ("MINION", "HERO") and targets <= defenders.keys()):
++                    for target in targets:
++                        defenders[target]["taunt"] = True
+         own_prev_turn = self._last_begun_turn.get(own_pid)
+         if own_prev_turn == self.event_turn:
+             own_prev_turn = self._previous_begun_turn.get(own_pid)
+@@ -2007,10 +2237,14 @@ class PowerLogTracker:
+             "enemyDeckCount": enemy_deck_count,
+             "oppPlayed": sorted(opp_played),
+         }
++        if self.match_mode == "wild" and self.damaged_this_turn:
++            req["ownDamagedThisTurn"] = sorted(self.damaged_this_turn)
+         for prefix, pid, player, board, dead_minions in (
+             ("own", own_pid, own_pe, own_board, own_dead_minions),
+             ("enemy", opp_pid, opp_pe, enemy_board, enemy_dead_minions),
+         ):
++            if self.lookahead and (effects := self._attached_enchantment_ids(player)):
++                req[prefix + "PlayerEnchantments"] = effects
+             req.update({prefix + name: value for name, value in self._global_progress(pid, player, board, dead_minions).items()})
+         if own_pe.tag("CURRENT_PLAYER"):
+             req["isOwnTurn"] = own_pe.itag("CURRENT_PLAYER") == 1
+diff --git a/client/tests/test_live_history.py b/client/tests/test_live_history.py
+index b988c60..62b0bf9 100644
+--- a/client/tests/test_live_history.py
++++ b/client/tests/test_live_history.py
+@@ -7,6 +7,296 @@ from client.power_log_parser import PowerLogTracker
+ 
+ 
+ class LiveHistoryTests(unittest.TestCase):
++    def test_wake_evidence_is_scoped_to_one_board_visit(self):
++        self.tracker.lookahead = True
++        self.tracker.local_player_id = 1
++        self.entity(21, "SLEEPER", 2, "PLAY", "MINION", HEALTH=5, DORMANT=1)
++
++        def awake():
++            return self.tracker.build_advise_request()["enemyBoard"][0].get("alreadyAwake", False)
++
++        self.assertFalse(awake())
++        self.power("TAG_CHANGE Entity=21 tag=DORMANT value=0")
++        self.turn(6)
++        self.assertTrue(awake())
++        self.power("TAG_CHANGE Entity=21 tag=ZONE value=HAND", "TAG_CHANGE Entity=21 tag=ZONE value=PLAY")
++        self.assertFalse(awake())
++        self.power("TAG_CHANGE Entity=21 tag=DORMANT_AWAKENED_THIS_TURN value=1")
++        self.assertTrue(awake())
++        self.power("TAG_CHANGE Entity=21 tag=DORMANT value=1")
++        self.assertFalse(awake())
++        self.power("TAG_CHANGE Entity=21 tag=DORMANT value=0", "CHANGE_ENTITY - Updating Entity=21 CardID=NEXT")
++        self.assertFalse(awake())
++
++    def test_visible_player_effect_and_client_only_lock_are_distinct(self):
++        self.tracker.local_player_id = 1
++        self.tracker.lookahead = True
++        self.entity(20, "CARD", 1, "HAND", "MINION", ZONE_POSITION=1)
++        self.entity(21, "PLAYER_EFFECT", 1, "PLAY", "ENCHANTMENT", ATTACHED=2)
++        self.entity(22, "OTHER_EFFECT", 2, "PLAY", "ENCHANTMENT", ATTACHED=3)
++        for line in ("id=4", "option 0 type=POWER mainEntity=20 error=REQ_CANNOT_PLAY_THIS"):
++            self.tracker.feed_line("D 00:00:00 GameState.DebugPrintOptions() - " + line)
++        req = self.tracker.build_advise_request()
++        self.assertEqual(req["ownPlayerEnchantments"], ["PLAYER_EFFECT"])
++        self.assertEqual(req["enemyPlayerEnchantments"], ["OTHER_EFFECT"])
++        self.assertTrue(req["ownHand"][0]["clientOnlyLock"])
++        self.power("TAG_CHANGE Entity=20 tag=CANT_PLAY value=1")
++        self.assertNotIn("clientOnlyLock", self.tracker.build_advise_request()["ownHand"][0])
++        self.power("TAG_CHANGE Entity=21 tag=ZONE value=REMOVEDFROMGAME")
++        self.assertNotIn("ownPlayerEnchantments", self.tracker.build_advise_request())
++        self.tracker.lookahead = False
++        self.assertNotIn("enemyPlayerEnchantments", self.tracker.build_advise_request())
++
++    def test_attack_restricted_to_taunts_supplements_missing_public_tag(self):
++        self.tracker.lookahead = True
++        self.tracker.local_player_id = 1
++        self.turn(5)
++        self.power("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_ACTION")
++        self.entity(21, "ATTACKER", 1, "PLAY", "MINION", HEALTH=3, ATK=2)
++        self.entity(31, "DEFENDER", 2, "PLAY", "MINION", HEALTH=3, TAUNT=0)
++        self.entity(32, "OTHER", 2, "PLAY", "MINION", HEALTH=2)
++
++        def targets(error, source=21):
++            for line in ("id=4", f"option 0 type=POWER mainEntity={source} error=NONE",
++                         f"target 0 entity=12 error={error}", "target 1 entity=31 error=NONE"):
++                self.tracker.feed_line("D 00:00:00 GameState.DebugPrintOptions() - " + line)
++            return {c["entityId"] for c in self.tracker.build_advise_request()["enemyBoard"] if c["taunt"]}
++
++        self.assertFalse(targets("REQ_CANNOT_ATTACK_HERO"))
++        self.assertFalse(targets("REQ_MUST_TARGET_TAUNTER", 31))
++        self.assertEqual(targets("REQ_MUST_TARGET_TAUNTER"), {31})
++        self.assertEqual(targets("REQ_TARGET_TAUNTER"), {31})
++        self.assertEqual(self.tracker.entities[31].itag("TAUNT"), 0)
++        self.tracker.feed_line("D 00:00:00 GameState.DebugPrintOptions() - id=5")
++        self.assertFalse(any(c["taunt"] for c in self.tracker.build_advise_request()["enemyBoard"]))
++        self.tracker.lookahead = False
++        self.assertFalse(targets("REQ_MUST_TARGET_TAUNTER"))
++
++    def test_starting_shuffle_reconciles_an_unordered_group_and_a_revealed_card(self):
++        self.tracker.set_deck("deck", ["SOURCE", "COPY_A", "COPY_B"])
++        self.tracker.opening_shuffles = {"SOURCE": ["COPY_B", "COPY_A"]}
++        self.entity(31, "SOURCE", 1, "DECK", "MINION")
++        self.entity(32, "", 1, "DECK", "MINION")
++        self.entity(33, "", 1, "DECK", "MINION")
++        self.start("TRIGGER", 31, keyword="START_OF_GAME_KEYWORD")
++        self.entity(34, "", 1, "DECK", "MINION")
++        self.entity(35, "", 1, "DECK", "MINION", DISPLAYED_CREATOR=31)
++        self.power("BLOCK_END")
++        req = self.tracker.build_advise_request()
++        self.assertCountEqual(req["ownDeckGenerated"], ["COPY_A", "COPY_B"])
++        self.assertCountEqual(req["ownDeckRemaining"], ["SOURCE", "COPY_A", "COPY_A", "COPY_B", "COPY_B"])
++        self.assertFalse(self.tracker.entities[34].card_id or self.tracker.entities[35].card_id)
++        self.power("SHOW_ENTITY - Updating Entity=35 CardID=COPY_B",
++                   "TAG_CHANGE Entity=35 tag=ZONE value=HAND")
++        req = self.tracker.build_advise_request()
++        self.assertEqual(req["ownDeckGenerated"], ["COPY_A"])
++        self.assertCountEqual(req["ownDeckRemaining"], ["SOURCE", "COPY_A", "COPY_A", "COPY_B"])
++        self.assertFalse(req["ownHand"][0]["startedInDeck"])
++
++    def test_incomplete_and_inconsistent_shuffle_evidence_remain_unknown(self):
++        self.tracker.set_deck("deck", ["SOURCE"])
++        self.tracker.opening_shuffles = {"SOURCE": ["COPY_A", "COPY_B"]}
++        self.entity(31, "SOURCE", 1, "DECK", "MINION")
++        self.entity(32, "", 1, "DECK", "MINION", CREATOR=31)
++        self.assertFalse(self.tracker.build_advise_request()["ownDeckGenerated"])
++        self.entity(33, "OTHER", 1, "DECK", "MINION", CREATOR=31)
++        req = self.tracker.build_advise_request()
++        self.assertEqual(req["ownDeckGenerated"], ["OTHER"])
++        self.assertNotIn("COPY_A", req["ownDeckRemaining"])
++        self.assertNotIn("COPY_B", req["ownDeckRemaining"])
++
++    def opening_trigger(self, source, *, controller=1, keyword="0"):
++        self.entity(source, "", controller, "DECK", "INVALID")
++        self.start("TRIGGER", source, keyword=keyword)
++        for i in (source + 1, source + 2):
++            self.entity(i, "", controller, "DECK", "INVALID")
++            self.power(f"HIDE_ENTITY - Entity={i} tag=ZONE value=DECK")
++        self.power("BLOCK_END")
++
++    def opening_window(self):
++        self.tracker.set_deck("deck", ["SOURCE", "COPY_A", "COPY_B"])
++        self.tracker.opening_shuffles = {"SOURCE": ["COPY_A", "COPY_B"]}
++        self.turn(1)
++        self.power("TAG_CHANGE Entity=GameEntity tag=STEP value=BEGIN_MULLIGAN",
++                   "TAG_CHANGE Entity=2 tag=MULLIGAN_STATE value=DONE",
++                   "TAG_CHANGE Entity=3 tag=MULLIGAN_STATE value=DONE")
++
++    def test_post_exchange_trigger_can_be_anonymous_without_revealing_slots(self):
++        self.opening_window()
++        self.opening_trigger(20, controller=2)
++        self.opening_trigger(30)
++        req = self.tracker.build_advise_request()
++        self.assertCountEqual(req["ownDeckGenerated"], ["COPY_A", "COPY_B"])
++        self.assertFalse(any(self.tracker.entities[i].card_id for i in (30, 31, 32)))
++        self.assertFalse(any(e["kind"] == 12 for e in self.history))
++        self.power("SHOW_ENTITY - Updating Entity=32 CardID=COPY_A",
++                   "TAG_CHANGE Entity=32 tag=ZONE value=HAND")
++        req = self.tracker.build_advise_request()
++        self.assertEqual(req["ownDeckGenerated"], ["COPY_B"])
++        self.assertFalse(req["ownHand"][0]["startedInDeck"])
++        self.power("SHOW_ENTITY - Updating Entity=30 CardID=OTHER")
++        self.assertFalse(self.tracker.build_advise_request()["ownDeckGenerated"])
++
++    def test_ambiguous_shuffle_matches_do_not_generate_cards(self):
++        self.opening_window()
++        self.opening_trigger(30)
++        self.tracker.opening_shuffles["SOURCE_2"] = ["COPY_X", "COPY_Y"]
++        self.assertFalse(self.tracker.build_advise_request()["ownDeckGenerated"])
++        del self.tracker.opening_shuffles["SOURCE_2"]
++        self.opening_trigger(40)
++        self.assertFalse(self.tracker.build_advise_request()["ownDeckGenerated"])
++
++    def test_unlabelled_trigger_must_be_after_both_exchanges_and_before_play(self):
++        self.opening_window()
++        self.power("TAG_CHANGE Entity=2 tag=MULLIGAN_STATE value=DEALING")
++        self.opening_trigger(30)
++        self.assertFalse(self.tracker._opening_creators)
++        self.power("TAG_CHANGE Entity=2 tag=MULLIGAN_STATE value=DONE")
++        self.opening_trigger(40, keyword="DEATHRATTLE")
++        self.assertFalse(self.tracker._opening_creators)
++        self.power("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_ACTION")
++        self.opening_trigger(50)
++        self.assertFalse(self.tracker._opening_creators)
++
++    def test_completed_attack_can_be_recovered_without_a_counter_delta(self):
++        self.tracker.lookahead = True
++        self.entity(20, "TEST", 1, "PLAY", "MINION", CHARGE=1, NUM_ATTACKS_THIS_TURN=0)
++        self.begin_turn(3, 1)
++        def count():
++            return self.tracker.build_advise_request()["ownBoard"][0]["attacksThisTurn"]
++        self.start("ATTACK", 20, 12)
++        self.power("BLOCK_END")
++        self.assertEqual(count(), 0)
++        self.start("ATTACK", 20, 12)
++        self.power("TAG_CHANGE Entity=20 tag=EXHAUSTED value=1", "BLOCK_END")
++        self.assertEqual(count(), 1)
++        self.power("TAG_CHANGE Entity=20 tag=NUM_ATTACKS_THIS_TURN value=2")
++        self.assertEqual(count(), 2)
++        self.power("TAG_CHANGE Entity=20 tag=NUM_ATTACKS_THIS_TURN value=0")
++        self.assertEqual(count(), 0)
++        self.start("ATTACK", 20, 12)
++        self.power("BLOCK_END", "TAG_CHANGE Entity=20 tag=ZONE value=HAND",
++                   "TAG_CHANGE Entity=20 tag=ZONE value=PLAY")
++        self.assertEqual(count(), 0)
++        self.start("ATTACK", 20, 12)
++        self.power("BLOCK_END")
++        self.assertEqual(count(), 1)
++        self.begin_turn(4, 2)
++        self.assertEqual(count(), 0)
++
++    def test_non_trial_attack_uses_the_original_counter(self):
++        self.entity(20, "TEST", 1, "PLAY", "MINION")
++        self.begin_turn(3, 1)
++        self.start("ATTACK", 20, 12)
++        self.power("TAG_CHANGE Entity=20 tag=EXHAUSTED value=1", "BLOCK_END")
++        self.assertEqual(self.tracker.build_advise_request()["ownBoard"][0]["attacksThisTurn"], 0)
++
++    def test_a_stolen_or_transformed_card_is_still_missing_from_its_starting_deck(self):
++        self.tracker.set_deck("deck", ["A", "B", "C"])
++        self.tracker.lookahead = True
++        for i in (21, 22, 23):
++            self.entity(i, "", 1, "DECK", "INVALID")
++        self.begin_turn(3, 1)
++        for i, card in ((21, "A"), (22, "B")):
++            self.power(f"SHOW_ENTITY - Updating Entity={i} CardID={card}", "tag=CARDTYPE value=MINION",
++                       "tag=ZONE value=PLAY")
++        self.power("TAG_CHANGE Entity=21 tag=CONTROLLER value=2",
++                   "CHANGE_ENTITY - Updating Entity=22 CardID=C")
++        # A generated copy without a creator tag does not consume the original.
++        self.entity(24, "C", 1, "HAND", "MINION")
++        req = self.tracker.build_advise_request()
++        self.assertEqual(req["ownDeckRemaining"], ["C"])
++        self.assertFalse(req["ownHand"][0]["startedInDeck"])
++        self.power("TAG_CHANGE Entity=21 tag=CONTROLLER value=1",
++                   "TAG_CHANGE Entity=21 tag=ZONE value=DECK")
++        self.assertCountEqual(self.tracker.build_advise_request()["ownDeckRemaining"], ["A", "C"])
++
++    def test_partial_starting_slots_cannot_exclude_later_draws(self):
++        self.tracker.set_deck("deck", ["A", "B"])
++        self.tracker.lookahead = True
++        self.entity(21, "", 1, "DECK", "INVALID")
++        self.begin_turn(3, 1)
++        self.entity(22, "B", 1, "HAND", "MINION")
++        req = self.tracker.build_advise_request()
++        self.assertTrue(req["ownHand"][0]["startedInDeck"])
++        self.assertEqual(req["ownDeckRemaining"], ["A"])
++
++    def test_observed_hero_play_carries_armor_until_an_explicit_zero(self):
++        self.tracker.hero_armor = {"REPLACEMENT": 5}
++        self.entity(20, "KNOWN", 1, "HAND", "MINION")
++        self.begin_turn(4, 2)
++        self.power("TAG_CHANGE Entity=12 tag=ARMOR value=3")
++        self.entity(21, "", 2, "HAND", "INVALID")
++        self.start("PLAY", 21)
++        self.power("SHOW_ENTITY - Updating Entity=21 CardID=REPLACEMENT",
++                   "tag=CARDTYPE value=HERO", "tag=HEALTH value=30",
++                   "TAG_CHANGE Entity=21 tag=ZONE value=PLAY",
++                   "TAG_CHANGE Entity=3 tag=HERO_ENTITY value=21", "BLOCK_END")
++        self.assertEqual(self.tracker.build_advise_request()["enemyHero"]["armor"], 8)
++        self.power("TAG_CHANGE Entity=21 tag=ARMOR value=0")
++        self.assertEqual(self.tracker.build_advise_request()["enemyHero"]["armor"], 0)
++
++    def test_only_report_expired_attack_effects_after_a_turn_change(self):
++        self.tracker.local_player_id = 1
++        self.tracker.lookahead = True
++        self.turn(2)
++        self.entity(40, "CS2_017o", 2, "PLAY", "ENCHANTMENT", ATTACHED=12, TAG_ONE_TURN_EFFECT=1)
++        self.power("TAG_CHANGE Entity=12 tag=ATK value=1",
++                   "TAG_CHANGE Entity=40 tag=ZONE value=REMOVEDFROMGAME")
++        key = "expiredAttackEnchantments"
++        self.assertNotIn(key, self.tracker.build_advise_request()["enemyHero"])
++        self.turn(3)
++        hero = self.tracker.build_advise_request()["enemyHero"]
++        self.assertEqual(hero["attack"], 1)
++        self.assertEqual(hero[key], ["CS2_017o"])
++        self.tracker.lookahead = False
++        self.assertNotIn(key, self.tracker.build_advise_request()["enemyHero"])
++        self.tracker.lookahead = True
++        self.power("TAG_CHANGE Entity=12 tag=ATK value=1")
++        self.assertNotIn(key, self.tracker.build_advise_request()["enemyHero"])
++
++    def test_attack_report_checks_weapon_at_observation_and_stacked_bonuses(self):
++        self.tracker.local_player_id = 1
++        self.tracker.lookahead = True
++        self.turn(2)
++        self.power("TAG_CHANGE Entity=12 tag=ATK value=0")
++        for eid, attack in ((40, 2), (41, 5)):
++            self.entity(eid, "TTN_811e1", 2, "PLAY", "ENCHANTMENT", ATTACHED=12, TAG_ONE_TURN_EFFECT=1)
++            self.power(f"TAG_CHANGE Entity={eid} tag=ZONE value=PLAY",
++                       f"TAG_CHANGE Entity=12 tag=ATK value={attack}")
++        self.power("TAG_CHANGE Entity=41 tag=ZONE value=REMOVEDFROMGAME",
++                   "TAG_CHANGE Entity=40 tag=ZONE value=REMOVEDFROMGAME")
++        self.turn(3)
++        self.entity(42, "BE_771", 2, "PLAY", "WEAPON", ATK=1, DURABILITY=2)
++        hero = self.tracker.build_advise_request()["enemyHero"]
++        self.assertEqual(hero["expiredAttackValues"], [2, 3])
++        self.assertEqual(hero["weapon"]["attack"], 1)
++        self.turn(4)
++        self.entity(43, "TTN_811e1", 2, "PLAY", "ENCHANTMENT", ATTACHED=12, TAG_ONE_TURN_EFFECT=1)
++        self.power("TAG_CHANGE Entity=43 tag=ZONE value=PLAY",
++                   "TAG_CHANGE Entity=12 tag=ATK value=5",
++                   "TAG_CHANGE Entity=43 tag=ZONE value=REMOVEDFROMGAME")
++        self.turn(5)
++        self.assertNotIn("expiredAttackValues", self.tracker.build_advise_request()["enemyHero"])
++
++    def test_variable_attack_requires_zero_baseline_or_explicit_amount(self):
++        self.tracker.local_player_id = 1
++        self.tracker.lookahead = True
++        self.turn(2)
++        self.power("TAG_CHANGE Entity=12 tag=ATK value=1")
++        self.entity(40, "TTN_811e1", 2, "PLAY", "ENCHANTMENT", ATTACHED=12, TAG_ONE_TURN_EFFECT=1)
++        self.power("TAG_CHANGE Entity=40 tag=ZONE value=PLAY", "TAG_CHANGE Entity=12 tag=ATK value=5",
++                   "TAG_CHANGE Entity=40 tag=ZONE value=REMOVEDFROMGAME")
++        self.turn(3)
++        self.assertEqual(self.tracker.build_advise_request()["enemyHero"]["expiredAttackValues"], [0])
++        self.turn(4)
++        self.entity(41, "TTN_811e1", 2, "PLAY", "ENCHANTMENT", ATTACHED=12,
++                    TAG_ONE_TURN_EFFECT=1, TAG_SCRIPT_DATA_NUM_1=2)
++        self.power("TAG_CHANGE Entity=12 tag=ATK value=2",
++                   "TAG_CHANGE Entity=41 tag=ZONE value=REMOVEDFROMGAME")
++        self.turn(5)
++        self.assertEqual(self.tracker.build_advise_request()["enemyHero"]["expiredAttackValues"], [2])
++
+     def setUp(self):
+         self.tracker = PowerLogTracker()
+         self.power(
+@@ -58,6 +348,36 @@ class LiveHistoryTests(unittest.TestCase):
+             effect()
+         self.power("BLOCK_END")
+ 
++    def test_armor_absorbed_combat_counts_once_but_spending_armor_does_not(self):
++        self.tracker.match_mode = "wild"
++        self.entity(20, "NX2_050", 1, "HAND", "MINION")
++        self.entity(30, "CS2_182", 2, "PLAY", "MINION", HEALTH=5, ATK=4)
++        self.begin_turn(3, 1)
++        self.power("TAG_CHANGE Entity=11 tag=ARMOR value=9",
++                   "TAG_CHANGE Entity=11 tag=ARMOR value=6")
++        self.assertFalse(self.tracker.build_advise_request().get("ownDamagedThisTurn"))
++        self.start("ATTACK", 11, 30)
++        self.power("TAG_CHANGE Entity=11 tag=ARMOR value=2", "BLOCK_END")
++        self.assertEqual(self.tracker.build_advise_request()["ownDamagedThisTurn"], [11])
++        self.power("TAG_CHANGE Entity=11 tag=DAMAGE value=1")
++        self.assertEqual(self.tracker.build_advise_request()["ownDamagedThisTurn"], [11])
++
++    def test_wild_damaged_characters_survive_death_but_not_turn_change(self):
++        self.tracker.match_mode = "wild"
++        self.entity(20, "NX2_050", 1, "HAND", "MINION")
++        self.entity(21, "YOD_022", 1, "PLAY", "MINION", HEALTH=3)
++        self.entity(22, "CFM_637", 1, "PLAY", "MINION", HEALTH=1)
++        self.begin_turn(3, 1)
++        self.power("TAG_CHANGE Entity=21 tag=DAMAGE value=1",
++                   "TAG_CHANGE Entity=21 tag=DAMAGE value=2",
++                   "TAG_CHANGE Entity=22 tag=DAMAGE value=1",
++                   "TAG_CHANGE Entity=22 tag=ZONE value=GRAVEYARD",
++                   "TAG_CHANGE Entity=12 tag=DAMAGE value=3",
++                   "TAG_CHANGE Entity=11 tag=DAMAGE value=1")
++        self.assertEqual(self.tracker.build_advise_request()["ownDamagedThisTurn"], [11, 21, 22])
++        self.begin_turn(4, 2)
++        self.assertNotIn("ownDamagedThisTurn", self.tracker.build_advise_request())
++
+     def test_mage_tracks_grader_and_distinguishes_generated_duplicates(self):
+         self.entity(20, "TOY_054", 1, "HAND", "MINION", POWERED_UP=1)
+         self.entity(21, "CORE_CS2_029", 1, "HAND", "SPELL")
+diff --git a/exp/AdvisorEngine.cs b/exp/AdvisorEngine.cs
+index 0a3c918..233893b 100644
+--- a/exp/AdvisorEngine.cs
++++ b/exp/AdvisorEngine.cs
+@@ -24,6 +24,8 @@ internal static partial class TurnValueExperiment
+ {
+     internal sealed class LiveHeroDto
+     {
++        public string[] ExpiredAttackEnchantments { get; set; } = [];
++        public int[] ExpiredAttackValues { get; set; } = [];
+         public int EntityId { get; set; }
+         public int HeroPowerEntityId { get; set; }
+         public string Class { get; set; } = "WARRIOR";
+@@ -90,6 +92,7 @@ internal static partial class TurnValueExperiment
+         public bool Poisonous { get; set; }
+         public bool Elusive { get; set; }
+         public bool CantPlay { get; set; }
++        public bool ClientOnlyLock { get; set; }
+         public string LockEnchantment { get; set; }
+         public bool? Prepare { get; set; }
+         public bool Preparing { get; set; }
+@@ -119,6 +122,7 @@ internal static partial class TurnValueExperiment
+         public bool Immune { get; set; }
+         public bool Silenced { get; set; }
+         public int Dormant { get; set; }
++        public bool AlreadyAwake { get; set; }
+         public int DormantTurns { get; set; }
+         public bool Reborn { get; set; }
+         public bool Rush { get; set; }
+@@ -229,6 +233,8 @@ internal static partial class TurnValueExperiment
+             EnemyHero = live.EnemyHero;
+             OwnBoard = live.OwnBoard;
+             OwnActiveEnchantments = live.OwnActiveEnchantments;
++            OwnPlayerEnchantments = live.OwnPlayerEnchantments;
++            EnemyPlayerEnchantments = live.EnemyPlayerEnchantments;
+             OwnSecrets = live.OwnSecrets;
+             EnemyQuests = live.EnemyQuests;
+             EnemySecretCount = live.EnemySecretCount;
+@@ -260,6 +266,9 @@ internal static partial class TurnValueExperiment
+         public bool PendingChoice { get; set; }
+         public bool WeWentFirst { get; set; } = true;
+         public bool? IsOwnTurn { get; set; }
++        public int[] OwnDamagedThisTurn { get; set; } = [];
++        public string[] OwnPlayerEnchantments { get; set; } = [];
++        public string[] EnemyPlayerEnchantments { get; set; } = [];
+         public bool OwnGainedArmorThisTurn { get; set; }
+         public bool OwnArmorChangedThisTurn { get; set; }
+         public bool OwnDeckStartedWithCthun { get; set; }
+@@ -707,6 +716,8 @@ internal static partial class TurnValueExperiment
+                 RestoreLiveMinion(game, minion, live);
+                 SyncLiveDormantMinion(game, minion, live, warnings);
+             }
++        PlayLockRules.RestorePositionLocks(p1, req.OwnPlayerEnchantments);
++        PlayLockRules.RestorePositionLocks(p2, req.EnemyPlayerEnchantments);
+         foreach (var (ent, _, live) in handPairs)
+             if (ent.Zone == p1.HandZone)
+                 RestoreLiveHandActions(game, ent, live, p2.Hero);
+@@ -739,7 +750,8 @@ internal static partial class TurnValueExperiment
+             ent[GameTag.PREPARE] = 0;
+         }
+ 
+-        if (live.CantPlay && !live.Preparing)
++        // A restriction on inner hand slots moves as the hand shrinks.
++        if (live.CantPlay && !live.Preparing && !(live.ClientOnlyLock && PlayLockRules.PositionLocked(ent)))
+         {
+             string lockId = TryCard(live.LockEnchantment) is { Type: CardType.ENCHANTMENT, Implemented: true } actor
+                 ? actor.Id : "EDR_526e";
+@@ -889,7 +901,8 @@ internal static partial class TurnValueExperiment
+         // The live hero's attack already includes the weapon when it is their turn.
+         bool hasWeapon = dto.Weapon != null && dto.Weapon.Durability > dto.Weapon.Damage;
+         int weaponAtk = hasWeapon && ctrl == ctrl.Game.CurrentPlayer ? Math.Max(0, dto.Weapon.Attack) : 0;
+-        ctrl.Hero.AttackDamage = dto.Attack > 0 ? Math.Max(0, dto.Attack - weaponAtk) : 0;
++        int attack = LiveHeroAttack(dto);
++        ctrl.Hero.AttackDamage = attack > 0 ? Math.Max(0, attack - weaponAtk) : 0;
+         entityLabels[ctrl.Hero.Id] = isOwn ? "__OWN_HERO__" : "__ENEMY_HERO__";
+ 
+         if (!string.IsNullOrEmpty(dto.HeroPowerId))
+@@ -949,6 +962,33 @@ internal static partial class TurnValueExperiment
+         }
+     }
+ 
++    private static int LiveHeroAttack(LiveHeroDto dto)
++    {
++        // A turn-end buff can disappear without another hero ATK event.
++        // Only remove attack fully explained by expired, additive bonuses.
++        // Weapon damage is reconstructed separately for its controller's turn.
++        if (dto.Attack <= 0 || dto.ExpiredAttackEnchantments is not { Length: > 0 })
++            return dto.Attack;
++        long total = 0;
++        for (int i = 0; i < dto.ExpiredAttackEnchantments.Length; i++)
++        {
++            var enchant = TryCard(dto.ExpiredAttackEnchantments[i])?.Power?.Enchant;
++            if (enchant?.Effects is not { Length: 1 }) return dto.Attack;
++            var effect = enchant.Effects[0];
++            if (effect.Tag != GameTag.ATK || effect.Operator != EffectOperator.ADD) return dto.Attack;
++            int bonus = effect.Value;
++            if (enchant.UseScriptTag)
++            {
++                if (!enchant.IsOneTurnEffect || dto.ExpiredAttackValues?.Length != dto.ExpiredAttackEnchantments.Length)
++                    return dto.Attack;
++                bonus = dto.ExpiredAttackValues[i];
++            }
++            if (bonus <= 0) return dto.Attack;
++            total += bonus;
++        }
++        return total == dto.Attack ? 0 : dto.Attack;
++    }
++
+     private static void RestoreLiveHeroAttack(Game game, Controller ctrl, LiveHeroDto dto)
+     {
+         var weapon = ctrl.Hero.Weapon;
+@@ -957,7 +997,8 @@ internal static partial class TurnValueExperiment
+ 
+         int weaponAtk = ctrl == game.CurrentPlayer ? (weapon?.AttackDamage ?? 0) : 0;
+         int heroAuraAtk = ctrl.Hero.AuraEffects?.ATK ?? 0;
+-        ctrl.Hero.AttackDamage = dto.Attack > 0 ? Math.Max(0, dto.Attack - weaponAtk - heroAuraAtk) : 0;
++        int attack = LiveHeroAttack(dto);
++        ctrl.Hero.AttackDamage = attack > 0 ? Math.Max(0, attack - weaponAtk - heroAuraAtk) : 0;
+     }
+ 
+     private static Card TryComposeModularCard(Card card, int modularPart1, int modularPart2, Card ownZilliax)
+@@ -1033,6 +1074,8 @@ internal static partial class TurnValueExperiment
+             }
+             // The minion is already in play. Install its zone effects without running summon effects.
+             var ent = Entity.FromCard(ctrl, card, tags);
++            if (ent is Minion awake && b.AlreadyAwake && b.Dormant <= 0)
++                DormantRules.RestoreAwake(awake);
+             if (ent is BoardObject boardObject) ctrl.BoardZone.Add(boardObject);
+             else ctrl.BoardZone.Add((Minion)ent);
+             if (b.ScriptData1 != 0) ent[GameTag.TAG_SCRIPT_DATA_NUM_1] = b.ScriptData1;
+@@ -1635,7 +1678,7 @@ internal static partial class TurnValueExperiment
+         Taunt = o.Taunt, DivineShield = o.DivineShield, Rush = o.Rush, Charge = o.Charge,
+         Lifesteal = o.Lifesteal, Reborn = o.Reborn, Windfury = o.Windfury, Stealth = o.Stealth,
+         Poisonous = o.Poisonous, Elusive = o.Elusive,
+-        CantPlay = o.CantPlay, LockEnchantment = o.LockEnchantment, Prepare = o.Prepare,
++        CantPlay = o.CantPlay, ClientOnlyLock = o.ClientOnlyLock, LockEnchantment = o.LockEnchantment, Prepare = o.Prepare,
+         Preparing = o.Preparing, Prepared = o.Prepared, Tradeable = o.Tradeable,
+         ApplyDarkGiftStats = !string.IsNullOrEmpty(o.DarkGiftCardId)
+     };
+diff --git a/exp/AdvisorLookahead.cs b/exp/AdvisorLookahead.cs
+new file mode 100644
+index 0000000..df3d6ca
+--- /dev/null
++++ b/exp/AdvisorLookahead.cs
+@@ -0,0 +1,339 @@
++using SabberStoneCore.Config;
++using TrackingCache = SabberStoneCore.Actions.PayloadRules.TrackingCache;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Model.Entities;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static partial class TurnValueExperiment
++{
++    private static int OpeningSeed(int count, bool coin) => unchecked(131 * count + (coin ? 7 : 3));
++
++    private static AutoSearchOptions LookaheadSearch(AutoSearchOptions search) =>
++        search with { CompareReplies = true, SearchMode = "beam_ev", RootDedupePos = true,
++                BeamW = 12, BeamBoostW = 16, BeamBranch = 6, BeamTopK = 6, EvWorlds = 4,
++                ReplyWorlds = 2, ReplyNodes = 20, ReplyBlend = 0.30 };
++
++    // Limit deployment, not the search algorithm, to the tested construction.
++    internal static bool TrialDeck(ImportedDeck deck, ExperimentMeta meta)
++    {
++        if (deck == null || meta.MatchMode != GenerationFormat.Wild || deck.Hero.Class != CardClass.WARRIOR ||
++            deck.Sideboards.Count != 0) return false;
++        const string code = "AAEBAQcEkbwC69YHstgHq+AHDfsP6bADpLYDvuIElaoFtNEF/KgGrcUGpuAHp+AHqOAHqeAH++AHAAA=";
++        var reference = ImportedDeck.Parse("trial", code, meta);
++        return deck.Main.Select(c => c.AssetId).Order().SequenceEqual(reference.Main.Select(c => c.AssetId).Order());
++    }
++
++    // Material is measured in attack-equivalent units. Include resources still in hand
++    // but give no credit for their printed mana costs or for simply spending mana.
++    private static double PositionValue(Controller p)
++    {
++        static double Side(Controller side, bool visible)
++        {
++            var h = side.Hero;
++            int life = h.Health + h.Armor;
++            double weapon = h.Weapon == null ? 0 : h.Weapon.AttackDamage * Math.Min(2, h.Weapon.Durability);
++            double hand = visible ? side.HandZone.Sum(card =>
++                1.5 / (1 + Math.Max(0, card.Cost - side.BaseMana - 1))) : 1.5 * side.HandZone.Count;
++            return life - Math.Max(0, 12 - life) + weapon + hand +
++                side.BoardZone.Sum(m => m.AttackDamage * (m.IsFrozen ? 0.6 : 1.4) +
++                    0.7 * m.Health + (m.HasTaunt ? 1 : 0) + (m.HasDivineShield ? 1.5 : 0));
++        }
++        return p.PlayState switch {
++            PlayState.WON => 100, PlayState.LOST => -100, PlayState.TIED => 0,
++            _ => Side(p, true) - Side(p.Opponent, false)
++        };
++    }
++
++    private sealed partial class AutoStoneSeatPolicy
++    {
++        // A narrow policy beam can discard a winning order even on a short
++        // turn. Give legal moves a separate node budget, independent of logits.
++        private BotAction[] FindVerifiedWin(FairBotState root, BotAction[] allowed, out int attempted)
++        {
++            const int budget = 192;
++            int nodes = 0;
++            var path = new List<BotAction>(BeamMaxPlies);
++            long rng = GetRngDrawCount(root.FingerprintGame);
++            int draws = Seat(root.FingerprintGame, actor).NumCardsDrawnThisTurn;
++
++            bool Search(FairBotState current)
++            {
++                if (current.OwnPlayState == PlayState.WON)
++                {
++                    var check = LethalJob.Verify(root, path, 4 * path.Count);
++                    while (!check.IsDone) check.StepNode();
++                    return check.Result.Outcome == LethalOutcome.Found;
++                }
++                if (current.IsTerminal || current.CurrentPlayerId != actor || !current.CanExpand ||
++                    current.HasPendingChoice || path.Count >= BeamMaxPlies || nodes >= budget) return false;
++                var actions = TryV7Simulation(() => current.Actions);
++                if (actions == null) return false;
++                int target = current.Facts.Opponent.Hero.EntityId;
++                // Select a legal representative *after* filtering. Slot zero
++                // may have been removed by the caller's placement filter.
++                var candidates = actions.Where(a => a.Type != PlayerTaskType.END_TURN &&
++                        (path.Count > 0 || allowed.Contains(a)))
++                    .DistinctBy(a => (a.Type, a.Source, a.Target, a.ChooseOne))
++                    .OrderByDescending(a => a.Target == target);
++                foreach (var move in candidates)
++                {
++                    if (nodes >= budget) break;
++                    nodes++;
++                    var next = TryV7Simulation(() => current.Apply(move));
++                    // A proof cannot depend on the sampled draw order or a
++                    // lucky random effect. Deck summons are checked by replay.
++                    if (next == null || GetRngDrawCount(next.FingerprintGame) != rng ||
++                        Seat(next.FingerprintGame, actor).NumCardsDrawnThisTurn != draws) continue;
++                    path.Add(move);
++                    if (Search(next)) return true;
++                    path.RemoveAt(path.Count - 1);
++                }
++                return false;
++            }
++
++            bool won = Search(root);
++            attempted = nodes;
++            return won ? path.ToArray() : null;
++        }
++
++        // Rank candidates using both the network and the actual change on the
++        // board. The combined utility is never presented as a calibrated win rate.
++        private void ComparePositions(BeamPosition[] ends, double[] values, Game root)
++        {
++            double before = PositionValue(Seat(root, actor));
++            for (int i = 0; i < ends.Length; i++)
++            {
++                if (ends[i].State.IsTerminal) continue;
++                var after = Seat(ends[i].State.FingerprintGame, actor);
++                var gain = PositionValue(after) - before;
++                values[i] = 0.5 * (values[i] + ScoreToProb(gain / 5));
++            }
++        }
++
++        private double[] CompareReplies(BeamPosition[] positions, double[] values, int turn)
++        {
++            // A divergent replay may end on a pending choice. It has no opponent turn yet.
++            var rows = Enumerable.Range(0, positions.Length).Where(i => !positions[i].State.IsTerminal
++                && positions[i].State.CurrentPlayerId != actor).ToArray();
++            if (rows.Length == 0) return values;
++            var ends = rows.Select(i => {
++                var p = positions[i];
++                return new AutoEndpoint(p.State, p.Log, i, p.BeforeEnd, p.ReplyLog);
++            }).ToArray();
++            var probs = EvaluateBeamReplies(ends, rows.Select(i => values[i]).ToArray(), Salt(seed, actor, turn));
++            for (int i = 0; i < rows.Length; i++) values[rows[i]] = probs[i];
++            return values;
++        }
++    }
++
++    // Draw all replacements before returning discarded copies. Shuffle the remaining
++    // deck separately so that every mask sees the same random permutations.
++    internal static Game SampleOpening(ExperimentMeta meta, ImportedDeck deck, ImportedDeck opponent,
++        Card[] offer, Card[] pool, int keep, bool coin, int seed, bool sharedDraws = false,
++        TrackingCache tracking = null)
++    {
++        var hand = new List<Card>();
++        // A shared prefix gives all masks that replace k cards the same k draws.
++        // The original study paired replacements by their position in the offer.
++        var remaining = pool.ToArray();
++        int drawn = 0;
++        for (int i = 0; i < offer.Length; i++)
++            if ((keep & (1 << i)) != 0) hand.Add(offer[i]);
++            else
++            {
++                int j = sharedDraws ? drawn++ : i;
++                hand.Add(pool[j]);
++                remaining[j] = offer[i];
++            }
++        var enemy = opponent.Main.ToArray();
++        new Random(seed + 1).Shuffle(remaining);
++        new Random(seed + 2).Shuffle(enemy);
++        var config = new GameConfig {
++            Player1HeroCard = deck.Hero, Player1HeroClass = deck.Hero.Class,
++            Player2HeroCard = opponent.Hero, Player2HeroClass = opponent.Hero.Class,
++            Player1Deck = hand.Concat(remaining).ToList(), Player2Deck = enemy.ToList(),
++            Player1Sideboards = deck.Sideboards, Player2Sideboards = opponent.Sideboards,
++            FormatType = FormatType.FT_WILD, PoolFormat = meta.MatchMode, EnableCorpses = true,
++            StartPlayer = coin ? 2 : 1, Shuffle = false, RandomSeed = seed,
++            SkipMulligan = true, History = false, Logging = false, OpeningTracking = tracking
++        };
++        ExperimentMeta.UseManifest(config, meta.Manifest);
++        var game = new Game(config);
++        game.StartGame(); // native Start of Game, Coin and first draw
++        return game;
++    }
++
++    // A live log may expose the creator and count of shuffled cards before
++    // revealing their names. Infer only multisets that agree across both seats
++    // and different opening orders. Never predict the order of the live deck.
++    internal static Dictionary<string, string[]> OpeningShuffles(ExperimentMeta meta, ImportedDeck deck)
++    {
++        Dictionary<string, string[]> common = null;
++        for (int i = 0; i < 6; i++)
++        {
++            int seed = 103 + i * 7919;
++            bool coin = i % 2 != 0;
++            int n = coin ? 4 : 3;
++            var order = deck.Main.ToArray();
++            new Random(seed).Shuffle(order);
++            var game = TryV7Simulation(() => SampleOpening(meta, deck, deck, order[..n], order[n..],
++                (1 << n) - 1, coin, seed));
++            if (game == null) return new();
++            var own = game.Player1;
++            var additions = new Dictionary<string, List<string>>();
++            foreach (var entity in own.DeckZone.Concat(own.HandZone))
++            {
++                int sourceId = entity[GameTag.DISPLAYED_CREATOR];
++                if (sourceId == 0) sourceId = entity[GameTag.CREATOR];
++                if (sourceId == 0 || !game.IdEntityDic.TryGetValue(sourceId, out var source) ||
++                    source.Controller != own || deck.Main.Count(c => c.Id == source.Card.Id) != 1) continue;
++                if (!additions.TryGetValue(source.Card.Id, out var cards)) additions[source.Card.Id] = cards = [];
++                cards.Add(entity.Card.Id);
++            }
++            var observed = additions.ToDictionary(k => k.Key, k => k.Value.Order(StringComparer.Ordinal).ToArray());
++            if (common == null) common = observed;
++            else foreach (var key in common.Keys.ToArray())
++                if (!observed.TryGetValue(key, out var ids) || !ids.SequenceEqual(common[key])) common.Remove(key);
++            if (common.Count == 0) break;
++        }
++        return common ?? new();
++    }
++
++    // Short, bounded beam. Rank only visible outcomes. Opposing hands are samples
++    // from the catalog, never obtained from the live match.
++    private static Game OpeningTurn(Game start, int width)
++    {
++        int actor = start.CurrentPlayer.PlayerId;
++        List<Game> frontier = [start];
++        Game best = null;
++        double bestValue = double.NegativeInfinity;
++        for (int depth = 0; depth < 10 && frontier.Count > 0; depth++)
++        {
++            var next = new List<(Game Game, double Value)>();
++            foreach (var g in frontier)
++            {
++                var actions = Legal(g, 0).DistinctBy(t => BotAction.From(t).WithoutPosition)
++                    .OrderByDescending(t => t.PlayerTaskType == PlayerTaskType.END_TURN).Take(12).ToArray();
++                foreach (var action in actions)
++                {
++                    var child = TryV7Simulation(() => {
++                        // A forced move has no sibling requiring an immutable parent.
++                        if (actions.Length == 1 && !g._hasLazyChildren) { Apply(g, action); return g; }
++                        var copy = g.CloneExact(history: false, suppressPowerHistory: true, lazyDormant: true);
++                        var move = BotAction.From(action);
++                        if (!FairBotState.TryResolveTaskDirect(copy, copy.CurrentPlayer, move, out var task))
++                            task = move.Resolve(Legal(copy, 0));
++                        Apply(copy, task);
++                        return copy;
++                    });
++                    if (child == null) continue;
++                    double score = PositionValue(Seat(child, actor));
++                    if (child.State == State.COMPLETE || child.CurrentPlayer.PlayerId != actor)
++                    {
++                        if (score > bestValue) { best = child; bestValue = score; }
++                    }
++                    else next.Add((child, score));
++                }
++            }
++            frontier = next.OrderByDescending(n => n.Value).Take(width).Select(n => n.Game).ToList();
++        }
++        return best;
++    }
++
++    // The original and balanced plans are retained for matched offline comparisons.
++    private enum OpeningPlan { Original, Balanced, Staged }
++
++    private static int[] OpeningKeeps(ExperimentMeta meta, ImportedDeck deck, ImportedDeck[] decks,
++        MulliganCard[] cards, bool coin, CardClass enemy, int seed, int samples,
++        out int complete, bool offline = false, OpeningPlan plan = OpeningPlan.Staged)
++    {
++        complete = 0;
++        var sorted = cards.OrderBy(c => c.CardId, StringComparer.Ordinal).ThenBy(c => c.EntityId).ToArray();
++        if (sorted.Length != (coin ? 4 : 3)) return null;
++        var pool = deck.Main.OrderBy(c => c.AssetId).ToList();
++        foreach (var c in sorted)
++        {
++            int i = pool.FindIndex(x => x.Id == c.CardId);
++            if (i < 0) return null;
++            pool.RemoveAt(i);
++        }
++        if (pool.Count < sorted.Length) return null;
++        var offer = sorted.Select(c => Cards.FromId(c.CardId)).ToArray();
++        var opponents = decks.Where(d => d.Hero.Class == enemy).ToArray();
++        if (opponents.Length == 0) opponents = decks;
++        if (opponents.Length == 0) return null;
++        var masks = Enumerable.Range(0, 1 << sorted.Length)
++            .DistinctBy(m => string.Join(",", sorted.Where((_, i) => (m & (1 << i)) != 0).Select(c => c.CardId)))
++            .ToArray();
++        var scores = new double[masks.Length];
++        var tracking = new TrackingCache();
++        var active = Enumerable.Range(0, masks.Length).ToArray();
++        bool staged = plan == OpeningPlan.Staged;
++        bool shared = plan != OpeningPlan.Original;
++        // After two pruning rounds only two finalists consume the extra draws.
++        // Leave the live time cap and the legacy model's draw budget unchanged.
++        if (staged) samples *= 2;
++        var clock = System.Diagnostics.Stopwatch.StartNew();
++        // Offline workers already parallelize over whole games. In the desktop
++        // each mask gets an independent game and writes just its own result.
++        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
++        for (int sample = 0; sample < samples; sample++)
++        {
++            int world = seed + 7919 * sample;
++            var remaining = pool.ToArray();
++            if (plan == OpeningPlan.Balanced)
++            {
++                // Walk disjoint blocks of one shuffled pool before reshuffling.
++                // A physical card cannot dominate the first pruning round by chance.
++                int block = remaining.Length / offer.Length;
++                new Random(seed + 7919 * (sample / block)).Shuffle(remaining);
++                int start = (sample % block) * offer.Length;
++                for (int j = 0; j < offer.Length; j++)
++                    (remaining[j], remaining[j + start]) = (remaining[j + start], remaining[j]);
++            }
++            else new Random(world).Shuffle(remaining);
++            var opponent = opponents[sample % opponents.Length];
++            var values = new double[masks.Length];
++            void Evaluate(int i)
++            {
++                if (!offline && clock.ElapsedMilliseconds > 6500) { values[i] = double.NaN; return; }
++                var g = TryV7Simulation(() => SampleOpening(meta, deck, opponent, offer, remaining, masks[i],
++                    coin, world, sharedDraws: shared, tracking: tracking));
++                int turns = 0;
++                while (g != null && g.State != State.COMPLETE && turns < 3 && g.Turn <= 6)
++                {
++                    bool own = g.CurrentPlayer == g.Player1;
++                    g = TryV7Simulation(() => OpeningTurn(g, own ? 2 : 1));
++                    if (g == null) break;
++                    if (own) turns++;
++                    if (own || g.State == State.COMPLETE) values[i] += PositionValue(g.Player1);
++                }
++                if (g == null || (turns < 3 && g.State != State.COMPLETE)) values[i] = double.NaN;
++            }
++            if (offline || parallel.MaxDegreeOfParallelism == 1)
++                foreach (int i in active) Evaluate(i);
++            else Parallel.ForEach(active, parallel, Evaluate);
++            // Never compare masks on different sets of successful simulations.
++            if (values.Any(double.IsNaN))
++            {
++                if (!offline && clock.ElapsedMilliseconds > 6500) break;
++                continue;
++            }
++            for (int i = 0; i < scores.Length; i++) scores[i] += values[i];
++            complete++;
++            // Retain the complete redraw as a control. It competes on the same
++            // score as every other option, with no bonus for replacing cards.
++            if (complete == (staged ? 8 : 6))
++            {
++                active = active.OrderByDescending(i => scores[i]).Take(4).ToArray();
++                if (shared && !active.Contains(0)) active[^1] = 0;
++            }
++            if (staged && complete == 16)
++                active = active.OrderByDescending(i => scores[i]).Take(2).ToArray();
++        }
++        if (complete == 0) return null;
++        int winner = masks[active.MaxBy(i => scores[i])];
++        return sorted.Where((_, i) => (winner & (1 << i)) != 0).Select(c => c.EntityId).ToArray();
++    }
++}
+diff --git a/exp/AutoStoneAdvisor.cs b/exp/AutoStoneAdvisor.cs
+index 093ecff..416da0c 100644
+--- a/exp/AutoStoneAdvisor.cs
++++ b/exp/AutoStoneAdvisor.cs
+@@ -49,6 +49,8 @@ internal static partial class TurnValueExperiment
+         var wildCode = options.GetValueOrDefault("wild_deck");
+         var meta = ExperimentMeta.Load("black-empire", ExperimentMeta.ParseMode(wildCode == null ? "standard" : "wild"));
+         var manualDeck = wildCode == null ? null : ImportedDeck.Parse("wild", wildCode, meta);
++        bool lookahead = TrialDeck(manualDeck, meta);
++        if (lookahead) search = LookaheadSearch(search);
+         var deckPath = V7Path(options.GetValueOrDefault("decks", "standard-decks-top50.json"));
+         var decks = manualDeck == null ? LabReadDecks("all", meta, deckPath) : V7ReadDecks(deckPath, meta);
+         if (decks.Length == 0) throw new InvalidDataException("AutoStone advisor requires a deck.");
+@@ -59,7 +61,10 @@ internal static partial class TurnValueExperiment
+         LiveTurnPlan plan = null;
+ 
+         Write(new { status = "ready", model = label, backend = "autostone", eotEval = search.EotEval,
+-            rolloutK = search.RolloutK, supportsWinrate = true,
++            rolloutK = search.RolloutK, supportsWinrate = true, lookahead,
++            openingShuffles = lookahead ? OpeningShuffles(meta, manualDeck) : null,
++            heroArmor = lookahead ? Cards.All.Where(c => c.Type == CardType.HERO && c[GameTag.ARMOR] > 0)
++                .DistinctBy(c => c.Id).ToDictionary(c => c.Id, c => c[GameTag.ARMOR]) : null,
+             // Expose engine support independently of the training vocabulary.
+             // The overlay also needs this on turns with no decision request.
+             implementedCards = manualDeck == null ? null : Cards.All.Where(c => c.Implemented).Select(c => c.Id).ToArray(),
+@@ -99,12 +104,15 @@ internal static partial class TurnValueExperiment
+             if (type == "mulligan")
+             {
+                 var offered = req.Offered.Select(c => new MulliganCard(c.EntityId, c.CardId, c.Cost)).ToArray();
+-                int mullSeed = unchecked(131 * offered.Length + (req.HasCoin ? 7 : 3));
+-                var keeps = model.ChooseMulligan(offered, req.HasCoin, primary.Main.Select(c => c.Id).ToArray(),
+-                    primary.Hero.Class, ParseCardClass(req.OpponentClass), mullSeed, drawsPerMask: mullDraws).ToHashSet();
++                int mullSeed = OpeningSeed(offered.Length, req.HasCoin);
++                int openingSamples = 0;
++                var opening = lookahead ? OpeningKeeps(meta, primary, decks, offered, req.HasCoin,
++                    ParseCardClass(req.OpponentClass), mullSeed, Math.Min(mullDraws, 16), out openingSamples) : null;
++                var keeps = (opening ?? model.ChooseMulligan(offered, req.HasCoin, primary.Main.Select(c => c.Id).ToArray(),
++                    primary.Hero.Class, ParseCardClass(req.OpponentClass), mullSeed, drawsPerMask: mullDraws)).ToHashSet();
+                 return new
+                 {
+-                    ok = true, type = "mulligan",
++                    ok = true, type = "mulligan", openingSearch = opening != null, openingSamples,
+                     keep = req.Offered.Where(c => keeps.Contains(c.EntityId)).Select(c => new { c.EntityId, c.CardId, c.Cost }).ToArray(),
+                     replace = req.Offered.Where(c => !keeps.Contains(c.EntityId)).Select(c => new { c.EntityId, c.CardId, c.Cost }).ToArray()
+                 };
+@@ -115,7 +123,7 @@ internal static partial class TurnValueExperiment
+             var enemyClass = ParseCardClass(req.EnemyHero.Class);
+             var opponent = decks.FirstOrDefault(d => d.Hero.Class == enemyClass) ?? decks[0];
+             if (type == "choose")
+-                return AutoAdvisorChoose(req, meta, primary, opponent, brain, model.EvaluateValues, label, lethalMs, sw);
++                return AutoAdvisorChoose(req, meta, primary, opponent, brain, model.EvaluateValues, label, lethalMs, sw, lookahead);
+ 
+             var posterior = DeckInference.Posterior(enemyClass, played, brain.ExcludedDecks)
+                 .OrderByDescending(p => p.Value).Take(3)
+@@ -126,8 +134,17 @@ internal static partial class TurnValueExperiment
+             bool valueOnly = type is "winrate" or "evaluate";
+             bool ownTurn = !valueOnly || (req.IsOwnTurn ?? (((req.Turn & 1) == 1) == req.WeWentFirst));
+             var game = BuildLiveSnapshot(req, meta, warnings, out var labels, liveIds, ownTurn);
++            if (lookahead && ownTurn && req.OwnDamagedThisTurn is { Length: > 0 })
++            {
++                var byLiveId = liveIds.Where(pair => pair.Value > 0).ToLookup(pair => pair.Value, pair => pair.Key);
++                // Departed characters still count. Negative ids cannot collide with simulated entities.
++                var victims = req.OwnDamagedThisTurn.Where(id => id > 0).Distinct()
++                    .Select(id => byLiveId[id].DefaultIfEmpty(-id).First());
++                game.HistoryFacts.ImportLiveDamage(game.Player1.Id, victims);
++            }
+             if (plan != null && !choiceRequest && (!ownTurn || warnings.Count > 0 || req.EnemySecretCount > 0 ||
+-                plan.Signature != LivePlanSignature(game)))
++                plan.Signature != LivePlanSignature(game) ||
++                lookahead && !MatchesLiveContext(plan.NextRoot.FingerprintGame, game)))
+                 plan = null;
+             var own = game.Player1;
+             int seed = unchecked(9173 * game.Turn + req.OwnHand.Length * 37 + 17);
+@@ -157,8 +174,8 @@ internal static partial class TurnValueExperiment
+             bool plausible = LethalBound.Plausible(facts);
+             List<BotAction> route = manualDeck == null ? null : [];
+             int chosen = lethalMs > 0 && plausible && tasks.Length > 1
+-                ? V7Lethal(game, own.PlayerId, tasks, lethalMs, route: route) : -1;
+-            bool lethal = chosen >= 0;
++                ? V7Lethal(game, own.PlayerId, tasks, lethalMs, route: route, requireCertain: lookahead) : -1;
++            bool lethal = chosen >= 0 && (!lookahead || req.EnemySecretCount == 0);
+             if (lethal) plan = null;
+             if (plan != null && !choiceRequest && BindLivePlan(plan, game, liveIds, out var bound) &&
+                 ResolveLivePlanStep(plan.Actions[0], tasks, liveIds, bound) is { } reused)
+@@ -196,9 +213,9 @@ internal static partial class TurnValueExperiment
+                 if (search.UseBeamEv)
+                 {
+                     result = policy.ChooseBeamEvSearch(game, tasks, rootValue, logits, plausible, recordPolicy: false,
+-                        rootSample: rootSample, capturePath: true);
++                        rootSample: rootSample, capturePath: true, compareReplies: lookahead);
+                     chosen = result.Chosen;
+-                    lethal = result.DeterministicWin;
++                    lethal = result.DeterministicWin && (!lookahead || req.EnemySecretCount == 0);
+                 }
+                 else if (search.SearchMode == "gumbel")
+                 {
+@@ -229,7 +246,7 @@ internal static partial class TurnValueExperiment
+             double Score(int i) => result?.Visits[i] > 0 ? result.BestQ[i] :
+                 lethal ? 1_000_000 : legacyScore ?? rootValue;
+             double top = Score(chosen);
+-            bool deltaMode = !search.UseBeamEv && search.EotEval == "delta";
++            bool deltaMode = lookahead || (!search.UseBeamEv && search.EotEval == "delta");
+             double winProb = lethal ? 1 : deltaMode ? neuralWinProb : ScoreToProb(top);
+             if (search.PlanReuse && !lethal && !req.PendingChoice && own.Choice == null &&
+                 req.IsOwnTurn != false && req.MatchId > 0 && warnings.Count == 0 && req.EnemySecretCount == 0 &&
+@@ -370,6 +387,26 @@ internal static partial class TurnValueExperiment
+         return entity is HeroPower power ? string.Join(",", common, power.IsExhausted) : common;
+     }
+ 
++    private static bool MatchesLiveContext(Game expected, Game current)
++    {
++        // Equal mana, health and hand contents cannot establish whether a
++        // repeat hit will count as a new victim. Compare slots, not local IDs.
++        static (int, string) Damage(Game g)
++        {
++            var own = g.Player1;
++            var hit = g.HistoryFacts.DamageVictimsThisTurn(own.Id);
++            var present = own.BoardZone.Cast<IPlayable>().Concat(g.Player2.BoardZone.Cast<IPlayable>())
++                .Append(own.Hero).Append(g.Player2.Hero);
++            return (hit.Count, string.Concat(present.Select(c => hit.Contains(c.Id) ? "1" : "0")));
++        }
++        // The remaining deck is an unordered multiset. Hand positions are
++        // meaningful when a player effect restricts the playable slots.
++        static IEnumerable<string> Deck(Game g) => g.Player1.DeckZone.Select(c => c.Card.Id).Order(StringComparer.Ordinal);
++        static IEnumerable<string> Hand(Game g) => g.Player1.HandZone.Select(LivePlanEntityKey);
++        return Damage(expected) == Damage(current) && Deck(expected).SequenceEqual(Deck(current)) &&
++            Hand(expected).SequenceEqual(Hand(current));
++    }
++
+     private static string LivePlanSignature(Game game)
+     {
+         var own = game.Player1;
+@@ -409,7 +446,7 @@ internal static partial class TurnValueExperiment
+ 
+     private static object AutoAdvisorChoose(AdvisorRequest req, ExperimentMeta meta, ImportedDeck primary,
+         ImportedDeck opponent, BrainOptions brain, Func<AutoState[], AutoEvent[][], float[]> evaluateValues,
+-        string label, int lethalMs, Stopwatch sw)
++        string label, int lethalMs, Stopwatch sw, bool lookahead = false)
+     {
+         var options = req.ChoiceOptions ?? [];
+         if (options.Length == 0) return new { ok = true, type = "choose", options = Array.Empty<object>() };
+@@ -438,7 +475,8 @@ internal static partial class TurnValueExperiment
+             if (checkLethal && !canWin && game.State != State.COMPLETE && lethalMs > 0 && LethalBound.Plausible(facts))
+             {
+                 var tasks = AutoFilterActions(Legal(game, 0), facts, own.Choice != null);
+-                canWin = tasks.Length > 0 && V7Lethal(game, own.PlayerId, tasks, lethalMs) >= 0;
++                canWin = tasks.Length > 0 && (!lookahead || req.EnemySecretCount == 0) &&
++                    V7Lethal(game, own.PlayerId, tasks, lethalMs, requireCertain: lookahead) >= 0;
+             }
+             var log = trace.Log(own.PlayerId);
+             var state = EncodeAutoState(game, own, facts, played, trace.Temporal(game, own, facts, played),
+@@ -641,7 +679,8 @@ internal static partial class TurnValueExperiment
+                                                     var probe = Run(s);
+                                                     win = probe != null && (probe.Player1.PlayState == PlayState.WON ||
+                                                         (probe.State == State.RUNNING && lethalMs > 0 &&
+-                                                         V7Lethal(probe, 1, Legal(probe, 0).ToArray(), lethalMs) >= 0));
++                                                         V7Lethal(probe, 1, Legal(probe, 0).ToArray(), lethalMs,
++                                                            requireCertain: lookahead) >= 0));
+                                                 }
+                                             }
+                                             if (!win && depth == 1 && follow.State == State.RUNNING &&
+diff --git a/exp/AutoStoneBeamEv.cs b/exp/AutoStoneBeamEv.cs
+index 88da755..a727091 100644
+--- a/exp/AutoStoneBeamEv.cs
++++ b/exp/AutoStoneBeamEv.cs
+@@ -48,7 +48,8 @@ internal static partial class TurnValueExperiment
+     private sealed partial class AutoStoneSeatPolicy
+     {
+         private const int BeamMaxPlies = 16;
+-        private sealed record BeamPosition(FairBotState State, AutoEventLog Log, FairBotState BeforeEnd = null, bool EndedTurn = false)
++        private sealed record BeamPosition(FairBotState State, AutoEventLog Log, FairBotState BeforeEnd = null,
++            bool EndedTurn = false, AutoEventLog ReplyLog = null)
+         {
+             public AutoEndpointKey EndpointKey;
+         }
+@@ -103,15 +104,29 @@ internal static partial class TurnValueExperiment
+ 
+         public Action<int> ObserveBeamWorld { get; init; }
+ 
+-        private BeamPosition AdvanceBeamPosition(BeamPosition from, PlayerTask task, BotAction move, bool forkLog, bool consume = false)
++        private BeamPosition AdvanceBeamPosition(BeamPosition from, PlayerTask task, BotAction move, bool forkLog,
++            bool consume = false, bool retryPrivate = false)
+         {
+             bool delta = search.EotEval == "delta";
+             var before = from.State.FingerprintGame;
+             bool legal = ReferenceEquals(task.Game, before);
++            bool ended = move.Type == PlayerTaskType.END_TURN;
++            // SampleReplyEnd applies the pass after materializing the opponent.
++            // Keep the sanitized, opposing view immediately before that pass.
++            var reply = forkLog ? from.ReplyLog?.Clone() : from.ReplyLog;
++            var replyEvent = delta && ended ? null : reply?.Before(before, task);
+             var log = consume ? (forkLog ? from.Log.Clone() : from.Log) : null;
+             var action = log?.Before(before, task);
+-            var next = TryV7Simulation(() => consume ? from.State.ApplyConsumable(move, legal, allowEndTurn: !delta) :
+-                legal ? from.State.ApplyLegal(move) : from.State.Apply(move));
++            FairBotState next;
++            try
++            {
++                next = consume ? from.State.ApplyConsumable(move, legal, allowEndTurn: !delta) :
++                    legal ? from.State.ApplyLegal(move) : from.State.Apply(move);
++            }
++            catch (Exception error) when (error is not OutOfMemoryException && !(retryPrivate && FairHistory.IsPrivate(error)))
++            {
++                return null;
++            }
+             if (next == null) return null;
+             if (log == null)
+             {
+@@ -119,8 +134,8 @@ internal static partial class TurnValueExperiment
+                 action = log.Before(before, task);
+             }
+             log.After(next.FingerprintGame, action);
+-            bool ended = move.Type == PlayerTaskType.END_TURN;
+-            return new BeamPosition(next, log, delta && ended ? from.State : null, ended);
++            if (replyEvent != null) reply.After(next.FingerprintGame, replyEvent);
++            return new BeamPosition(next, log, delta && ended ? from.State : null, ended, reply);
+         }
+ 
+         private double[] EvaluateBeamEndpoints(BeamPosition[] endpoints, Dictionary<AutoEndpointKey, double> cache,
+@@ -179,7 +194,7 @@ internal static partial class TurnValueExperiment
+             return probabilities;
+         }
+ 
+-        private void ReplayBeamPaths(IReadOnlyList<BeamReplay> replays)
++        private void ReplayBeamPaths(IReadOnlyList<BeamReplay> replays, bool retryPrivate = false)
+         {
+             bool delta = search.EotEval == "delta";
+             for (int ply = 0; ply < BeamMaxPlies; ply++)
+@@ -281,7 +296,8 @@ internal static partial class TurnValueExperiment
+                 {
+                     bool exclusive = --node.RemainingEdges == 0 && !node.Retained;
+                     bool consume = exclusive && (!delta || move.Type != PlayerTaskType.END_TURN);
+-                    var position = AdvanceBeamPosition(node.Position, task, move, forkLog: !exclusive, consume: consume);
++                    var position = AdvanceBeamPosition(node.Position, task, move, forkLog: !exclusive,
++                        consume: consume, retryPrivate: retryPrivate);
+                     edge.Child = position == null ? null : new BeamReplayNode(position);
+                     edge.Applied = true;
+                     if (position?.BeforeEnd != null) node.Retained = true;
+@@ -313,16 +329,35 @@ internal static partial class TurnValueExperiment
+ 
+         public AutoSearchResult ChooseBeamEvSearch(Game game, PlayerTask[] legal, float rootValue, float[] rootLogits,
+             bool lethalPlausible, bool recordPolicy, Action<AutoTurnCandidate> collect = null,
+-            AutoState rootSample = null, bool capturePath = false)
++            AutoState rootSample = null, bool capturePath = false, bool compareReplies = false)
+         {
+-            bool cachePlan = search.PlanReuse && !recordPolicy;
++            AutoSearchResult Run(bool sample) => SearchBeamWorlds(game, legal, rootValue, rootLogits,
++                lethalPlausible, recordPolicy, collect, rootSample, capturePath, compareReplies, sample);
++            try { return Run(false); }
++            catch (Exception error) when (compareReplies && FairHistory.IsPrivate(error))
++            {
++                // Restart from a fresh projection. Never read a hidden card from
++                // the original game, even if only one transition needs it.
++                return Run(true);
++            }
++        }
++
++        private AutoSearchResult SearchBeamWorlds(Game game, PlayerTask[] legal, float rootValue, float[] rootLogits,
++            bool lethalPlausible, bool recordPolicy, Action<AutoTurnCandidate> collect, AutoState rootSample,
++            bool capturePath, bool compareReplies, bool sampleHidden)
++        {
++            bool cachePlan = search.PlanReuse && !recordPolicy && !sampleHidden;
+             if (cachePlan) cachedPlan = null;
+             bool delta = search.EotEval == "delta";
+             var rootLog = trace.Log(actor);
++            var replyRoot = compareReplies ? trace.Log(3 - actor).CloneForSampledReply(rootLog) : null;
+             FairBotState.FairWorldTemplate template = null;
+             var root = CreateRoot(0);
+             var visits = new int[legal.Length];
+             var bestQ = Enumerable.Repeat(double.NegativeInfinity, legal.Length).ToArray();
++            int expanded = 0, scored = 0, depth = 0;
++            int replaysScored = 0, mixedTerminal = 0, verificationNodes = 0;
++            bool secret = compareReplies && Seat(game, actor).Opponent.SecretZone.Any(c => c.IsSecret);
+             if (root?.CanExpand != true || legal.Length == 0) return Finish(null);
+             using var evalCache = CacheTurnEvaluation(root);
+ 
+@@ -347,7 +382,8 @@ internal static partial class TurnValueExperiment
+ 
+             foreach (int i in roots)
+             {
+-                var start = new BeamLane(i, new BeamPosition(root, rootLog), 0, [], null, false);
++                expanded++;
++                var start = new BeamLane(i, new BeamPosition(root, rootLog, ReplyLog: replyRoot), 0, [], null, sampleHidden);
+                 if (Expand(start, legal[i], moves[i], rootPriors[i], frontier) is { } win) return Win(win);
+             }
+             frontier = Prune(frontier);
+@@ -367,8 +403,10 @@ internal static partial class TurnValueExperiment
+                 for (int i = 0; i < pending.Count; i++)
+                 {
+                     var (lane, tasks) = pending[i];
+-                    var ordered = Enumerable.Range(0, tasks.Length).OrderByDescending(j => logits[i][j])
+-                        .Take(search.BeamBranch).ToList();
++                    var order = Enumerable.Range(0, tasks.Length).OrderByDescending(j => logits[i][j]);
++                    var ordered = search.DiverseBeam && tasks.Length > search.BeamBranch
++                        ? TwoLayerRoots(Array.ConvertAll(tasks, BotAction.From), order.ToArray(), search.BeamBranch).ToList()
++                        : order.Take(search.BeamBranch).ToList();
+                     int pass = Array.FindIndex(tasks, task => task.PlayerTaskType == PlayerTaskType.END_TURN);
+                     if (pass >= 0 && !ordered.Contains(pass)) ordered.Add(pass);
+                     bool preservedForPass = false;
+@@ -391,18 +429,39 @@ internal static partial class TurnValueExperiment
+                 else if (Expand(lane, pass, BotAction.From(pass), 0, null) is { } win) return Win(win);
+             }
+ 
++            if (compareReplies && !sampleHidden && !secret && root.Facts.OpponentSecretCount == 0 &&
++                (lethalPlausible || (long)root.Facts.Opponent.Hero.Health + root.Facts.Opponent.Hero.Armor <= 12) &&
++                FindVerifiedWin(root, moves, out verificationNodes) is { Length: > 0 } proof)
++            {
++                depth = Math.Max(depth, proof.Length);
++                return Win(new BeamLane(Array.IndexOf(moves, proof[0]), new BeamPosition(root, rootLog),
++                    0, proof, null, false));
++            }
+             var unique = completed.OrderByDescending(lane => lane.Prior)
+                 .DistinctBy(lane => lane.Path, beamPathComparer)
+                 .ToArray();
+             if (unique.Length == 0) return Finish(null);
+ 
+             var cache = new Dictionary<AutoEndpointKey, double>();
+-            var p0 = EvaluateBeamEndpoints(unique.Select(lane => lane.Position).ToArray(), cache, root, rootLog, ref rootSample);
+-            var top = Enumerable.Range(0, unique.Length).OrderByDescending(i => p0[i])
+-                .ThenByDescending(i => unique[i].Prior).Take(search.BeamTopK).ToArray();
++            var ends = unique.Select(lane => lane.Position).ToArray();
++            var p0 = EvaluateBeamEndpoints(ends, cache, root, rootLog, ref rootSample);
++            if (compareReplies) ComparePositions(ends, p0, game);
++            if (StudyStats != null) scored = unique.Select(l => l.RootIndex).Distinct().Count();
++            var ranking = Enumerable.Range(0, unique.Length).OrderByDescending(i => p0[i])
++                .ThenByDescending(i => unique[i].Prior);
++            // Reserve space for different first actions when many permutations
++            // of the same line would crowd alternatives out of the reply search.
++            var top = search.DiverseBeam
++                ? ranking.Take(search.BeamTopK / 2).Concat(ranking.DistinctBy(i => moves[unique[i].RootIndex].WithoutPosition))
++                    .Concat(ranking).Distinct().Take(search.BeamTopK).ToArray()
++                : ranking.Take(search.BeamTopK).ToArray();
+             var finalists = top.Concat(Enumerable.Range(0, unique.Length).Where(i => unique[i].Random)
+                 .Except(top).OrderByDescending(i => unique[i].Prior).Take(2)).ToArray();
+-            var sums = finalists.Select(i => p0[i]).ToArray();
++            // Every world must receive its own reply before we take a mean. One
++            // lucky kill or an unlucky loss must not replace the other results.
++            var firstWorld = finalists.Select(i => p0[i]).ToArray();
++            if (compareReplies) firstWorld = CompareReplies(finalists.Select(i => ends[i]).ToArray(), firstWorld, game.Turn);
++            var sums = firstWorld.ToArray();
+             var counts = new int[finalists.Length];
+             Array.Fill(counts, 1);
+ 
+@@ -415,11 +474,18 @@ internal static partial class TurnValueExperiment
+                 {
+                     var sampled = CreateRoot(world);
+                     if (sampled == null) continue;
+-                    var worldRoot = new BeamReplayNode(new BeamPosition(sampled, rootLog)) { Retained = true };
++                    var worldRoot = new BeamReplayNode(new BeamPosition(sampled, rootLog, ReplyLog: replyRoot)) { Retained = true };
+                     foreach (int i in randomFinalists) replays.Add(new BeamReplay(i, unique[finalists[i]].Path, worldRoot));
+                 }
+-                ReplayBeamPaths(replays);
+-                var values = EvaluateBeamEndpoints(replays.Select(lane => lane.Position).ToArray(), cache, root, rootLog, ref rootSample);
++                ReplayBeamPaths(replays, retryPrivate: compareReplies && !sampleHidden);
++                var replayEnds = replays.Select(lane => lane.Position).ToArray();
++                var values = EvaluateBeamEndpoints(replayEnds, cache, root, rootLog, ref rootSample);
++                if (compareReplies)
++                {
++                    ComparePositions(replayEnds, values, game);
++                    values = CompareReplies(replayEnds, values, game.Turn);
++                }
++                replaysScored = replays.Count;
+                 for (int i = 0; i < replays.Count; i++)
+                 {
+                     int finalist = replays[i].Finalist;
+@@ -429,6 +495,11 @@ internal static partial class TurnValueExperiment
+             }
+ 
+             var ev = sums.Select((sum, i) => sum / counts[i]).ToArray();
++            if (StudyStats != null)
++                mixedTerminal = randomFinalists.Count(i => ends[finalists[i]].State.IsTerminal &&
++                    Math.Abs(ev[i] - firstWorld[i]) > 1e-6);
++            if (StudyStats != null && recordPolicy && compareReplies)
++                RecordEndpoints(game.Turn, rootSample, rootLog, unique, finalists, firstWorld);
+             var bestEv = Enumerable.Repeat(double.NegativeInfinity, legal.Length).ToArray();
+             for (int i = 0; i < finalists.Length; i++)
+             {
+@@ -447,10 +518,19 @@ internal static partial class TurnValueExperiment
+             FairBotState CreateRoot(int world)
+             {
+                 ObserveBeamWorld?.Invoke(world);
+-                return TryV7Simulation(() => (template ??= FairBotState.CreateTemplate(game, actor,
+-                    DeckStyle.Control, new FairOptions { TrackOwnDeck = true, Observations = trace.Ledger(actor),
+-                        RemoveOpponentSecrets = true, MaterializeOwnDeckTriggers = true, ExplicitOwnDeck = explicitOwnDeck,
+-                        ShowOwnCarriedCards = true, ShowPublicCaptures = true })).Instantiate(Salt(seed, actor, game.Turn, world)));
++                return TryV7Simulation(() => {
++                    template ??= FairBotState.CreateTemplate(game, actor, DeckStyle.Control, new FairOptions {
++                        TrackOwnDeck = true, Observations = trace.Ledger(actor), RemoveOpponentSecrets = true,
++                        MaterializeOwnDeckTriggers = true, ExplicitOwnDeck = explicitOwnDeck,
++                        ShowOwnCarriedCards = true, ShowPublicCaptures = true });
++                    var projected = template.Instantiate(Salt(seed, actor, game.Turn, world));
++                    if (sampleHidden)
++                    {
++                        var copy = projected.FingerprintGame;
++                        MaterializeFair(copy, Seat(copy, 3 - actor), new Random(Salt(seed, 3 - actor, game.Turn, world)));
++                    }
++                    return projected;
++                });
+             }
+ 
+             PlayerTask FindPass(BeamPosition position) =>
+@@ -463,7 +543,8 @@ internal static partial class TurnValueExperiment
+                 long rng = lane.Random ? 0 : GetRngDrawCount(before);
+                 int deck = own.DeckZone.Count, draws = own.NumCardsDrawnThisTurn;
+                 var position = AdvanceBeamPosition(lane.Position, task, move, forkLog: !lastBranch,
+-                    consume: lastBranch && next != null && (!delta || move.Type != PlayerTaskType.END_TURN));
++                    consume: lastBranch && next != null && (!delta || move.Type != PlayerTaskType.END_TURN),
++                    retryPrivate: compareReplies && !sampleHidden);
+                 if (position == null)
+                 {
+                     if (next == null) completed.Add(lane);
+@@ -473,7 +554,22 @@ internal static partial class TurnValueExperiment
+                 var child = new BeamLane(lane.RootIndex, position, lane.Prior + prior, [.. lane.Path, move],
+                     cachePlan ? lane.PlanKey : null,
+                     lane.Random || BeamStepIsRandom(rng, deck, draws, after, actor));
+-                if (!child.Random && position.State.OwnPlayState == PlayState.WON) return child;
++                depth = Math.Max(depth, child.Path.Length);
++                if (!secret && position.State.OwnPlayState == PlayState.WON)
++                {
++                    if (!child.Random) return child;
++                    // Removing cards from the deck can be deterministic. Verify the
++                    // same actions on reshuffled decks before calling a lethal.
++                    var initial = root.FingerprintGame;
++                    if (compareReplies && !sampleHidden && root.Facts.OpponentSecretCount == 0 &&
++                        GetRngDrawCount(initial) == GetRngDrawCount(after) &&
++                        Seat(initial, actor).NumCardsDrawnThisTurn == Seat(after, actor).NumCardsDrawnThisTurn)
++                    {
++                        var check = LethalJob.Verify(root, child.Path, 4 * child.Path.Length);
++                        while (!check.IsDone) check.StepNode();
++                        if (check.Result.Outcome == LethalOutcome.Found) return child;
++                    }
++                }
+                 if (next != null && BeamActive(position)) next.Add(child);
+                 else completed.Add(child);
+                 return null;
+@@ -530,10 +626,15 @@ internal static partial class TurnValueExperiment
+                     if (Array.IndexOf(keys, null) < 0)
+                         cachedPlan = new TurnPlan(game.Turn, lane.Path, keys);
+                 }
++                StudyStats?.Add(new BeamStats(legal.Length, expanded, scored, visits.Count(n => n > 0), depth,
++                    lane?.Path.Length ?? 0, deterministicWin, replaysScored, mixedTerminal, verificationNodes));
+                 MaxDistinctSearchRoots = Math.Max(MaxDistinctSearchRoots, visits.Count(n => n > 0));
+                 var q = bestQ.Select((score, i) => Math.Clamp(visits[i] > 0 ? score : rootValue, -12, 12)).ToArray();
++                // Replan after the first move when a hidden effect was sampled.
++                var path = capturePath ? lane?.Path : null;
++                if (sampleHidden && path?.Length > 1) path = path[..1];
+                 return new AutoSearchResult(lane?.RootIndex ?? -1, q, visits, rootValue, bestQ,
+-                    capturePath ? lane?.Path : null, capturePath && lane != null ? root : null, deterministicWin);
++                    path, capturePath && lane != null ? root : null, deterministicWin);
+             }
+         }
+     }
+diff --git a/exp/AutoStoneBeamEvVerify.cs b/exp/AutoStoneBeamEvVerify.cs
+index d19aed5..0cf175c 100644
+--- a/exp/AutoStoneBeamEvVerify.cs
++++ b/exp/AutoStoneBeamEvVerify.cs
+@@ -970,6 +970,65 @@ internal static partial class TurnValueExperiment
+             }
+         });
+ 
++        Verify("reply_search_keeps_mixed_terminal_outcomes", () =>
++        {
++            var game = Fixture();
++            var own = game.CurrentPlayer;
++            ((Minion)Add(own, "BE_999", Zone.PLAY)).IsExhausted = true;
++            Add(own.Opponent, "CS2_182", Zone.PLAY);
++            own.Opponent.Hero.Health = 1;
++            var pass = Pass(game);
++            bool Wins(int seed, int world) =>
++                Fair(game, seed, world).Apply(BotAction.From(pass)).Facts.Own.PlayState == PlayState.WON;
++            int seed = Enumerable.Range(1, 128).First(s => Wins(s, 0) && !Wins(s, 1));
++            var config = LookaheadSearch(defaults) with { EotEval = "delta", EvWorlds = 2 };
++            var run = Search(game, config, new BeamVerifyEvaluator(), [pass], seed);
++            double p = ScoreToProb(run.Result.BestQ[0]);
++            Require(!run.Result.DeterministicWin && run.Result.Visits[0] == 2 && p >= 0.5 && p < 0.999,
++                $"A lucky terminal outcome overrode an independent sample (p={p}).");
++        });
++
++        Verify("discard_from_hidden_hand_replans_from_public_cards", () =>
++        {
++            // A deathrattle discards unknown cards. The fair engine deliberately
++            // rejects that transition until the unknowns have been sampled.
++            double Against(string hidden)
++            {
++                var game = Fixture();
++                var own = game.CurrentPlayer;
++                var enemy = own.Opponent;
++                var blocker = Add(enemy, "ETC_071", Zone.PLAY);
++                var card = Add(enemy, hidden, Zone.HAND);
++                var fireball = Add(own, "CS2_029", Zone.HAND);
++                own.BaseMana = 4;
++                var hit = LegalTasks(game).Single(t => t.Source == fireball && t.ActionTarget == blocker);
++                var config = LookaheadSearch(defaults) with { EotEval = "delta", EvWorlds = 3 };
++                var result = Search(game, config, new BeamVerifyEvaluator(), [hit]);
++                Require(result.Result.Chosen == 0 && result.Result.Visits[0] == 3 &&
++                    !result.Result.DeterministicWin && result.Result.Path?.Length == 1,
++                    "An unknown discard hid a legal attack or leaked a speculative continuation.");
++                Require(enemy.HandZone.Single() == card && enemy.BoardZone.Single() == blocker,
++                    "A sample modified the actual hand or board.");
++                return result.Result.BestQ[0];
++            }
++            Require(Near(Against("CS2_182"), Against("CS2_029")),
++                "Changing the unrevealed hand changed the sampled score.");
++        });
++
++        Verify("reply_uses_opposing_history_before_pass", () =>
++        {
++            var game = Fixture();
++            var histories = new List<AutoEvent[]>();
++            var model = new BeamVerifyEvaluator { Value = (_, h) => { histories.Add(h); return 0; } };
++            Search(game, LookaheadSearch(defaults) with { EotEval = "delta" }, model, [Pass(game)]);
++            var replies = histories.Where(h => h.Any(e => e.Turn > game.Turn)).ToArray();
++            Require(replies.Length > 0 && replies.All(h =>
++            {
++                var pass = h.Where(e => e.Turn == game.Turn && e.EventType == AutoEnd + 1).ToArray();
++                return pass.Length == 1 && !pass[0].IsOwn;
++            }), "Expected one opposing pass before each sampled reply.");
++        });
++
+         Verify("terminal_losses_count_in_ev", () =>
+         {
+             var game = TigerFixture(6);
+@@ -1145,6 +1204,50 @@ internal static partial class TurnValueExperiment
+             }
+         });
+ 
++        Verify("expired_hero_attack", () =>
++        {
++            var h = new LiveHeroDto { Attack = 1, ExpiredAttackEnchantments = ["CS2_017o"] };
++            Require(LiveHeroAttack(h) == 0, "Expired Shapeshift would damage attackers.");
++            h.Attack = 3;
++            Require(LiveHeroAttack(h) == 3, "An incomplete explanation must preserve the observation.");
++            h.Attack = 1;
++            h.ExpiredAttackEnchantments = [];
++            Require(LiveHeroAttack(h) == 1, "Unexplained attack was removed.");
++            h.ExpiredAttackEnchantments = ["UNKNOWN"];
++            Require(LiveHeroAttack(h) == 1, "Unrecognized effects must not imply attack loss.");
++            h.Attack = 4;
++            h.ExpiredAttackEnchantments = ["TTN_811e1", "TTN_811e1"];
++            Require(LiveHeroAttack(h) == 4, "Missing variable amounts must preserve attack.");
++            h.ExpiredAttackValues = [2, 2];
++            Require(LiveHeroAttack(h) == 0, "Both observed one-turn bonuses expired.");
++            h.ExpiredAttackValues = [2, 0];
++            Require(LiveHeroAttack(h) == 4, "Partly explained attack was cleared.");
++        });
++
++        Verify("live_plan_memory", () =>
++        {
++            var expected = Fixture();
++            var current = Fixture();
++            var first = Add(expected.Player1, "CS2_182", Zone.PLAY);
++            // Different snapshot IDs must not invalidate matching slots.
++            Entity.FromCard(current.Player1, Cards.FromId("CS2_182"), zone: current.Player1.SetasideZone);
++            var other = Add(current.Player1, "CS2_182", Zone.PLAY);
++            expected.HistoryFacts.ImportLiveDamage(expected.Player1.Id, [first.Id, -10]);
++            current.HistoryFacts.ImportLiveDamage(current.Player1.Id, [other.Id, -40, -40]);
++            Require(first.Id != other.Id && MatchesLiveContext(expected, current),
++                "Equivalent damage records could not be matched.");
++            current.HistoryFacts.ImportLiveDamage(current.Player1.Id, [-40, -50]);
++            Require(!MatchesLiveContext(expected, current), "A repeat hit was mistaken for a new victim.");
++            current.HistoryFacts.ImportLiveDamage(current.Player1.Id, [other.Id]);
++            Require(!MatchesLiveContext(expected, current), "Damage to a departed body did not invalidate a plan.");
++            current.HistoryFacts.ImportLiveDamage(current.Player1.Id, [other.Id, -40]);
++            Add(expected.Player1, "CS2_182", Zone.HAND);
++            Add(expected.Player1, "CS2_231", Zone.HAND);
++            Add(current.Player1, "CS2_231", Zone.HAND);
++            Add(current.Player1, "CS2_182", Zone.HAND);
++            Require(!MatchesLiveContext(expected, current), "A hand reordering did not invalidate a plan.");
++        });
++
+         Verify("plan_reuse_and_invalidation", () =>
+         {
+             foreach (bool diverge in new[] { false, true })
+@@ -1254,7 +1357,8 @@ internal static partial class TurnValueExperiment
+             var (policy, _) = Policy(game, config, model, worlds, seed, explicitDeck);
+             tasks ??= LegalTasks(game);
+             var logits = tasks.Select(task => model.Prior(null, [], DescribeAutoAction(task, new Dictionary<int, int>()))).ToArray();
+-            var result = policy.ChooseBeamEvSearch(game, tasks, 0, logits, plausible, false, collected.Add, capturePath: true);
++            var result = policy.ChooseBeamEvSearch(game, tasks, 0, logits, plausible, false, collected.Add,
++                capturePath: true, compareReplies: config.CompareReplies);
+             return (result, worlds, collected.ToArray());
+         }
+ 
+diff --git a/exp/AutoStoneSearch.cs b/exp/AutoStoneSearch.cs
+index e334e16..d5d9fb4 100644
+--- a/exp/AutoStoneSearch.cs
++++ b/exp/AutoStoneSearch.cs
+@@ -723,6 +723,10 @@ internal static partial class TurnValueExperiment
+         private int explainedTurn = -1;
+         private int twoLayerBoardCacheTurn = -1;
+         private Dictionary<string, LethalOutcome> twoLayerBoardCache;
++        public sealed record DepthSample(int Turn, int Legal, int Active, int Scored, int MaxPath,
++            int PathsStarted, int StillRunning, int Chosen);
++        public List<DepthSample> DepthSamples { get; init; }
++        public int DepthLimit { get; init; } = 16;
+         public Action<GumbelSearchSnapshot> ObserveGumbel { get; set; }
+         public Func<int, bool> ShouldObserveGumbelTurn { get; set; }
+ 
+@@ -1004,6 +1008,7 @@ internal static partial class TurnValueExperiment
+             var collected = collect == null ? null : new Dictionary<string, SearchLane>(StringComparer.Ordinal);
+             var siblingLanes = logSiblings ? new Dictionary<string, (SearchLane Lane, double Score)>(StringComparer.Ordinal) : null;
+             var bestLanes = new SearchLane[legal.Length];
++            int maxPath = 0, runningAtCap = 0, pathsStarted = 0, activeCount = 0;
+             var observer = ObserveGumbel;
+             var allRollouts = observer != null && ShouldObserveGumbelTurn?.Invoke(game.Turn) != false
+                 ? new List<(SearchLane Lane, double Score)>() : null;
+@@ -1034,6 +1039,7 @@ internal static partial class TurnValueExperiment
+                     ProtectTwoLayerRoots(legal, moves, ranked, active, search.IntentSearch ? sit : null, deckPlan, search.TrailingHp);
+             }
+             else active = Enumerable.Range(0, legal.Length).OrderByDescending(i => prior[i]).Take(m).ToArray();
++            activeCount = active.Length;
+             if (allRollouts != null) initialActive = active;
+             int phases = Math.Max(1, (int)Math.Ceiling(Math.Log2(active.Length)));
+             var eotCache = new Dictionary<AutoEndpointKey, (float Score, float? VLogit, AutoClockEstimate? Clock)>();
+@@ -1077,6 +1083,7 @@ internal static partial class TurnValueExperiment
+                     for (int w = 0; w < worldCount; w++) rolloutNumbers[w] = qStats.WorldVisits(action, w);
+                     for (int k = 0; k < count; k++)
+                     {
++                        pathsStarted++;
+                         int w = (previousVisits + k) % worldCount;
+                         var lane = new SearchLane(action, w, rolloutNumbers[w]++, w == 0 ? root : secondRoot,
+                             trie == null ? rootLog.Clone() : rootLog, trie == null ? replyRoot?.Clone() : replyRoot);
+@@ -1085,7 +1092,7 @@ internal static partial class TurnValueExperiment
+                     }
+                 }
+ 
+-                for (int step = 1; step < 16 && running.Count > 0; step++)
++                for (int step = 1; step < DepthLimit && running.Count > 0; step++)
+                 {
+                     var next = new List<SearchLane>();
+                     var pending = new List<(SearchLane Lane, PlayerTask[] Tasks)>();
+@@ -1145,6 +1152,9 @@ internal static partial class TurnValueExperiment
+                     running = next;
+                 }
+ 
++                // A path that ended exactly at the limit is complete. Only the
++                // still-running paths would benefit from a larger depth budget.
++                runningAtCap += running.Count;
+                 if (search.TrailingHp) AddTrailingHeroPowerSiblings(completed);
+                 var keys = completed.Select(lane =>
+                 {
+@@ -1980,6 +1990,7 @@ internal static partial class TurnValueExperiment
+                     lane.Random |= randomStep;
+                 }
+                 lane.Path.Add(move);
++                if (DepthSamples != null) maxPath = Math.Max(maxPath, lane.Path.Count);
+                 if ((move.Type == PlayerTaskType.PLAY_CARD && (planEval || blunderGuards)) ||
+                     (move.Type == PlayerTaskType.HERO_POWER && blunderGuards))
+                 {
+@@ -2269,6 +2280,8 @@ internal static partial class TurnValueExperiment
+ 
+             AutoSearchResult Finish(int chosen, bool deterministicWin = false)
+             {
++                DepthSamples?.Add(new DepthSample(game.Turn, legal.Length, activeCount,
++                    visits.Count(n => n > 0), maxPath, pathsStarted, runningAtCap, chosen));
+                 try { Explain(chosen); }
+                 catch (Exception e) when (e is not OutOfMemoryException) { }
+                 if (siblingLanes?.Count >= 2) LogSiblingGroup();
+diff --git a/exp/AutoStoneStudy.cs b/exp/AutoStoneStudy.cs
+new file mode 100644
+index 0000000..5762337
+--- /dev/null
++++ b/exp/AutoStoneStudy.cs
+@@ -0,0 +1,171 @@
++using System.Diagnostics;
++using System.Text.Json;
++using SabberStoneCore.Config;
++using SabberStoneCore.Enums;
++using SabberStoneCore.Model;
++using SabberStoneCore.Tasks.PlayerTasks;
++
++internal static partial class TurnValueExperiment
++{
++    private sealed partial class AutoStoneSeatPolicy
++    {
++        public sealed record BeamStats(int Legal, int Expanded, int Scored, int Finalists, int Depth, int SelectedDepth,
++            bool Won, int Replays, int MixedTerminal, int VerificationNodes);
++        public List<BeamStats> StudyStats { get; init; }
++
++        // For the relative endpoint head keep several distinct outcomes from a
++        // single decision. Never label every unexamined line as a loss.
++        private void RecordEndpoints(int turn, AutoState initial, AutoEventLog history,
++            BeamLane[] lanes, int[] finalists, double[] probabilities)
++        {
++            if (trace.SiblingGroups.LastOrDefault()?.Turn == turn || initial == null) return;
++            var selected = Enumerable.Range(0, finalists.Length)
++                .Where(i => !lanes[finalists[i]].Position.State.IsTerminal && !BeamActive(lanes[finalists[i]].Position))
++                .OrderByDescending(i => probabilities[i])
++                .DistinctBy(i => {
++                    var end = lanes[finalists[i]].Position;
++                    return V63EotKey(end.State, end.BeforeEnd);
++                }).ToArray();
++            if (selected.Length < 2 || probabilities[selected[0]] - probabilities[selected[^1]] < 0.005) return;
++            var ends = selected.Select(i => lanes[finalists[i]].Position).ToArray();
++            var states = ends.Select(e => SimulationSample(e.State, e.Log, out _, needPointers: false)).ToArray();
++            var values = model.EvaluateValues(states, ends.Select(e => e.Log.Recent()).ToArray());
++            var labels = selected.Select((i, k) => new AutoSiblingCand(states[k], ends[k].Log.Since(history.Count),
++                ProbToLogit(probabilities[i]), values[k], false, null)).ToArray();
++            trace.AddSiblingGroup(new AutoSiblingGroup(actor, turn, history.Count, initial, labels));
++        }
++    }
++
++    // One fixed construction in both seats. Keep the opponent and the deal independent
++    // of the policy under study. Only the acting player's decisions become labels.
++    public static int AutoStoneStudy(string[] args)
++    {
++        var options = V7Options(args);
++        var run = new AutoRun(options, seeds: 1, mode: GenerationFormat.Wild);
++        var focus = run.Decks.Single(d => d.Label == V7Required(options, "primary_deck"));
++        // External decks never enter the advisor's deck catalog or sampled opening pool.
++        var field = options.TryGetValue("external", out var external)
++            ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(external))
++                .Select(pair => ImportedDeck.Parse(pair.Key, pair.Value, run.Meta)).ToArray() : run.Decks;
++        var enemies = field.Where(d => d != focus).ToArray();
++        if (options.TryGetValue("opponents", out var selection))
++            enemies = JsonSerializer.Deserialize<string[]>(File.ReadAllText(selection))
++                .Select(label => field.Single(d => d.Label == label)).ToArray();
++        if (enemies.Length == 0 || enemies.Distinct().Count() != enemies.Length)
++            throw new ArgumentException("Expected distinct opposing decks.");
++        var profile = V7Required(options, "study");
++        if (profile is not ("legacy" or "opening" or "turn" or "both" or "wide"
++                or "refined" or "refined-wide" or "focused" or "focused-wide"))
++            throw new ArgumentException($"Unknown study profile {profile}.");
++        bool opening = profile is not ("legacy" or "turn"), play = profile is not ("legacy" or "opening");
++        int draws = V7Int(options, "mull_draws", 16), lethalMs = V7Int(options, "lethal_ms", 15);
++        if (draws is < 1 or > 16 || lethalMs < 0) throw new ArgumentOutOfRangeException();
++        var baseline = AutoSearch(options, duel: true);
++        var search = play ? LookaheadSearch(baseline) : baseline;
++        string enemyProfile = options.GetValueOrDefault("opponent_profile", "legacy");
++        if (enemyProfile is not ("legacy" or "turn" or "both" or "refined" or "focused"))
++            throw new ArgumentException($"Unknown opponent profile {enemyProfile}.");
++        bool mirrorOpening = enemyProfile is "both" or "refined" or "focused";
++        if (mirrorOpening && enemies.Any(d => d != focus))
++            throw new ArgumentException("Two-sided opening search is reserved for mirror games.");
++        var enemySearch = enemyProfile == "legacy" ? baseline : LookaheadSearch(baseline);
++        if (profile is "wide" or "refined-wide" or "focused-wide")
++            search = search with { BeamW = 20, BeamBoostW = 24, BeamBranch = 10, BeamTopK = 10, DiverseBeam = true };
++        var sha = V7Required(options, "model_sha256");
++        var oppSha = V7Required(options, "opp_model_sha256");
++        using var model = new AutoStoneGpuClient(V7Required(options, "model"));
++        using var opponentModel = new AutoStoneGpuClient(V7Required(options, "opp_model"));
++        using var output = V7Output(V7Required(options, "out"));
++        using var training = options.TryGetValue("trajectories", out var path) ? V7Output(path) : null;
++        if (training != null && external != null) throw new ArgumentException("External decks are evaluation-only.");
++        bool replyValues = training != null && V7Int(options, "reply_values", 0) == 1;
++        int games = 0;
++        var timer = Stopwatch.StartNew();
++        run.Play(1, (_, seed, seat, group, _, _) =>
++        {
++            var opponent = enemies[seed % enemies.Length];
++            var (deck1, deck2) = seat == 1 ? (focus, opponent) : (opponent, focus);
++            var trace = new AutoMatchTrace(seed, deck1, deck2, run.Brain, captureOpening: true, privileged: false)
++                { RecordReplyValues = replyValues };
++            // Search each recorded decision, including actions of cached plans. Beam
++            // search already checks lethal, so it can supply Q labels on those too.
++            var learner = new AutoStoneSeatPolicy(model, seed, seat, focus, 0, training != null ? 0 : lethalMs,
++                search, trace, group, draws) { StudyStats = [] };
++            var other = new AutoStoneSeatPolicy(opponentModel, seed, 3-seat, opponent, 0, lethalMs,
++                enemySearch, trace, group, draws);
++            string[] offered = null, kept = null;
++            int openingSamples = 0;
++            var decisions = new List<object>();
++            PlayerTask Select(Game game, List<PlayerTask> legal)
++            {
++                var ctrl = legal[0].Controller;
++                bool ours = ctrl.PlayerId == seat;
++                if (!ours && !mirrorOpening) return null;
++                if (game.Step == Step.BEGIN_MULLIGAN)
++                {
++                    var offer = ctrl.Choice.Choices.Select(id => {
++                        var card = game.IdEntityDic[id].Card;
++                        return new MulliganCard(id, card.Id, card.Cost);
++                    }).Where(c => c.CardId != "GAME_005").ToArray();
++                    bool coin = ctrl != game.FirstPlayer;
++                    if (ours) offered = offer.Select(c => c.CardId).ToArray();
++                    int samples = 0;
++                    var ids = (opening || !ours)
++                        ? OpeningKeeps(run.Meta, focus, run.Decks, offer, coin, ctrl.Opponent.BaseClass,
++                            OpeningSeed(offer.Length, coin), draws, out samples, offline: true,
++                            plan: (ours ? profile : enemyProfile) switch
++                            {
++                                "focused" or "focused-wide" => OpeningPlan.Staged,
++                                "refined" or "refined-wide" => OpeningPlan.Balanced,
++                                _ => OpeningPlan.Original
++                            })
++                        : model.ChooseMulligan(offer, coin, focus.Main.Select(c => c.Id).ToArray(), ctrl.BaseClass,
++                            ctrl.Opponent.BaseClass, OpeningSeed(offer.Length, coin), drawsPerMask: draws).ToArray();
++                    if (ids == null) throw new InvalidOperationException($"Opening failed for {seed}/{seat}.");
++                    if (ours)
++                    {
++                        openingSamples = samples;
++                        kept = offer.Where(c => ids.Contains(c.EntityId)).Select(c => c.CardId).ToArray();
++                    }
++                    return legal.OfType<ChooseTask>().Single(t => t.Choices.SequenceEqual(ids.Order()));
++                }
++                return null;
++            }
++
++            void Observe(Game g, List<PlayerTask> legal, PlayerTask task)
++            {
++                var ctrl = task.Controller;
++                if (ctrl.PlayerId != seat || g.Step == Step.BEGIN_MULLIGAN) return;
++                decisions.Add(new {
++                    t = g.Turn, mana = ctrl.RemainingMana, type = AutoActionType(task.PlayerTaskType),
++                    src = task.Source?.Card.Id, face = task.ActionTarget?.Id == ctrl.Opponent.Hero.Id,
++                    board = ctrl.BoardZone.Select(c => c.Card.Id).ToArray(),
++                    hand = ctrl.HandZone.Select(c => c.Card.Id).ToArray(),
++                    playable = legal.Where(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD)
++                        .Select(t => t.Source.Card.Id).Distinct().ToArray()
++                });
++            }
++            var (winner, turns) = AutoPlayMatch(run, seed, seat, focus, opponent, trace, learner, other,
++                null, record: training != null, observeDecision: Observe, policy: Select,
++                initialGame: ImportedDeck.CreateGame(deck1, deck2, seed, run.Meta, simultaneousMulligan: true));
++            if (offered == null || kept == null || decisions.Count == 0 || trace.Openings.Length != 2)
++                throw new InvalidDataException($"Incomplete game {seed}/{seat}");
++            if (training != null)
++                AutoWrite(training, new AutoRolloutGame(seed, seat, group, focus.Label, opponent.Label, winner, turns,
++                    trace.Openings.Where(o => o.Seat == seat).ToArray(),
++                    trace.EotSamples.Where(e => replyValues || e.Seat == seat).ToArray(),
++                    trace.Steps.ToArray(), trace.Log(1).All(), trace.Log(2).All(), trace.SiblingGroups.ToArray(), MatchMode: "wild", CardBuild: "260747",
++                    PrimaryCode: run.Codes[focus.Label], OpponentCode: run.Codes[opponent.Label], ModelSha256: sha));
++            AutoWrite(output, new { Seed = seed, Seat = seat, Primary = focus.Label, Opponent = opponent.Label,
++                Winner = winner, Turns = turns, Model = sha, OppModel = oppSha, Profile = profile, OppProfile = enemyProfile, Offered = offered,
++                OpeningSamples = openingSamples,
++                Passes = seat == 1 ? trace.TurnsSeat1 : trace.TurnsSeat2,
++                MissedFreeDamage = seat == 1 ? trace.MissedFreeDamageSeat1 : trace.MissedFreeDamageSeat2,
++                Kept = kept, Decisions = decisions, learner.StudyStats, learner.LethalHits, learner.PlanReuseHits, learner.DecisionCount,
++                DecisionMs = 1000.0 * learner.DecisionTicks / Stopwatch.Frequency });
++            Interlocked.Increment(ref games);
++        });
++        Console.WriteLine(JsonSerializer.Serialize(new { games, seconds = timer.Elapsed.TotalSeconds, search, enemySearch }));
++        return games == run.Games ? 0 : 1;
++    }
++}
+diff --git a/exp/AutoStoneWorker.cs b/exp/AutoStoneWorker.cs
+index 2f9f5ca..9ec2adc 100644
+--- a/exp/AutoStoneWorker.cs
++++ b/exp/AutoStoneWorker.cs
+@@ -1278,6 +1278,7 @@ internal static partial class TurnValueExperiment
+ 
+         public List<AutoStep> Steps { get; } = [];
+         public List<AutoEot> EotSamples { get; } = [];
++        public bool RecordReplyValues { get; init; }
+         private List<AutoSiblingGroup> siblingGroups;
+         public IReadOnlyList<AutoSiblingGroup> SiblingGroups => siblingGroups is null ? Array.Empty<AutoSiblingGroup>() : siblingGroups;
+         public int TurnsSeat1 { get; private set; }
+@@ -1480,6 +1481,12 @@ internal static partial class TurnValueExperiment
+                     if (pbrs != null) pbrsIndex = Steps.Count - 1;
+                 }
+             }
++            else if (RecordReplyValues && task.PlayerTaskType == PlayerTaskType.END_TURN)
++            {
++                // Encode the replying player's own view after the pass. Do not
++                // record their policy or change their search/plan reuse settings.
++                pendingEotSeat = task.Controller.PlayerId;
++            }
+             candidates = null;
+             policyStats = null;
+         }
+@@ -1557,7 +1564,7 @@ internal static partial class TurnValueExperiment
+         int BeamW = 8, int BeamBoostW = 12, int BeamBranch = 4, int BeamTopK = 8, int EvWorlds = 12,
+         int EvRerankTop = 0, bool EvRerankRollout = false, string EvPick = "argmax", double EvPickTemp = 0.02,
+         bool EndTurnCompletion = false, int ChoiceCoverMax = 4, double EvPriorLambda = 0.0, string EvDiagLog = "",
+-        bool DeterministicSearch = false)
++        bool DeterministicSearch = false, bool CompareReplies = false, bool DiverseBeam = false)
+     {
+         public bool AnalyzeIntent => AntiOptimism || IntentSearch || PlanEval || ThreatEval || DefenseFallback || BlunderGuards ||
+             !string.IsNullOrEmpty(ExplainLog);
+@@ -1654,7 +1661,8 @@ internal static partial class TurnValueExperiment
+                 int chosen = -1;
+                 if (lethalMs > 0 && lethalPlausible)
+                 {
+-                    chosen = V7Lethal(game, actor, tasks, lethalMs, search.DeterministicSearch);
++                    chosen = V7Lethal(game, actor, tasks, lethalMs, search.DeterministicSearch,
++                        requireCertain: search.CompareReplies);
+                     if (chosen < 0 && search.ExactLethal) chosen = TryExactFairLethal(game, tasks, recordPolicy);
+                 }
+                 if (chosen >= 0)
+@@ -1671,7 +1679,7 @@ internal static partial class TurnValueExperiment
+                     if (search.UseBeamEv)
+                     {
+                         searchResult = ChooseBeamEvSearch(game, tasks, value, logits, lethalPlausible, recordPolicy,
+-                            collect: collect, rootSample: rootSample);
++                            collect: collect, rootSample: rootSample, compareReplies: search.CompareReplies);
+                         chosen = searchResult.Chosen;
+                     }
+                     else if (search.SearchMode == "gumbel")
+@@ -2550,7 +2558,7 @@ internal static partial class TurnValueExperiment
+         AutoStoneSeatPolicy other, MetaPlaySettings settings, bool record, bool recordOther = false,
+         AutoAutopsyTracker autopsy = null, Action<Game, List<PlayerTask>, PlayerTask> observeDecision = null,
+         Func<Game, List<PlayerTask>, bool> stopBeforeDecision = null, Action<Game> observeAfterTask = null,
+-        Func<Game, List<PlayerTask>, PlayerTask> policy = null)
++        Func<Game, List<PlayerTask>, PlayerTask> policy = null, Game initialGame = null)
+     {
+         if (settings != null)
+         {
+@@ -2574,7 +2582,7 @@ internal static partial class TurnValueExperiment
+             return (match.Winner, match.Turns);
+         }
+ 
+-        var live = CreateGame(primary, opponent, seat, seed, run.Meta);
++        var live = initialGame ?? CreateGame(primary, opponent, seat, seed, run.Meta);
+         for (int step = 0; live.State != State.COMPLETE; step++)
+         {
+             var legal = Legal(live, step);
+@@ -2629,6 +2637,15 @@ internal static partial class TurnValueExperiment
+         var pbrs = options.TryGetValue("pbrs_unistone", out var pbrsSpec)
+             ? UniStoneEnsemble.Load(AutoModelPaths(pbrsSpec)) : null;
+         bool privileged = options.GetValueOrDefault("include_privileged", "1") == "1";
++        int depthLimit = V7Int(options, "depth_limit", 16);
++        if (depthLimit is < 2 or > 32 || depthLimit != 16 && !options.ContainsKey("depth_probe"))
++            throw new ArgumentException("Depth experiments require depth_probe and depth_limit in 2..32.");
++        if (options.TryGetValue("depth_probe", out var probePath))
++        {
++            if (search.SearchMode != "gumbel") throw new ArgumentException("depth_probe requires Gumbel search.");
++            AutopsyCheckOutputPaths(outPath, probePath);
++        }
++        using var depthLog = probePath == null ? null : V7Output(probePath);
+         using var output = V7Output(outPath);
+         int games = 0;
+         long steps = 0;
+@@ -2641,11 +2658,13 @@ internal static partial class TurnValueExperiment
+                 var (deck1, deck2) = seat == 1 ? (primary, opponent) : (opponent, primary);
+                 var trace = new AutoMatchTrace(seed, deck1, deck2, run.Brain, captureOpening: true, privileged, pbrs);
+                 var learner = new AutoStoneSeatPolicy(model, seed, seat, primary, temp, lethalMs, search, trace, group, mullDraws,
+-                    v63, truncOpp: truncOpp);
++                    v63, truncOpp: truncOpp) { DepthLimit = depthLimit, DepthSamples = depthLog == null ? null : [] };
+                 var other = settings != null ? null : new AutoStoneSeatPolicy(otherModel ?? model, seed, 3 - seat, opponent,
+                     temp, lethalMs, otherSearch, trace, group, mullDraws, v63, truncOpp: truncOpp);
+                 var (winner, turns) = AutoPlayMatch(run, seed, seat, primary, opponent, trace, learner, other, settings,
+                     record: true, recordOther: self);
++                if (depthLog != null) AutoWrite(depthLog, new { Seed = seed, Seat = seat, GroupId = group,
++                    Primary = primary.Label, Opponent = opponent.Label, Winner = winner, learner.DepthLimit, learner.DepthSamples });
+                 AutoWrite(output, new AutoRolloutGame(seed, seat, group, primary.Label, opponent.Label, winner, turns,
+                     trace.Openings, trace.EotSamples.ToArray(), trace.Steps.ToArray(), trace.Log(1).All(), trace.Log(2).All(),
+                     trace.SiblingGroups.Count > 0 ? trace.SiblingGroups.ToArray() : null,
+diff --git a/exp/Experiment.cs b/exp/Experiment.cs
+index 0f5a640..3b4e843 100644
+--- a/exp/Experiment.cs
++++ b/exp/Experiment.cs
+@@ -109,6 +109,7 @@ internal static class Experiment
+         if (args.FirstOrDefault() == "wild-selfplay") return TurnValueExperiment.WildSelfPlay(args[1..]);
+         if (args.FirstOrDefault() == "autostone-expert-collect")
+             return TurnValueExperiment.AutoStoneExpertCollect(args[1..]);
++        if (args.FirstOrDefault() == "autostone-study") return TurnValueExperiment.AutoStoneStudy(args[1..]);
+         if (args.FirstOrDefault() == "autostone-rollout")
+             return TurnValueExperiment.AutoStoneRollout(args[1..]);
+         if (args.FirstOrDefault() == "autostone-duel")
+diff --git a/exp/ImportedDeck.cs b/exp/ImportedDeck.cs
+index 2736100..ae887b3 100644
+--- a/exp/ImportedDeck.cs
++++ b/exp/ImportedDeck.cs
+@@ -97,7 +97,7 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+             format, hero, main, sideboards);
+     }
+ 
+-    public static Game CreateGame(ImportedDeck first, ImportedDeck second, int seed, ExperimentMeta meta)
++    public static Game CreateGame(ImportedDeck first, ImportedDeck second, int seed, ExperimentMeta meta, bool simultaneousMulligan = false)
+     {
+         var config = new GameConfig
+         {
+@@ -108,7 +108,8 @@ internal sealed record ImportedDeck(string Label, string Name, FormatType Format
+             Player1Sideboards = first.Sideboards, Player2Sideboards = second.Sideboards,
+             FormatType = meta.MatchMode == GenerationFormat.Wild ? FormatType.FT_WILD : FormatType.FT_STANDARD,
+             PoolFormat = meta.MatchMode, EnableCorpses = true,
+-            StartPlayer = 1, Shuffle = true, RandomSeed = seed, SkipMulligan = false, History = true, Logging = false
++            StartPlayer = 1, Shuffle = true, RandomSeed = seed, SkipMulligan = false, History = true, Logging = false,
++            SimultaneousMulligan = simultaneousMulligan
+         };
+         ExperimentMeta.UseManifest(config, meta.Manifest);
+         var game = new Game(config);
+diff --git a/exp/V7PpoWorker.cs b/exp/V7PpoWorker.cs
+index 28a6d9a..a1d590f 100644
+--- a/exp/V7PpoWorker.cs
++++ b/exp/V7PpoWorker.cs
+@@ -415,7 +415,7 @@ internal static partial class TurnValueExperiment
+         && task.ActionTarget?.Id == heroId;
+ 
+     private static int V7Lethal(Game game, int actor, PlayerTask[] legal, int milliseconds,
+-        bool deterministicSearch = false, List<BotAction> route = null)
++        bool deterministicSearch = false, List<BotAction> route = null, bool requireCertain = false)
+     {
+         const int attacksPerCandidate = 16;
+         // A normal board has at most seven minion attackers plus the hero.
+@@ -443,6 +443,11 @@ internal static partial class TurnValueExperiment
+                 if (deterministicSearch) attemptsLeft--;
+                 route?.Add(BotAction.From(task));
+                 if (!Simulation.Process(copy, task)) break;
++                // Face attacks can trigger random shots or a draw. A win in one
++                // exact clone cannot certify that route in a public position.
++                // Leave it for the normal search to compare with alternatives.
++                if (requireCertain && (BeamStepIsRandom(game, copy, actor) ||
++                    BeamStepIsRandom(game, copy, 3 - actor))) break;
+                 if (copy.State == State.COMPLETE)
+                 {
+                     if (Winner(copy) == actor) return candidate;
+diff --git a/exp/tests/PirateWarriorProof.cs b/exp/tests/PirateWarriorProof.cs
+index e0de395..3d05f0f 100644
+--- a/exp/tests/PirateWarriorProof.cs
++++ b/exp/tests/PirateWarriorProof.cs
+@@ -12,6 +12,29 @@ internal static class PirateWarriorProof
+         var meta = ExperimentMeta.Load("black-empire", GenerationFormat.Wild);
+         foreach (string id in new[] { "YOD_022", "REV_332", "NX2_050", "ETC_372", "DRG_056", "TOY_518", "VAC_938" })
+             Check(!meta.IsStandard(Cards.FromId(id)), id + " entered Standard");
++
++        {
++            int Tracking(string id, int position, PayloadRules.TrackingCache cache)
++            {
++                var main = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList();
++                main[position] = Cards.FromId(id);
++                var config = new GameConfig {
++                    Player1Deck = main, Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
++                    StartPlayer = 1, RandomSeed = 260747, OpeningTracking = cache,
++                    FormatType = FormatType.FT_WILD, PoolFormat = GenerationFormat.Wild
++                };
++                ExperimentMeta.UseManifest(config, meta.Manifest);
++                var game = new Game(config);
++                game.StartGame(stopBeforeShuffling: true);
++                return game[PayloadRules.Tracking];
++            }
++            var cache = new PayloadRules.TrackingCache();
++            int enabled = Tracking("EDR_491", 0, null);
++            Check(enabled != 0 && Tracking("CS2_182", 0, cache) == 0, "opening tracking control");
++            Check(Tracking("EDR_491", 0, cache) == enabled && Tracking("EDR_491", 29, cache) == enabled &&
++                  Tracking("CS2_182", 29, cache) == 0, "opening tracking must follow deck contents, not order");
++        }
++
+         Game NewGame()
+         {
+             var config = new GameConfig {
+@@ -104,6 +127,78 @@ internal static class PirateWarriorProof
+             Check(p.HandZone.Count == 10 && remaining - p.DeckZone.Count == 5, "overdraw must burn excess cards");
+         }
+ 
++        // A sampled reply can owe more overload than its next turn's crystals.
++        // TurnBeam lists moves on the parent, then rebinds each on a lazy clone.
++        foreach (int locked in new[] { 6, 5, 4 })
++        {
++            var game = NewGame();
++            var p = game.Player1;
++            p.BaseMana = 5;
++            p.OverloadLocked = locked;
++            var free = Give(p, "GAME_005");
++            var paid = Give(p, "NX2_050");
++            var legal = p.Options().OfType<PlayCardTask>().Select(t => t.Source.Id).ToHashSet();
++            Check(legal.Contains(free.Id) && legal.Contains(paid.Id) == (locked == 4), "parent options under overload");
++            var clone = game.CloneExact(history: false, suppressPowerHistory: true, lazyDormant: true).Player1;
++            Check(!ReferenceEquals(clone.HandZone.ReadSlot(0).Controller, clone), "test requires a borrowed hand");
++            foreach (var source in new[] { free, paid })
++            {
++                bool found = clone.OptionsForAction(PlayerTaskType.PLAY_CARD, source.Id).Any();
++                Check(found == legal.Contains(source.Id), $"reply lost a legal action at {p.RemainingMana} mana");
++            }
++        }
++
++        // No physical card returned by a player can re-enter the same mulligan.
++        for (int seed = 1; seed <= 64; seed++)
++        {
++            var config = new GameConfig {
++                Player1Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
++                Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
++                StartPlayer = 1, Shuffle = true, SkipMulligan = false, SimultaneousMulligan = true, RandomSeed = seed,
++                FormatType = FormatType.FT_WILD, PoolFormat = GenerationFormat.Wild
++            };
++            ExperimentMeta.UseManifest(config, meta.Manifest);
++            var g = new Game(config);
++            g.StartGame();
++            foreach (var player in new[]{g.Player1, g.Player2})
++            {
++                var ids = player.HandZone.Where(c => c.Card.Id != "GAME_005").Select(c => c.Id).ToHashSet();
++                Check(g.Process(ChooseTask.Mulligan(player, [])), "replace the whole hand");
++                Check(!player.HandZone.Any(c => ids.Contains(c.Id)), $"redrawn during mulligan {seed}");
++                Check(player.DeckZone.Count + ids.Count == 30, "mulligan deck count");
++            }
++        }
++
++        // Exercise the real deal, Start of Game copies, deck triggers and damage history.
++        foreach (bool stranded in new[] { false, true })
++        {
++            string[] top = ["YOD_022", "NX2_050", stranded ? "CFM_637" : "CAP_106", "CAP_102",
++                "JAIL_384", "JAIL_421", stranded ? "CAP_106" : "CFM_637"];
++            var config = new GameConfig {
++                Player1Deck = top.Select(Cards.FromId).Concat(Enumerable.Repeat(Cards.FromId("CS2_182"), 23)).ToList(),
++                Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
++                Player1HeroClass = CardClass.WARRIOR, StartPlayer = 1, Shuffle = false,
++                SkipMulligan = false, History = true, Logging = false, RandomSeed = 260747,
++                FormatType = FormatType.FT_WILD, PoolFormat = GenerationFormat.Wild
++            };
++            ExperimentMeta.UseManifest(config, meta.Manifest);
++            var g = new Game(config);
++            g.StartGame();
++            var p = g.Player1;
++            Check(g.Process(ChooseTask.Mulligan(p, p.Choice.Choices.ToList())) && g.Process(ChooseTask.Mulligan(p.Opponent, p.Opponent.Choice.Choices.ToList())), "deal");
++            g.MainBegin();
++            Check(p.DeckZone.Count == 29, "Hogger should copy three legendaries before the first draw");
++            Check(g.Process(PlayCardTask.Any(p, p.HandZone.First(c => c.Card.Id == "YOD_022"))), "Skipper");
++            int pirates = stranded ? 1 : 2;
++            Check(p.BoardZone.Count(m => m.Card.Id == "CFM_637") == pirates, "Patches from deck");
++            Check(g.Process(EndTurnTask.Any(p)) && g.Process(EndTurnTask.Any(p.Opponent)), "second turn");
++            Check(g.Process(PlayCardTask.Any(p, p.HandZone.First(c => c.Card.Id == "NX2_050"))), "follow-up");
++            var chargers = p.BoardZone.Where(m => m.Card.Id == "JAIL_421").ToArray();
++            Check(chargers.Length == (stranded ? 0 : 2), $"Warptooth count {chargers.Length}");
++            foreach (var charger in chargers)
++                Check(g.Process(MinionAttackTask.Any(p, charger, p.Opponent.Hero)), "Warptooth must charge");
++        }
++
+         Console.WriteLine("Pirate Warrior OK");
+         return 0;
+     }
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/Choose.cs b/fasterstone/engine/SabberStoneCore/src/Actions/Choose.cs
+index d307d0f..517c392 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/Choose.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/Choose.cs
+@@ -330,6 +330,7 @@ namespace SabberStoneCore.Actions
+ 							c.Game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, c.Id, "", 6, 0, effectIndex: -1));
+ 
+ 						var mulliganList = c.HandZone.Where(p => !choices.Contains(p.Id) && !p.Card.Id.Equals("GAME_005")).ToList();
++						var deferred = c.Game.SimultaneousMulligan ? new List<IPlayable>() : null;
+ 						mulliganList.ForEach(p =>
+ 						{
+ 							// only excluded Start of Game sources left: nothing to deal, the card stays
+@@ -345,8 +346,11 @@ namespace SabberStoneCore.Actions
+ 
+ 							// removing old one
+ 							RemoveFromZone(c, p);
+-							ShuffleIntoDeck(c, null, p);
++							if (deferred == null) ShuffleIntoDeck(c, null, p);
++							else deferred.Add(p);
+ 						});
++						if (deferred != null)
++							foreach (var card in deferred) ShuffleIntoDeck(c, null, card);
+ 
+ 						if (c.Game.History)
+ 							c.Game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/CostRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/CostRules.cs
+index 4455575..25d4298 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/CostRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/CostRules.cs
+@@ -368,7 +368,8 @@ namespace SabberStoneCore.Actions
+             source.Card[GameTag.CARD_ALTERNATE_COST] == 0 && source.Card.HealthCostCondition == null &&
+             source.Card[GameTag.TRADEABLE] == 0 && source.Card[GameTag.FORGE] == 0 && source[GameTag.PREPARE] == 0 &&
+             (source is not Spell || payer.ControllerAuraEffects[GameTag.SPELLS_COST_HEALTH] != 1) &&
+-            source is Playable { _costOverlay: null } card && card.NumericCost > payer.RemainingMana;
++            // Overload can exceed base mana. A zero-cost play must still bind on a lazy clone.
++            source is Playable { _costOverlay: null } card && !CanPay(payer, card.NumericCost, CostPaymentKind.Mana);
+ 
+         internal static bool CanReadBorrowedHandCost(Controller payer, IPlayable source) =>
+             source is Unknown || (!HasRazorscale(payer) && !HasRazorscale(source.Controller) &&
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/DormantRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/DormantRules.cs
+index 811f3a1..ec890f2 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/DormantRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/DormantRules.cs
+@@ -38,6 +38,11 @@ namespace SabberStoneCore.Actions
+             PendingTurns = (GameTag)32007, PendingCondition = (GameTag)32008, Moving = (GameTag)32009;
+         public static bool IsPrivateTag(GameTag tag) => (int)tag >= 32000 && (int)tag <= 32009;
+         public static bool HasState(Minion minion) => minion[Mode] != 0;
++        // Restore a board visit without firing the wake effect a second time.
++        public static void RestoreAwake(Minion minion)
++        {
++            if (minion.Card.Dormant != null && !HasState(minion)) minion[Mode] = 1;
++        }
+         public static int SleepGeneration(Minion minion) => minion.IsDormant ? minion[Helper] : 0;
+         public static int TurnsRemaining(Minion minion) => minion[Remaining];
+         public static bool HasPending(IPlayable card) => card[PendingTurns] != 0;
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/PayloadRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/PayloadRules.cs
+index 0ab209c..89d7c69 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/PayloadRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/PayloadRules.cs
+@@ -101,7 +101,35 @@ namespace SabberStoneCore.Actions
+         {
+             if ((copy.Game[Tracking] & 2) != 0 || copy.Game.PoolFormat == Config.GenerationFormat.Wild) copy[CopySourceController] = sourceController.PlayerId;
+         }
+-        internal static void CaptureTracking(Game game)
++        /// <summary>Reuse the dependency traversal across draws of the same decks.
++        /// One cache lives for one opening comparison, never for an entire process.</summary>
++        public sealed class TrackingCache
++        {
++            private readonly Dictionary<(OfflinePoolManifest, Config.GenerationFormat, bool,
++                CardClass, CardClass, string), int> values = new();
++
++            internal int Get(Game game)
++            {
++                var ids = game.Player1.DeckCards.Concat(game.Player2.DeckCards)
++                    .Select(c => c.Id).OrderBy(id => id, StringComparer.Ordinal);
++                var key = (game.OfflinePools, game.PoolFormat, game.LegacyPoolReplay,
++                    game.Player1.HeroClass, game.Player2.HeroClass, string.Join("\0", ids));
++                lock (values)
++                {
++                    if (!values.TryGetValue(key, out var flags)) values[key] = flags = RequiredTracking(game);
++                    return flags;
++                }
++            }
++        }
++
++        internal static void CaptureTracking(Game game, TrackingCache cache = null)
++        {
++            int tracking = cache?.Get(game) ?? RequiredTracking(game);
++            // No zero marker/history entry in matches without consumers (including pinned replays).
++            if (tracking != 0) game[Tracking] = tracking;
++        }
++
++        private static int RequiredTracking(Game game)
+         {
+             // Decide before any copy/death: a later generated consumer needs the earlier events too.
+             var pending = new Stack<Card>(game.Player1.DeckCards.Concat(game.Player2.DeckCards));
+@@ -123,8 +151,7 @@ namespace SabberStoneCore.Actions
+                 foreach (var candidate in OfflineCardPools.Candidates(game, owner.HeroClass, pool.Filter, card.AssetId, pool.Destination, OfflineCardPools.PrintedClassMask(card)))
+                     if (!seen.Contains(candidate.Id)) pending.Push(candidate);
+             }
+-            // No zero marker/history entry in matches without consumers (including pinned replays).
+-            if (tracking != 0) game[Tracking] = tracking;
++            return tracking;
+         }
+         internal static void CapturePlay(IPlayable card)
+         {
+diff --git a/fasterstone/engine/SabberStoneCore/src/Actions/PlayLockRules.cs b/fasterstone/engine/SabberStoneCore/src/Actions/PlayLockRules.cs
+index dfcae93..0508de9 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Actions/PlayLockRules.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Actions/PlayLockRules.cs
+@@ -15,10 +15,19 @@ namespace SabberStoneCore.Actions
+             LastBoundary = (GameTag)32552;
+         public static bool IsPrivateTag(GameTag tag) => (int)tag >= 32550 && (int)tag <= 32552;
+         private static bool Has(IEntity target, GameTag tag) => target.AppliedEnchantments?.Any(e => e[Restriction] == (int)tag) == true;
++        private static bool IsPositionLock(string cardId) => cardId == "MAW_014e2";
++        public static void RestorePositionLocks(Controller controller, string[] visible)
++        {
++            if (visible == null || visible.Length == 0) return;
++            foreach (string id in visible.Where(IsPositionLock).Distinct())
++                QuestRules.AddPlayerEffect(controller, controller.Opponent.Hero, id);
++        }
++        public static bool PositionLocked(IPlayable target) =>
++            target.ZonePosition > 0 && target.ZonePosition < target.Controller.HandZone.Count - 1
++            && target.Controller.AppliedEnchantments?.Any(e => IsPositionLock(e.Card.Id)) == true;
+         public static bool BlocksPlay(IPlayable target) => target.Zone == target.Controller.HandZone
+             && (Has(target, GameTag.CANT_PLAY) || CardSets.Client.Sets.ArrivalRules.BlocksPlay(target)
+-                || target.ZonePosition > 0 && target.ZonePosition < target.Controller.HandZone.Count - 1
+-                && target.Controller.AppliedEnchantments?.Any(e => e.Card.Id == "MAW_014e2") == true);
++                || PositionLocked(target));
+         public static bool IsSleeping(IEntity target) => target.Zone == target.Controller.BoardZone && Has(target, GameTag.CANT_ATTACK);
+ 
+         public static Enchantment LockHand(IPlayable target, IPlayable source, string enchantmentId, int ownerEnds = 1)
+diff --git a/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs b/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs
+index 968424c..bf07ba6 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Config/GameConfig.cs
+@@ -197,6 +197,13 @@ namespace SabberStoneCore.Config
+ 		/// <value><c>true</c> if Mulligan must be skipped; otherwise, <c>false</c>.</value>
+ 		public bool SkipMulligan { get; set; } = true;
+ 
++		/// <summary>Set aside every discarded entity until all replacements are drawn.
++		/// Off for existing seeded replays.</summary>
++		public bool SimultaneousMulligan { get; set; }
++
++		[field: NonSerialized]
++		public Actions.PayloadRules.TrackingCache OpeningTracking { get; set; }
++
+ 		/// <summary>
+ 		/// A random seed of the random number generator used for
+ 		/// all random interactions within <see cref="Game"/>.
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/Game.cs b/fasterstone/engine/SabberStoneCore/src/Model/Game.cs
+index 610e7e8..c398729 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/Game.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/Game.cs
+@@ -160,6 +160,7 @@ namespace SabberStoneCore.Model
+ 		public OfflinePoolManifest OfflinePools { get; private set; }
+ 
+ 		internal void RestoreOfflinePools(OfflinePoolManifest manifest) => OfflinePools = manifest;
++		internal bool SimultaneousMulligan => _gameConfig.SimultaneousMulligan;
+ 		internal bool LegacyPoolReplay => _gameConfig.LegacyPoolReplay;
+ 		internal bool UnversionedRandomPoolReplay => _gameConfig.UnversionedRandomPoolReplay;
+ 		internal bool LegacyBoardTransformAgeReplay => _gameConfig.LegacyBoardTransformAgeReplay;
+@@ -1104,7 +1105,7 @@ namespace SabberStoneCore.Model
+ 			Turn = 1;
+ 
+ 			HistoryFacts.FreezeInitial(this);
+-            Actions.PayloadRules.CaptureTracking(this);
++            Actions.PayloadRules.CaptureTracking(this, _gameConfig.OpeningTracking);
+             // PowerHistory is null when History is off; opening is set only when it is on.
+             int preparedFull = opening != null ? PowerHistory.Full.Count : 0, preparedLast = opening != null ? PowerHistory.Last.Count : 0;
+             CardSets.Client.Sets.AzalinaSoulsever.PrepareDecks(this);
+diff --git a/fasterstone/engine/SabberStoneCore/src/Model/HistoryFacts.cs b/fasterstone/engine/SabberStoneCore/src/Model/HistoryFacts.cs
+index cfdfc32..af891a0 100644
+--- a/fasterstone/engine/SabberStoneCore/src/Model/HistoryFacts.cs
++++ b/fasterstone/engine/SabberStoneCore/src/Model/HistoryFacts.cs
+@@ -540,6 +540,15 @@ namespace SabberStoneCore.Model
+ 		public int Count => checked((int)(_nextSequence-1));
+ 		public HistoryQuery Query => new HistoryQuery(this);
+ 
++		// A live snapshot knows the victims, not the source, amount or order of each hit.
++		// Keep this immutable across search forks without manufacturing damage events.
++		[NonSerialized] private (int Turn, int Controller, int[] Victims) _liveDamage;
++		public void ImportLiveDamage(int controllerId, IEnumerable<int> victims)
++		{
++			_liveDamage = (CurrentTurn, controllerId, victims.Distinct().ToArray());
++			_damageEpoch++;
++		}
++
+ 		[NonSerialized] private int _damageEpoch;
+ 		[NonSerialized] private (int TurnMarker, int Epoch, int First, int Second) _distinctDamage;
+ 
+@@ -560,10 +569,22 @@ namespace SabberStoneCore.Model
+ 			return result;
+ 		}
+ 
+-		private int CountDistinctCharactersDamagedThisTurn(int controllerId)
++		// A live continuation needs to know which survivors were hit, in
++		// addition to the number of departed victims. IDs are local to a game.
++		public HashSet<int> DamageVictimsThisTurn(int controllerId)
++		{
++			var ids = new HashSet<int>();
++			CountDistinctCharactersDamagedThisTurn(controllerId, ids);
++			return ids;
++		}
++
++		private int CountDistinctCharactersDamagedThisTurn(int controllerId, HashSet<int> collect = null)
+ 		{
+ 			ulong damageKind = HistoryKinds<DamageResolvedHistoryFact>.Mask;
+-			if (!HasKinds(damageKind)) return 0;
++			var live = _liveDamage.Turn == CurrentTurn && _liveDamage.Controller == controllerId
++				? _liveDamage.Victims : null;
++			if (live != null) collect?.UnionWith(live);
++			if (!HasKinds(damageKind)) return live?.Length ?? 0;
+ 			Span<int> victims = stackalloc int[64];
+ 			int[] overflow = null;
+ 			int count = 0;
+@@ -591,6 +612,7 @@ namespace SabberStoneCore.Model
+ 					if (!(records[i] is DamageResolvedHistoryFact damage) || damage.Turn != CurrentTurn ||
+ 						damage.Amount <= 0 || damage.VictimControllerId != controllerId) continue;
+ 					int victim = damage.VictimId;
++					if (live != null && Array.IndexOf(live, victim) >= 0) continue;
+ 					if (victims.Slice(0, count).IndexOf(victim) >= 0) continue;
+ 					if (count == victims.Length)
+ 					{
+@@ -603,7 +625,9 @@ namespace SabberStoneCore.Model
+ 					victims[count++] = victim;
+ 				}
+ 			}
+-			return count;
++			if (collect != null)
++				for (int i = 0; i < count; i++) collect.Add(victims[i]);
++			return count + (live?.Length ?? 0);
+ 			}
+ 			finally
+ 			{
+@@ -1134,7 +1158,7 @@ namespace SabberStoneCore.Model
+ 				return true;
+ 			}
+ 			var result=new HistoryFacts { NextOperation=NextOperation,NextCast=NextCast,NextIncarnation=NextIncarnation,
+-				CurrentTurn=CurrentTurn,_initialFrozen=_initialFrozen,_projected=true,_projectionOwner=owner.Id,_board=new Dictionary<int,HistoryBoardIdentity>(_board),
++				CurrentTurn=CurrentTurn,_liveDamage=_liveDamage,_initialFrozen=_initialFrozen,_projected=true,_projectionOwner=owner.Id,_board=new Dictionary<int,HistoryBoardIdentity>(_board),
+ 				_futureTurnOperations=new List<long>(_futureTurnOperations),_currentExtraTurnOperations=new List<long>(_currentExtraTurnOperations),
+ 				_startedTurnOperation=_startedTurnOperation,
+ 				_consumers=_consumers,_definitions=_definitions,

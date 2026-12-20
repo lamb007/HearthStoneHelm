@@ -22,8 +22,11 @@ export function parseLatestStrategy(
   const plan = {
     turn: null as number | null,
     winProb: null as number | null,
+    modelEstimate: false,
     lethal: false,
     steps: [] as string[],
+    conditional: '',
+    openingSamples: null as number | null,
     mulliganSummary: '',
     timestamp: '',
   };
@@ -48,15 +51,23 @@ export function parseLatestStrategy(
     const prob = line.match(/胜率\s*([\d.]+)%/);
     plan.turn = turn ? Number(turn[1]) : null;
     plan.winProb = prob ? Number(prob[1]) : null;
+    plan.modelEstimate = line.includes('模型估计胜率');
     plan.timestamp = timeOf(logs[i]);
     plan.lethal = line.includes('斩杀');
     const content = line.replace(/^.*?\[策略推荐\]\s*(?:T\d+\s*)?/, '');
     const body = content.replace(/^[^：:]+[：:]\s*/, '').trim();
     if (content.startsWith('换牌决策')) {
+      const samples = content.match(/前三回合推演\s*(\d+)\s*组/);
+      if (samples) plan.openingSamples = Number(samples[1]);
       plan.mulliganSummary = body;
       break;
     }
-    const route = body.split(/\s*[|｜]\s*(?:当前执行|当前推荐|备选)/)[0];
+    const actions = body.split(/\s*[|｜]\s*(?:当前执行|当前推荐|备选)/)[0];
+    // The advisor marks continuations that need a summon or a changed
+    // board. Keep them out of the current step, including after the Coin.
+    const [route, conditional] = actions.split(/\s*[|｜]\s*(?=若(?:成功召唤|局面符合推演)，可接)/, 2);
+    plan.conditional = conditional || '';
+    if (plan.conditional || plan.modelEstimate) plan.lethal = false;
     // A target arrow belongs to its action. Only a numbered arrow starts another step.
     plan.steps = route.split(/\s*(?:→|->)\s*(?=\d+\.\s)/)
       .map(step => step.replace(/^\d+\.\s*/, '').trim()).filter(Boolean);
@@ -114,6 +125,8 @@ export function matchView(status: StatusSnapshot | null, logs: LogEntry[]) {
   if (warning) {
     plan.winProb = null;
     plan.lethal = false;
+    plan.conditional = '';
+    plan.openingSamples = null;
   }
   const events: { time: string; text: string }[] = [];
   for (const entry of current) {

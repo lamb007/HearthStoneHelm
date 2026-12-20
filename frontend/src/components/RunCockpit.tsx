@@ -1290,6 +1290,9 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
               >
                 <Text type="secondary">起手换牌建议：</Text>
                 <Text strong>{plan.mulliganSummary}</Text>
+                {plan.openingSamples != null && (
+                  <div><Text type="secondary">前三回合推演 · 最多 {plan.openingSamples} 组</Text></div>
+                )}
               </div>
             )}
 
@@ -1317,6 +1320,7 @@ export const RunCockpit: React.FC<RunCockpitProps> = ({
                       </div>
                     );
                   })}
+                  {plan.conditional && <Text type="secondary">{plan.conditional}</Text>}
                 </div>
               ) : (
                 <div className="hs-strategy-empty">

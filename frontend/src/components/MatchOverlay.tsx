@@ -87,13 +87,16 @@ function MatchPanel({ data }: { data: OverlayData }) {
         <section>
           <h2>
             <Sparkle weight="fill" size={14} />推荐
-            <small>胜率 <b>{plan.winProb == null ? '—' : plan.winProb.toFixed(1) + '%'}</b></small>
+            {plan.openingSamples != null
+              ? <small>前三回合推演 · 最多 {plan.openingSamples} 组</small>
+              : <small>{plan.modelEstimate ? '模型估计胜率' : '胜率'} <b>{plan.winProb == null ? '—' : plan.winProb.toFixed(1) + '%'}</b></small>}
           </h2>
           <div className="hud-advice">
             <strong className={isLongAdvice ? 'long' : ''}>
               {adviceLines.join('\n')}
             </strong>
-            {next.length > 0 && <div className="hud-next"><span>后续</span>{next.slice(0, 3).join(' → ')}</div>}
+            {next.length > 0 && <div className="hud-next"><span>后续</span>{(plan.conditional ? next : next.slice(0, 3)).join(' → ')}</div>}
+            {plan.conditional && <div className="hud-next">{plan.conditional}</div>}
           </div>
         </section>
         {automatic && (

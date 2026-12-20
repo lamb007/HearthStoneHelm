@@ -21,6 +21,7 @@ AMENDMENT_SHAS = (
     "fd18b3b6d53f7c45b2c8470ce8ceb5cce8ff4ac79a8b77b19946abac7b0275e1",
 )
 ROOT = Path(__file__).resolve().parents[1]
+LOOKAHEAD_SHA = "5cfc26c8f1be8cd0173803e6d09ff76d42b325188c48fd4d798cea22bfb24f05"
 BALANCED = ROOT / "fixtures/wild-balanced"
 FIRST = ROOT / "fixtures/wild-exit/training.json"
 SECOND = BALANCED / "training.json"
@@ -145,7 +146,8 @@ def reject_reuse(folder, archive):
 
 
 def check_engine(pilot):
-    # Compare the working files with HEAD + exactly our patch, including the patch's new files.
+    # Allow reproduction of the archived reports from a newer checkout without
+    # changing the sealed patch hash required of every historical duel.
     git = ["git", "-C", str(pilot)]
     if subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip() != "f41724321d590a845d2ec5fd2947a273582f3d6f":
         raise ValueError("HearthPilot must be at f417243")
@@ -154,6 +156,11 @@ def check_engine(pilot):
         subprocess.run([*git, "read-tree", "HEAD"], check=True, env=env)
         subprocess.run([*git, "apply", "--cached", "--whitespace=nowarn", ROOT / "patches/wild.patch"],
                        check=True, env=env)
+        if (pilot / "exp/AdvisorLookahead.cs").exists():
+            overlay = ROOT / "patches/lookahead.patch"
+            require_digest(overlay, LOOKAHEAD_SHA)
+            subprocess.run([*git, "apply", "--cached", "--whitespace=nowarn", overlay],
+                           check=True, env=env)
         subprocess.run([*git, "update-index", "-q", "--refresh"], check=True, env=env)
         if (subprocess.run([*git, "diff-files", "--quiet"], env=env).returncode or
                 subprocess.check_output([*git, "ls-files", "--others", "--exclude-standard"], env=env)):

@@ -36,6 +36,6 @@ git diff --submodule=log -- hearthpilot
 
 ## 狂野模式的本地引擎修改
 
-主仓库用 `patches/wild.patch` 保存相对固定上游版本的修改。初始化子模块后，在仓库根目录运行 `python scripts/prepare_pilot.py`，再进行编译、测试、扫描或打包。重复执行不会重复应用。CI 和发布工作流会执行这一步。应用后 `git status` 会显示子模块含本地修改，无需提交子模块指针。
+主仓库先应用 `patches/wild.patch`，再应用 `patches/lookahead.patch`。第一份保留历史评测使用的原始字节，第二份包含新的提示、离线搜索及诊断。新版本对战报告使用两份补丁按顺序拼接后的 SHA-256，不能混入历史评测。初始化子模块后，在仓库根目录运行 `python scripts/prepare_pilot.py`，再进行编译、测试、扫描或打包。重复执行不会重复应用。CI 和发布工作流会执行这一步。应用后 `git status` 会显示子模块含本地修改，无需提交子模块指针。
 
 更新主仓库、切换分支或升级上游前，用旧版本的 `python scripts/prepare_pilot.py --undo` 撤销补丁。若有冲突，先保存个人改动。升级上游时需重新核对补丁、导入测试和模型兼容性。
